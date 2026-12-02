@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Task 1.2.1; TB-001 definition approved and frozen (Task 1.2.2 in progress) |
-| Version | 1.4 |
+| Status | Approved through Stage 1, Task 1.2.2 (typed application settings accepted; TB-001 baseline run recorded as `Aborted` — time limit) |
+| Version | 1.5 |
 | Last updated | 2026-12-02 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,10 +15,10 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 completed and Git-verified (`6a6f82d`); Task 1.2.2 — TB-001 benchmark preparation in progress (definition approved and frozen, pending documentation Git checkpoint) |
+| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 completed and Git-verified (`6a6f82d`); Task 1.2.2 — typed application settings completed (TB-001 baseline run `Aborted` — time limit; implementation accepted and integrated as `db60507`); next: Task 1.2.3 — Health Endpoint & Response Schema (TB-002) |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
-| Application implementation | Started — minimal FastAPI bootstrap and test infrastructure in `apps/api` (Task 1.2.1, approved); no endpoints, settings, database or frontend code |
-| Track B measurements | None — no benchmark has been executed and no measurements exist; TB-001 definition frozen (version 1), not executed; TB-001 and TB-002 unimplemented |
+| Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) and typed, validated application settings with fail-fast startup (Task 1.2.2) in `apps/api`; no endpoints, database or frontend code |
+| Track B measurements | One baseline run: TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 not frozen and not executed |
 | Blockers | None |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
@@ -37,6 +37,8 @@ Verified after the Task 1.2.1 commit, before TB-001 preparation began:
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
+
+Since then (checked 2026-12-02): `ca78df7` (`docs(benchmarks): freeze TB-001 benchmark definition`) is on `origin/main`; `db60507` (`feat(api): implement typed application settings`) is committed on local `main` and not yet pushed. This section is updated once the push is verified.
 
 ## Stage progress
 
@@ -105,7 +107,7 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
 |---|---|---|---|---:|---|---|
 | 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
-| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 committed and pushed (`6a6f82d`); Task 1.2.2 (TB-001 preparation) in progress | Task 1.2.1 approved; TB-001 definition approved and frozen | 3 | Not recorded | TB-001, TB-002 |
+| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 committed and pushed (`6a6f82d`); Task 1.2.2 completed (TB-001 definition `ca78df7`; implementation `db60507` on `main`); Task 1.2.3 (TB-002) next | Tasks 1.2.1 and 1.2.2 accepted; TB-001 run `Aborted` — time limit | 3 | Not recorded | TB-001, TB-002 |
 | 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
@@ -161,9 +163,9 @@ Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack'
 | Python packaging | `[tool.uv] package = false` until application code exists — **superseded** by the [Task 1.2.1](#task-121--backend-bootstrap) packaging decision | No speculative package layout |
 | uv version floor | `required-version = ">=0.13.12"` | Matches the verified local uv |
 
-#### Track B — approved candidate baseline tasks (not frozen, not executed)
+#### Track B — approved candidate baseline tasks
 
-A formal benchmark run starts only after its [task definition](benchmarks/TASK_TEMPLATE.md), starting commit, effective configuration, acceptance criteria, measurement boundaries and applicable quality gates are frozen, in a fresh Claude Code session. A required gate that is not executed is never reported as passed. This long-running implementation session is not used as a benchmark. Candidate tasks are drawn from planned Stage 1 work (block mapping above):
+A formal benchmark run starts only after its [task definition](benchmarks/TASK_TEMPLATE.md), starting commit, effective configuration, acceptance criteria, measurement boundaries and applicable quality gates are frozen, in a fresh Claude Code session. TB-001 is frozen and executed (see Task 1.2.2); the other candidates are not frozen and not executed. A required gate that is not executed is never reported as passed. This long-running implementation session is not used as a benchmark. Candidate tasks are drawn from planned Stage 1 work (block mapping above):
 
 | ID (proposed) | Objective | Scope / complexity | Acceptance criteria (summary) | Deterministic gates | Comparison strategy |
 |---|---|---|---|---|---|
@@ -206,7 +208,7 @@ Completed, approved, committed and pushed (`6a6f82d`, Git-verified). Scope: Pyth
 
 Locked versions (verified against PyPI on 2026-12-02; all declare Python 3.13 support): FastAPI 0.165.0 (Starlette 1.10.0), Pydantic 2.14.4, pydantic-settings 2.16.3, Uvicorn 0.55.0, httpx 0.29.0, Ruff 0.17.6, mypy 2.4.1, pytest 9.2.0, pytest-asyncio 1.5.0; build backend `uv_build` 0.13.12. `uv.lock` contains 33 packages including the project.
 
-**Track B preparation.** TB-001 and TB-002 are neither implemented nor executed. No settings module, environment handling or health route exists. The three bootstrap tests check factory independence, the OpenAPI document structure (version, title, info version, paths object) without asserting specific routes, and 404 for an unknown route, so they remain valid regression tests when endpoints are added. Deterministic gates available for both tasks, run from `apps/api`:
+**Track B preparation** (state at `6a6f82d`; for TB-001 see Task 1.2.2). TB-001 and TB-002 were neither implemented nor executed. No settings module, environment handling or health route exists. The three bootstrap tests check factory independence, the OpenAPI document structure (version, title, info version, paths object) without asserting specific routes, and 404 for an unknown route, so they remain valid regression tests when endpoints are added. Deterministic gates available for both tasks, run from `apps/api`:
 
 | Gate | Command |
 |---|---|
@@ -230,23 +232,31 @@ Not yet available at this starting state, so `Not run` in a result record: contr
 | Owner and approval | Developer, 2026-12-02 |
 | Expiry or review condition | Completion of Block 1.2; later benchmark tasks need their own approval |
 
-Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). The TB-001 definition is frozen (pending its documentation Git checkpoint); TB-002 is not frozen; no benchmark has been executed.
+Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). Steps (1)–(3) are done: definition `ca78df7`, benchmark implementation `ba109aa`, integrated into `main` by cherry-pick as `db60507`. TB-002 is not frozen and not executed.
 
-#### Task 1.2.2 — TB-001 benchmark preparation
+#### Task 1.2.2 — Typed application settings (TB-001)
 
-In progress. The TB-001 definition passed independent review (approved with minor procedural corrections, now applied) and is **frozen**, pending its documentation Git checkpoint. Preparation only: no settings code, tests or reference solution were written, the benchmark worktree has not been created, TB-001 has not been executed and no benchmark measurements exist.
+**Completed.** The technical implementation is accepted and integrated into `main`; the TB-001 baseline benchmark run is recorded as **`Aborted` — time limit** ([TB-001 result](benchmarks/results/TB-001-R001.md)). The two outcomes are distinct: the benchmark ended at its frozen 45-minute limit, and the accepted implementation came from a post-limit engineering continuation outside the benchmark.
 
-- **Definition:** [TB-001](benchmarks/tasks/TB-001.md), version 1, **Frozen** on 2026-12-02; prompt SHA-256 `0e4168e86976fa349f20a477a2caab9343f812ba25561fc26f03ecb219046947` (the run scripts' checksums are in the definition header). Configuration A (Baseline); implementation starting commit `6a6f82d`; identical replay in isolated worktrees for later configurations; one repetition per configuration; limits 45 minutes for the measured task lifecycle, two correction iterations after the first completion claim, no token or cost budget; all eight rubric criteria applicable (maximum 16).
-- **Configuration contract:** `AIEL_APP_NAME`, `AIEL_APP_VERSION`, `AIEL_ENVIRONMENT` (`development` / `test` / `production`, default `production`), `AIEL_DEBUG` and `AIEL_API_DOCS_ENABLED` (both default `false`); production rejects debug and documentation; precedence explicit values → environment → `apps/api/.env` → defaults; 16 acceptance criteria.
-- **Required gates:** `uv lock --check`, `uv sync --locked`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, `git diff --check` — run by the developer at every completion claim and on the final state. Contract drift, Import Linter, dependency audit, secret scanning and CI are unavailable at `6a6f82d` and not required.
-- **Run settings (approved):** current model, exact identifier confirmed and recorded in the run session before the prompt; effort `medium`; permission mode `auto`; global and user-level configuration unchanged; the same settings for every compared configuration.
-- **Review corrections applied:** acceptance checks as a guarded script that runs only in a linked worktree, never overwrites or deletes a pre-existing `apps/api/.env`, removes its temporary files and servers also on interruption, and states expected results; explicit measurement boundaries (untimed preparation and inspection, measured lifecycle, untimed post-processing and integration) with token accounting limited to the measured lifecycle, verified deduplication keys, no silent dropping of entries and `Partial accounting` disclosure; isolation limits (worktrees share history and references; no guarantee of empty memory) and a benchmark-integrity constraint in the prompt; separate, non-overwritable evidence directories `first-claim/`, `correction-01/`, `correction-02/` and `final/`; final acceptance only after acceptance checks, final gates and implementation-quality review; `git cherry-pick` as the integration strategy.
-- **Candidate summary:** the TB-001 candidate row above follows the definition. The worktree at `6a6f82d` still contains the earlier wording ("missing required values fail clearly"); the frozen prompt states that it is authoritative over that summary, so the older wording adds no requirement.
+| Item | Value |
+|---|---|
+| Definition | [TB-001](benchmarks/tasks/TB-001.md), version 1, frozen 2026-12-02; definition commit `ca78df7`; implementation starting commit `6a6f82d` |
+| Implementation | Typed settings package `apps/api/app/config/`, settings-driven application factory, `apps/api/.env.example`, unit tests, `docs/TECH_STACK.md` note; benchmark commit `ba109aa`, cherry-picked into `main` as `db60507` (committed locally; not yet pushed when this record was written) |
+| Benchmark run | A-R001, configuration A, Claude Code 2.1.334, `claude-opus-5-5`, effort `medium`, permission mode `auto` |
+| Official outcome | `Aborted` — time limit. First completion claim after 2 min 59.5 s with gates 7/7 (80 tests), 14 of 16 criteria and quality 14/16; criteria 12 (subprocess test isolation) and 14 (fixture outside scope) not met; no correction within the limit |
+| Post-limit continuation | One correction iteration started 4 min 7.4 s after the deadline; gates 7/7 (81 tests), 16 of 16 criteria, automated checks 7/7, manual scope and security review passed, quality 16/16 (reviewer assessment); technical acceptance 57 min 11.7 s after the prompt |
+| Tokens | 15 requests within the limit (951,761 tokens, mostly cache reads); 8 in the continuation (666,602); estimated $1.01 and $0.34 at official Opus 5.5 rates — `Partial accounting` (unreconciled with Claude Code's whole-session report of $1.41) |
+| Protocol deviations | Time limit exceeded before the correction; the submitted prompt lost 10 characters of the precedence rule compared with the frozen prompt; run-log execution fields not filled in during the run. Architect decision: protocol compliance deviated; evidence retained; not eligible for strict comparison; exploratory comparison allowed with explicit limitations; no immediate rerun (see [Resolved decisions](#resolved-decisions)) |
+| Effort | Planned: Block 1.2 total 3 h. Actual project effort: Not recorded. Benchmark elapsed time is not active developer time; active developer time: Not recorded |
+
+Preparation details (approved review corrections): guarded acceptance-check and evidence-snapshot scripts with recorded checksums; measurement boundaries (untimed preparation and inspection, measured lifecycle, untimed post-processing and integration); isolation limits and a benchmark-integrity constraint in the prompt; separate evidence directories per completion claim; `git cherry-pick` integration. The candidate summary above follows the definition.
+
+Observed process bottleneck (observation, not a measured saving): the agent's execution windows lasted about 4 min 7 s in total, while most elapsed time fell into review, verification, communication and waiting around them. Improvement candidates — automated deadline tracking, consolidated evidence collection and review, automated usage extraction, reduced manual administration and a submitted-prompt checksum check — are recorded in the result and are not implemented.
 
 #### Remaining verification and deferred items
 
 - pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
-- FastAPI's interactive documentation endpoints (`/docs`, `/redoc`) are enabled by default; per-environment disabling depends on settings (TB-001) and deployment work.
+- API documentation endpoints (`/docs`, `/redoc`, `/openapi.json`) are now off by default and forbidden in production by the settings (Task 1.2.2); deployment-specific configuration remains for Stage 10.
 - Uvicorn reload and production server options, logging configuration and error envelope are deferred to the work that needs them.
 - Import Linter and dependency-cruiser verification, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
 - No frontend packages were installed; frontend toolchain compatibility is verified from registry metadata only. Runtime behavior of future libraries beyond import is not verified.
@@ -260,7 +270,7 @@ None recorded.
 
 ### Open questions for review
 
-None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-decisions).
+None. The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are recorded under [Resolved decisions](#resolved-decisions).
 
 ### Pending decisions (approved as pending verification at implementation)
 
@@ -300,16 +310,17 @@ None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-
 | 2026-12-02 | **Backend packaging and bootstrap** (Task 1.2.1 review). `apps/api` installed editable with `uv_build`, flat layout, package `app`; application factory in the API composition root `app/main_api.py`; dependencies and Ruff/mypy/pytest configuration approved; `pydantic-settings` preinstalled for comparable TB-001 environments; httpx as a development dependency. | [Task 1.2.1](#task-121--backend-bootstrap) |
 | 2026-12-02 | **Intermediate Git checkpoints in Block 1.2** (approved exception). Separate commits for Task 1.2.1, TB-001 and TB-002, each with its own recorded starting commit and frozen benchmark definition. | [Task 1.2.1](#task-121--backend-bootstrap) |
 | 2026-12-02 | **TB-001 definition approved and frozen** (Task 1.2.2 review). Version 1 frozen with configuration contract, 16 acceptance criteria, seven required gates, 45-minute limit, two correction iterations, one repetition; run settings: current model (exact identifier recorded before execution), effort `medium`, permission mode `auto`, global and user-level configuration unchanged; accepted implementation integrated into `main` by cherry-pick. | [TB-001](benchmarks/tasks/TB-001.md) |
+| 2026-12-02 | **TB-001 / A-R001 outcome** (Task 1.2.2 closure). Official benchmark outcome `Aborted` — time limit; the post-limit correction is a protocol deviation recorded separately as an engineering continuation and never counted as `Success`; the accepted implementation is integrated as project code. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
+| 2026-12-02 | **TB-001 / A-R001 comparative eligibility** (architect decision). The received prompt differed from the frozen prompt by 10 characters; the precedence requirement was implemented correctly and its criteria passed, but semantic equivalence cannot be established conclusively. Technical implementation accepted; recorded outcome `Aborted` — time limit; protocol compliance deviated; historical evidence and metrics retained unchanged; not eligible for strict comparison; exploratory comparison allowed with explicit limitations; no immediate rerun. A separately identified controlled TB-001 baseline run from `6a6f82d` may be authorized in Stage 11 if a strictly comparable baseline is needed; this run is preserved regardless. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Documentation Git checkpoint: commit the frozen [TB-001 definition](benchmarks/tasks/TB-001.md) and this status update (documentation only); push and verify.
-2. Benchmark worktree preparation at `6a6f82d` outside the repository, prompt and run-script extraction from the definition commit with checksum verification, per the definition's procedure.
-3. Fresh-session effective-configuration inspection in the worktree (including inherited instructions and memory), then execution of TB-001 (configuration A) and its result record.
-4. Then follow the approved Block 1.2 sequence (accepted TB-001 implementation integrated by cherry-pick, TB-002 against the resulting checkpoint, Block 1.2 integration and verification).
+1. Push and verify the integrated TB-001 implementation (`db60507`) and the documentation update for Task 1.2.2.
+2. Task 1.2.3 — Health Endpoint & Response Schema (TB-002): prepare and freeze the TB-002 definition against the resulting checkpoint, then execute it in a fresh session per the approved Block 1.2 sequence.
+3. Block 1.2 integration and verification after TB-002.
 
-Track B: no benchmark has been executed and no baseline measurements exist.
+Block 1.2 remains in progress. Track B: one baseline run recorded ([TB-001 result](benchmarks/results/TB-001-R001.md)); no comparisons yet.
 
 ## Change log
 
@@ -334,3 +345,5 @@ Track B: no benchmark has been executed and no baseline measurements exist.
 | 2026-12-02 | 1.2 | Task 1.2.1 review: OpenAPI bootstrap test changed to structural validation; packaging, bootstrap and dependency decisions approved; intermediate Git checkpoints for Block 1.2 approved as a recorded exception; Task 1.2.1 completed — pending Git checkpoint; TB-001 and TB-002 unimplemented, not frozen and unexecuted; actual effort not recorded. |
 | 2026-12-02 | 1.3 | Task 1.2.1 committed and Git-verified (`6a6f82d`); Task 1.2.2 started: TB-001 benchmark definition drafted (version 1, Draft — pending approval, not frozen) with configuration contract, acceptance criteria, gates, run limits, prompt and measurement procedure; no benchmark executed, no measurements; actual effort not recorded. |
 | 2026-12-02 | 1.4 | TB-001 definition reviewed (approved with minor procedural corrections): guarded acceptance-check and evidence-snapshot scripts, measurement boundaries and task-scoped token accounting, isolation limits and a benchmark-integrity constraint in the prompt, separate evidence directories per completion claim, final-acceptance timing, cherry-pick integration; version 1 frozen with prompt and script checksums, pending documentation Git checkpoint; Task 1.2.2 in progress; no benchmark executed, no measurements; actual effort not recorded. |
+| 2026-12-02 | 1.5 | TB-001 executed (A-R001): official outcome `Aborted` — time limit; typed application settings accepted after a post-limit continuation and integrated (`ba109aa` → `db60507`); sanitized result recorded with partial token accounting, validated cost estimate and protocol deviations (time limit, prompt fidelity); Task 1.2.2 completed; next Task 1.2.3 (TB-002); Block 1.2 in progress; actual effort and active developer time not recorded. |
+| 2026-12-02 | 1.5 | Architect decision on TB-001 / A-R001: protocol compliance deviated, evidence retained, not eligible for strict comparison, exploratory comparison allowed with explicit limitations, no immediate rerun; prompt-fidelity open question resolved; Task 1.2.2 remains completed; Task 1.2.3 next. |
