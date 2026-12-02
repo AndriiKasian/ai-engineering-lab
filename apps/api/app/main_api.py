@@ -10,6 +10,7 @@ Run locally with the application factory:
 
 from fastapi import FastAPI
 
+from app.api import create_health_router
 from app.config import Settings
 
 
@@ -24,7 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings = Settings()
 
     docs_enabled = settings.api_docs_enabled
-    return FastAPI(
+    application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         debug=settings.debug,
@@ -32,3 +33,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url="/redoc" if docs_enabled else None,
         openapi_url="/openapi.json" if docs_enabled else None,
     )
+    application.include_router(create_health_router())
+    return application
