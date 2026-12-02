@@ -30,12 +30,14 @@ Track B measures whether controlled Claude Code automation actually improves dev
 | [Benchmark protocol](BENCHMARK_PROTOCOL.md) | Objectives, configurations, fair-comparison rules, metric definitions, cost and quality evaluation, lifecycle, privacy |
 | [Task template](TASK_TEMPLATE.md) | Definition of a benchmark task, frozen before execution |
 | [Result template](RESULT_TEMPLATE.md) | Record of one run, plus a comparison table |
+| [Run tooling](tools/README.md) | Prompt verification and deadline monitor, consolidated evidence collection, token usage extraction (from TB-002) |
 
 ## Tasks and results
 
 | Task | Definition | Runs | Outcome |
 |---|---|---|---|
 | TB-001 — Typed backend application configuration | [TB-001](tasks/TB-001.md) (version 1, frozen) | [A-R001](results/TB-001-R001.md) — configuration A, 2026-12-02 | `Aborted` — time limit; protocol deviated; not eligible for strict comparison (exploratory only); implementation accepted after a post-limit continuation (outside the benchmark) |
+| TB-002 — Health endpoint and response schema | [TB-002](tasks/TB-002.md) (version 1, frozen) | None yet | — |
 
 ## Where artifacts belong
 

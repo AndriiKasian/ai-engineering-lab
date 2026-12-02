@@ -1,0 +1,13 @@
+# Track B — Run Tooling
+
+Small, standard-library scripts used by the developer during a benchmark run, introduced with [TB-002](../tasks/TB-002.md) to address the process problems recorded in [TB-001 / A-R001](../results/TB-001-R001.md). They are measurement tooling, not agent configuration: they run in separate terminals from a private copy in `.local/benchmarks/`, never inside the measured session or its worktree, and they add no skills, hooks, subagents or MCP integrations.
+
+| Script | Purpose | Replaces in TB-001 |
+|---|---|---|
+| [`run_monitor.py`](run_monitor.py) | Finds the session transcript by session identifier, records start and deadline from the prompt entry, verifies the received prompt against the frozen prompt character by character, warns at 10, 5 and 1 minutes, announces the deadline and logs candidate completion claims (classified by the developer). It never stops the agent; stopping is a developer action | Manual clipboard paste and manual timekeeping |
+| [`evidence.sh`](evidence.sh) | One command per completion claim: snapshot (same steps as the frozen TB-001 snapshot script, start commit as a parameter), seven gates, the task's acceptance script and a consolidated `summary.txt`; stages are never overwritten | Separate snapshot and acceptance runs |
+| [`usage.py`](usage.py) | Deduplicated token usage per time window (official run, post-limit continuation), with explicit reporting of every gap; reports model, tier, speed and region per window; an estimate only from rates given for the recorded model (no built-in prices), withheld for mixed windows | Ad hoc transcript analysis |
+
+Each task definition records the SHA-256 of the versions it uses; a run uses the copies extracted from its definition commit. Changing a script after a task is frozen requires a new task version for that task.
+
+Desktop notifications (`run_monitor.py --notify`) are optional; terminal output is sufficient. Run the scripts from a shell that is not inside a Claude Code session: a child session that inherits `CLAUDE_CODE_*` variables may not save its transcript.
