@@ -10,9 +10,25 @@ Run locally with the application factory:
 
 from fastapi import FastAPI
 
-API_TITLE = "AI Engineering Lab API"
+from app.config import Settings
 
 
-def create_app() -> FastAPI:
-    """Create a new, independent FastAPI application instance."""
-    return FastAPI(title=API_TITLE)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create a new, independent FastAPI application instance.
+
+    Without explicit ``settings`` the configuration is loaded from the environment
+    and ``apps/api/.env``. Invalid configuration raises
+    ``pydantic.ValidationError`` before any application is created (fail fast).
+    """
+    if settings is None:
+        settings = Settings()
+
+    docs_enabled = settings.api_docs_enabled
+    return FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        debug=settings.debug,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )

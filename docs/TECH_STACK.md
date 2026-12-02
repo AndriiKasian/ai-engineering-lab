@@ -63,7 +63,7 @@ General rules:
 |---|---|---|---|---|---|
 | Python 3.13 | Backend language | Primary learning priority; AI ecosystem | Approved | 1 | uv-managed CPython 3.13.x only; `requires-python = ">=3.13,<3.14"`; latest 3.13.x patch via uv (Block 1.1). Compatibility evidence: approved package set resolves and imports on 3.13 ([Project Status](PROJECT_STATUS.md#compatibility-findings)); runtime behavior verified per stage. 3.12 fallback not needed. CI and Docker patch policies deferred to their implementation |
 | FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | 0.165.0 (Starlette 1.10.0); plain `fastapi`, without the `[standard]` extras. Locked in Task 1.2.1 |
-| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (declared, not yet used); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
+| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (typed application settings in `apps/api/app/config/`, TB-001); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
 | Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | 0.55.0; plain `uvicorn`, without the `[standard]` extras. Locked in Task 1.2.1 |
 | SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Sync vs async mode deferred ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
 | psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | — |
