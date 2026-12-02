@@ -100,7 +100,7 @@ flowchart LR
 
 ### 2.2 Containers, processes and external services
 
-Shapes distinguish independently running processes (rectangles), data stores (cylinders) and external services (double-bordered). Dashed subgraphs are the principal trust zones.
+Shapes distinguish independently running processes (rectangles), data stores (cylinders) and external services (boxes with side bars). The labeled grouping boxes are the principal trust zones.
 
 ```mermaid
 flowchart TB
