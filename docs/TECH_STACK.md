@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2) |
-| Version | 1.0 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1 |
+| Version | 1.1 |
 | Last updated | 2026-12-02 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** no dependency is installed yet. This document records selections, not installed versions.
+**Implementation state:** no application dependency is installed yet; the pnpm workspace and the uv project declare no dependencies. Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). All other rows record selections, not installed versions. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
 
 ## Decision status legend
 
@@ -33,14 +33,15 @@ General rules:
 |---|---|---|---|---|---|
 | Git + GitHub | Version control, public portfolio, CI host | Public portfolio requirement | Approved | −1 | — |
 | Monorepo (pnpm workspace + uv project) | Single repository for `apps/web`, `apps/api`, `packages/api-contract` and supporting folders | Shared contracts and docs; one CI | Approved | 1 | Structure in [Architecture §3](ARCHITECTURE.md#3-repository-architecture) |
-| Corepack + pnpm | JavaScript package management and workspace | Reproducible, pinned package manager; `pnpm-lock.yaml` tracked | Approved | 1 | npm/yarn not used |
-| uv | Python environment, dependency and lockfile management | Fast, reproducible; `uv.lock` tracked | Approved | 1 | pip/poetry not used |
+| Corepack + pnpm | JavaScript package management and workspace | Reproducible, pinned package manager; `pnpm-lock.yaml` tracked | Approved | 1 | npm/yarn not used. Pinned to pnpm 10.34.9 with integrity hash via `packageManager` (Block 1.1); always invoked as `corepack pnpm`. A pnpm major upgrade is a separate decision |
+| uv | Python environment, dependency and lockfile management | Fast, reproducible; `uv.lock` tracked | Approved | 1 | pip/poetry not used. uv-managed interpreters only (`python-preference = "only-managed"`); `required-version >=0.13.12` (Block 1.1) |
 | Nx, Turborepo | Monorepo build orchestration | Unnecessary for two apps and one generated package | Out of scope | — | — |
 
 ## 2. Frontend
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
+| Node.js 24 LTS line | JavaScript runtime for the workspace and frontend toolchain | Current LTS line; satisfies the Vite, `@vitejs/plugin-react` and Vitest engine requirements (registry metadata) | Approved | 1 | `.nvmrc` = `24`; `engines.node` = `>=24.0.0 <25` with `engine-strict=true` (Block 1.1). Replaces the Node 22 line (end of life April 2027) |
 | React + TypeScript | UI framework and language | Existing strength; focus learning effort elsewhere | Approved | 1 | — |
 | Vite | Build tool and dev server | Fast SPA tooling; no SSR needed | Approved | 1 | Next.js not required |
 | Tailwind CSS | Styling | Fast, consistent dark-first UI | Approved | 1 | — |
@@ -60,7 +61,7 @@ General rules:
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
-| Python 3.12 or 3.13 | Backend language | Primary learning priority; AI ecosystem | Pending verification | 1 | Choose after dependency compatibility check |
+| Python 3.13 | Backend language | Primary learning priority; AI ecosystem | Approved | 1 | uv-managed CPython 3.13.x only; `requires-python = ">=3.13,<3.14"`; latest 3.13.x patch via uv (Block 1.1). Compatibility evidence: approved package set resolves and imports on 3.13 ([Project Status](PROJECT_STATUS.md#compatibility-findings)); runtime behavior verified per stage. 3.12 fallback not needed. CI and Docker patch policies deferred to their implementation |
 | FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | — |
 | Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | — |
 | Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | — |

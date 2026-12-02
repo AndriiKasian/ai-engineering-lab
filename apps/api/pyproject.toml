@@ -1,0 +1,13 @@
+[project]
+name = "ai-engineering-lab-api"
+version = "0.1.0"
+description = "AI Engineering Lab backend: API and worker processes."
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+# Not built as a package until application code exists (Block 1.2+).
+package = false
+# Use uv-managed interpreters only; never Anaconda or system Python.
+python-preference = "only-managed"
+required-version = ">=0.13.12"

@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved (Stage 0, Blocks 0.1–0.5) |
-| Version | 1.0 |
+| Status | Approved through Stage 1, Block 1.1 (Block 1.1 pending Git checkpoint) |
+| Version | 1.1 |
 | Last updated | 2026-12-02 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -14,27 +14,25 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 | Item | Value |
 |---|---|
-| Current stage | Stage 0 — Documentation & Governance (completed — pending Git checkpoint) |
-| Last completed block | Block 0.5 — Documentation Review & Git Checkpoint (completed — pending Git checkpoint) |
-| Last Git-verified block | Block 0.4 — Claude Code Baseline & Benchmark Protocol (`a38a150`) |
-| Next stage | Stage 1 — Application Foundation (after the Stage 0 commit and Git verification) |
-| Documentation blockers | None |
+| Current stage | Stage 1 — Application Foundation (in progress) |
+| Current block | Block 1.1 — Environment & Monorepo Foundation (completed — pending Git checkpoint); next: Block 1.2 — Python & FastAPI Foundation, after Git verification |
+| Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
+| Application implementation | Not started — Block 1.1 adds environment and monorepo configuration only; no application code or application dependencies exist |
 | Track B measurements | None — no benchmark has been executed and no baseline measurements exist |
-| Application implementation | Not started — no application code exists; Stage 1 is planned |
-| Last completed stage | Stage −1 — Repository Setup |
+| Blockers | None |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
 ## Latest verified Git checkpoint
 
-Verified after the Block 0.4 commit, before Block 0.5 began:
+Verified after the Stage 0 commit, before Block 1.1 began:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `a38a150` — `docs: establish Claude Code baseline and benchmark protocol` |
-| Previous verified commits | `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `2477229` — `docs: finalize project governance baseline` |
+| Previous verified commits | `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | 53/53 ignored paths and 56/56 trackable paths passed |
@@ -45,8 +43,8 @@ Verified after the Block 0.4 commit, before Block 0.5 began:
 | Stage | Name | Status | Planned h | Actual h |
 |---|---|---|---:|---|
 | −1 | Repository Setup | Completed (verified) | 1 | Not recorded |
-| 0 | Documentation & Governance | Completed — pending Git checkpoint | 5 | Not recorded |
-| 1 | Application Foundation | Planned | 16 | — |
+| 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
+| 1 | Application Foundation | In progress | 16 | Not yet recorded |
 | 2 | Identity & Access | Planned | 12 | — |
 | 3 | LLM Engineering | Planned | 14 | — |
 | 4 | Document Ingestion | Planned | 20 | — |
@@ -74,11 +72,7 @@ Forecasting and capacity assumptions are defined in the [Implementation Roadmap]
 
 Outcome: public repository on `main` with MIT license, minimal README and repository-wide ignore rules covering dependencies, build outputs, caches, environment files, credentials, local runtime artifacts, private datasets, private evaluation artifacts and machine-specific Claude Code settings. Verified as described in [Latest verified Git checkpoint](#latest-verified-git-checkpoint).
 
-## Current work
-
 ### Stage 0 — Documentation & Governance
-
-Work status describes the actual state of the deliverables; review status describes documentation review. Block breakdown is defined in the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md#stage-0--documentation--governance-5-h-cumulative-6-h).
 
 | Block | Name | Work status | Review status | Planned h | Actual h |
 |---|---|---|---|---:|---|
@@ -86,20 +80,12 @@ Work status describes the actual state of the deliverables; review status descri
 | 0.2 | Architecture & Technology Stack | Completed — committed and pushed (`b2703ec`) | Approved | 1.0 | Not recorded |
 | 0.3 | Engineering Standards, ADR & Security | Completed — committed and pushed (`f0a2227`) | Approved | 1.0 | Not recorded |
 | 0.4 | Claude Code Baseline & Benchmark Protocol | Completed — committed and pushed (`a38a150`) | Approved | 0.75 | Not recorded |
-| 0.5 | Documentation Review & Git Checkpoint | Completed — pending Git checkpoint | Approved | 0.75 | Not recorded |
+| 0.5 | Documentation Review & Git Checkpoint | Completed — committed and pushed (`2477229`) | Approved | 0.75 | Not recorded |
 | | **Total** | | | **5.0** | Not recorded |
 
-Block 0.1 scope: `docs/PROJECT_BRIEF.md`, `docs/IMPLEMENTATION_ROADMAP.md`, `docs/LEARNING_ROADMAP.md`, `docs/PROJECT_STATUS.md`. Approved, committed and pushed as `ee346df`; synchronization verified (0/0).
+Outcome: approved canonical documentation baseline — [Project Brief](PROJECT_BRIEF.md), [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md), [Learning Roadmap](LEARNING_ROADMAP.md), [Architecture](ARCHITECTURE.md), [Tech Stack](TECH_STACK.md), [Engineering Standards](ENGINEERING_STANDARDS.md), [Security](SECURITY.md), [ADRs](adr/README.md), [Track B benchmarks](benchmarks/README.md), root [`CLAUDE.md`](../CLAUDE.md) and [`README.md`](../README.md). Final integrated checkpoint `2477229`; synchronization verified (0/0). All application security controls remain Planned. **No benchmark has been executed and no baseline measurements exist.**
 
-Block 0.2 scope: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/TECH_STACK.md`](TECH_STACK.md) and the condensed architecture summary in [Project Brief §11](PROJECT_BRIEF.md#11-approved-architectural-constraints-summary). Approved, committed and pushed as `b2703ec`; synchronization verified (0/0).
-
-Block 0.3 scope: [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md), [`docs/SECURITY.md`](SECURITY.md), [`docs/adr/`](adr/README.md) (index and ADR-0001 to ADR-0004) and the accepted constraints in Architecture. Approved, committed and pushed as `f0a2227`; synchronization verified (0/0). All application security controls remain Planned; none is implemented.
-
-Block 0.4 scope: root [`CLAUDE.md`](../CLAUDE.md) (minimal Track B baseline) and [`docs/benchmarks/`](benchmarks/README.md). Approved, committed and pushed as `a38a150`; synchronization verified (0/0). **No benchmark has been executed and no baseline measurements exist.**
-
-Block 0.5 scope (approved, not yet committed): integrated review of all Stage 0 documentation, actual Mermaid rendering verification, an updated root [`README.md`](../README.md) for the current stage, one caption correction in [Architecture §2.2](ARCHITECTURE.md#22-containers-processes-and-external-services), reference updates in the Project Brief and this status update.
-
-### Block 0.5 review findings
+#### Stage 0 final review findings (Block 0.5)
 
 | Area | Finding |
 |---|---|
@@ -108,18 +94,103 @@ Block 0.5 scope (approved, not yet committed): integrated review of all Stage 0 
 | Implementation claims | No document presents a planned control, feature or measurement as implemented or verified. |
 | Mermaid rendering | All 9 diagrams (all in [Architecture](ARCHITECTURE.md)) rendered successfully with `@mermaid-js/mermaid-cli` 11.17.1 using the local Chrome, from a temporary installation outside the repository; no syntax or rendering errors. Three diagrams (§2.2, §7.3, §10.3) were also inspected visually. **Limitation:** GitHub-specific rendering has not been verified. One caption defect fixed: §2.2 described trust zones as "dashed", but they render as labeled shaded boxes. |
 | Effort tracking | Actual effort was not recorded for any Stage −1 or Stage 0 block (`Not recorded`), so the reforecasting policy has no actuals yet. Actual development effort is recorded from Stage 1 onward. |
-| Stage 1 readiness | Ready to begin after the Stage 0 Git verification; no documentation blockers. See [Stage 1 readiness](#stage-1-readiness). |
+| Stage 1 readiness | Ready to begin after the Stage 0 Git verification; no documentation blockers. |
 
-### Stage 1 readiness
+## Current work
 
-- **Established:** modular monolith with separate API and worker processes, monorepo layout, module boundaries and dependency rules, PostgreSQL/pgvector, generated contracts, approved frontend and backend baselines, quality gates and Definition of Done ([Architecture](ARCHITECTURE.md), [Tech Stack](TECH_STACK.md), [Engineering Standards](ENGINEERING_STANDARDS.md), ADR-0001 to ADR-0004).
-- **Decided in Stage 1:** Python 3.12 vs 3.13; sync vs async database access (ADR); exact package names and module public-interface form; Import Linter and dependency-cruiser verification; Ruff rule set and mypy configuration; script and command names; per-tool dependency-audit blocking policy; migration consistency check; exact dependency versions.
-- **Decided later, not blockers:** listed in [Architecture §13](ARCHITECTURE.md#13-deferred-decisions) (for example SSE semantics before Stage 3, identity provider in Stage 2, job mechanism in Stage 4).
-- **Local tooling observed (read-only version checks, 2026-12-02):** Python 3.13.3, Corepack 0.32.0, Docker 29.8.2 with Compose v5.5.1, Git 2.54.0. **`uv` was not found on `PATH`.** Installing `uv` and the local environment compatibility checks (Python version, pnpm via Corepack, Node runtime policy, PostgreSQL/pgvector image versions) are Stage 1 activities.
-- **Track B:** define the first baseline benchmark tasks with the [task template](benchmarks/TASK_TEMPLATE.md) at the start of Stage 1.
-- **Stage 1 block breakdown:** defined when Stage 1 is planned ([Implementation Roadmap §7](IMPLEMENTATION_ROADMAP.md#7-stages)).
+### Stage 1 — Application Foundation
 
-The portfolio-ready README remains a Stage 10 deliverable.
+Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATION_ROADMAP.md#stage-1--application-foundation-16-h-cumulative-22-h) (16 h). It covers the approved deliverables (monorepo; uv; FastAPI/Pydantic; PostgreSQL/Docker; SQLAlchemy/Alembic; React shell; generated API contracts; tests and CI) and the acceptance criterion (a working vertical slice) without changing scope, estimate or learning depths. Track B candidate tasks are mapped to the blocks whose work they draw on.
+
+| Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
+|---|---|---|---|---:|---|---|
+| 1.1 | Environment & Monorepo Foundation | Completed — pending Git checkpoint | Approved | 1.5 | Not recorded | — |
+| 1.2 | Python & FastAPI Foundation | Planned | — | 3 | — | TB-001, TB-002 |
+| 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
+| 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
+| 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
+| 1.6 | Architecture Enforcement, Testing & CI | Planned | — | 3 | — | — |
+| 1.7 | Vertical Slice & Final Verification | Planned | — | 1.5 | — | — |
+| | **Total** | | | **16** | Not recorded | |
+
+Block 1.1 scope (not yet committed): runtime compatibility verification, monorepo and package-manager configuration, Python project configuration with a uv-managed interpreter, lockfiles, Track B baseline task proposals and effective-configuration inspection. No application code and no application dependencies.
+
+#### Verified local environment (2026-12-02, Block 1.1 final verification)
+
+| Tool | Version | Source |
+|---|---|---|
+| OS / architecture | macOS, arm64 (Apple Silicon) | `uname -m`; Docker reports `aarch64` |
+| Node.js | 24.23.0 (selected via `.nvmrc`) | `node --version` |
+| npm | 11.21.3 (bundled with Node; not used for project installs) | `npm --version` |
+| Corepack | 0.36.0 | `corepack --version` |
+| pnpm via Corepack | 10.34.9 | `corepack pnpm --version` |
+| uv | 0.13.12 | `uv --version` |
+| Python for the project | CPython 3.13.18 (uv-managed, arm64) — interpreter of `apps/api/.venv` | `uv run --locked python` and `uv python find` in `apps/api`; installed in Block 1.1 with `uv python install 3.13` (user scope) |
+| Other Python interpreters present (not used) | 3.13.3 (python.org), 3.12.7 (Anaconda), 3.9.6 (system) | `uv python list` |
+| Docker Engine / Compose | 29.8.2 / 5.5.1 | `docker info`, `docker compose version` |
+| Git | 2.54.0 | `git --version` |
+
+These are installed runtimes and tools, not application dependencies: the pnpm workspace and the uv project declare no dependencies yet. Other installed Node versions (including 22.x) remain; the global nvm default is unchanged and still points to Node 22, so the project version is selected with `nvm use` (reads `.nvmrc`). The exact Python patch is recorded here at each verified environment checkpoint; `uv.lock` records only the compatible range (`==3.13.*`).
+
+Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack's pnpm — always use `corepack pnpm`. The python.org 3.13.3 framework build has no CA certificates configured (HTTPS from its `urllib` failed), which is one more reason to use the uv-managed interpreter.
+
+#### Compatibility findings
+
+| Check | Result | Evidence type |
+|---|---|---|
+| Declared Python support (24 approved packages: FastAPI, Pydantic, Pydantic Settings, Uvicorn, SQLAlchemy, psycopg, Alembic, httpx, Tenacity, OpenAI, Anthropic, tiktoken, pypdf, LangChain, LangGraph, MCP, Ragas, Langfuse, OpenTelemetry API/SDK, Ruff, mypy, pytest, pytest-asyncio) | All `requires_python` ranges include 3.13 (and 3.12); 22 declare the 3.13 classifier, tiktoken and Ragas do not declare classifiers | PyPI metadata (latest releases, 2026-12-02) |
+| Joint dependency resolution, wheels only | 136 packages resolve for Python 3.13 and 3.12 on macOS arm64, and for 3.13 on Linux arm64 and x86_64; no source builds required | `uv pip compile --only-binary :all:` |
+| Native wheels | tiktoken, SQLAlchemy, mypy, Ruff and psycopg-binary provide macOS arm64 wheels for 3.13 | PyPI files; resolution above |
+| Installation and import | All 23 top-level modules import on uv-managed CPython 3.13.18 arm64; psycopg uses the binary implementation; tiktoken and SQLAlchemy native extensions load | Temporary virtual environment outside the repository |
+| Runtime behavior beyond import | Not verified | Deferred to the stages that use each library |
+| Node.js and frontend toolchain | Vite 8.4.1 and `@vitejs/plugin-react` 6.3.1 require Node `^20.19.0 \|\| >=22.12.0`; Vitest 5.1.2 requires `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`; TypeScript 7.0.2 requires `>=16.20.0`. Every Node 24 release satisfies them, so no minimum above `24.0.0` is needed | npm registry `engines` metadata (rechecked under Node 24.23.0); no frontend packages installed |
+
+#### Implementation decisions (approved)
+
+| Decision | Choice | Rationale |
+|---|---|---|
+| Python runtime | CPython **3.13**, uv-managed; `apps/api/.python-version` = `3.13`; `requires-python = ">=3.13,<3.14"`; `python-preference = "only-managed"` | Preferred version; full approved set resolves and imports; avoids Anaconda and unconfigured system interpreters |
+| Python patch policy | Track the latest 3.13.x patch available through uv. `uv.lock` records the compatible range (`==3.13.*`), not the interpreter patch; the actual interpreter version is recorded in verified environment checkpoints. Exact CI and Docker patch policies are deferred to their implementation | Security fixes without minor-version drift |
+| Python 3.12 | Fallback not needed | Same resolution result as 3.13 |
+| Node.js policy | Node 24 LTS line: `.nvmrc` = `24`; `engines.node` = `>=24.0.0 <25`; `engine-strict=true` | Current LTS line (Node 22 reaches end of life in April 2027); satisfies the frontend toolchain engine metadata; developer-installed and verified |
+| Package manager | `packageManager: pnpm@10.34.9` with integrity hash (via `corepack use`); invoked as `corepack pnpm` | Developer-verified version; reproducible via Corepack |
+| Workspaces | pnpm workspace globs `apps/web`, `packages/*` (directories created when implemented); one uv project in `apps/api` | Separate JavaScript and Python dependency management |
+| Lockfiles | `pnpm-lock.yaml` (root) and `apps/api/uv.lock`, both tracked; `.venv` and `node_modules` ignored | Reproducible installs; verified with frozen/locked checks |
+| Python packaging | `[tool.uv] package = false` until application code exists | No speculative package layout |
+| uv version floor | `required-version = ">=0.13.12"` | Matches the verified local uv |
+
+#### Track B — approved candidate baseline tasks (not frozen, not executed)
+
+A formal benchmark run starts only after its [task definition](benchmarks/TASK_TEMPLATE.md), starting commit, effective configuration, acceptance criteria, measurement boundaries and applicable quality gates are frozen, in a fresh Claude Code session. A required gate that is not executed is never reported as passed. This long-running implementation session is not used as a benchmark. Candidate tasks are drawn from planned Stage 1 work (block mapping above):
+
+| ID (proposed) | Objective | Scope / complexity | Acceptance criteria (summary) | Deterministic gates | Comparison strategy |
+|---|---|---|---|---|---|
+| TB-001 | Typed application settings for the API with validation and fail-fast startup | Backend, 2–3 files, small | Settings load from environment; missing required values fail clearly; no secrets in defaults; tests | Ruff, mypy, pytest | Identical replay in an isolated worktree from the same starting commit for later configurations |
+| TB-002 | `/health` endpoint with structured response and tests | Backend, small | `/health` is accessible without authentication and returns the defined structured response; tests. Application-wide authentication and authorization enforcement belong to Stage 2 and are not required here | Ruff, mypy, pytest, contract regeneration once available | Identical replay; or equivalent `/version`-style endpoint |
+| TB-003 | PostgreSQL + pgvector service in Docker Compose with health check and an integration test confirming the extension | Infra + backend test, small–medium | Service starts healthy; test verifies connection and `vector` extension; no credentials committed | Docker Compose config validation, pytest integration | Identical replay from the same commit |
+| TB-004 | React application shell route with loading, empty and error states and a component test | Frontend, small | States render; boundary rules respected; test passes | ESLint, TypeScript check, Vitest, build | Identical replay; or equivalent second route |
+| TB-005 | Contract generation script (OpenAPI → TypeScript) with drift check | Cross-cutting, small–medium | Script regenerates committed artifacts; drift check fails on mismatch | Script exit codes, TypeScript check | Identical replay |
+
+Starting state: the commit immediately preceding each task, recorded at freeze time. Measurement sources and limitations: Claude Code session usage reporting (per-task attribution and subagent breakdown to be confirmed in the first run; otherwise `Not available`), manual timestamps for time to first completion claim and total time, Git diffs, gate outputs and the rubric. Exact gates depend on tooling introduced in later Stage 1 blocks.
+
+#### Effective Claude Code configuration (inspected 2026-12-02, categories only)
+
+| Level | Observation |
+|---|---|
+| Version and model | Claude Code 2.1.334; model shown in session: Claude Opus 5.5 |
+| Permission mode | Auto mode in this session |
+| Project configuration | Root `CLAUDE.md` only; no `.claude/` settings, `CLAUDE.local.md` or `.mcp.json` |
+| User-level configuration | User settings present with an attribution setting only; no user hooks, permission rules or enabled-plugin entries in settings; no user-level `CLAUDE.md`; one user-level skill |
+| Active integrations (account/session level, not in settings) | Browser-automation and document-connector MCP servers, a charting plugin, bundled skills, artifact tools |
+| Persistent memory | Enabled for the project; memory directory currently empty |
+| Implication | The effective configuration exceeds the intended minimal baseline through account-level integrations; this is recorded as a confounding factor per [Baseline configuration §2](benchmarks/BASELINE_CONFIGURATION.md#2-intended-vs-effective-configuration), not changed |
+
+#### Remaining verification and deferred items
+
+- pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
+- Import Linter and dependency-cruiser verification, Ruff and mypy configuration, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
+- No frontend packages were installed; frontend toolchain compatibility is verified from registry metadata only. Runtime behavior of future libraries beyond import is not verified.
+- Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.3, 1.6 and Stage 10).
 
 ## Open decisions and blockers
 
@@ -135,7 +206,6 @@ None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-
 
 | Decision | Current state |
 |---|---|
-| Python version | 3.12 or 3.13, after compatibility check |
 | Identity provider | Supabase Auth is a candidate |
 | Portfolio hosting | Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage are candidates; prices, streaming, worker and pgvector support not yet verified |
 | Exact library versions and model IDs | To be verified at implementation |
@@ -165,14 +235,15 @@ None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-
 | 2026-12-02 | **Block 0.3 review corrections.** Per-tool audit blocking policy defined in Stage 1; cancellation races yield one authoritative terminal state; budget reservation bounds admission, not exact billing; compile-time vs runtime API validation clarified; developer-approved exceptions only; prompt-injection residual risk restated; demo-wide budget required; approval revalidation before execution; per-provider data-handling verification; verification methods distinguished in the threat matrix; ADR clarifications. | [Engineering Standards](ENGINEERING_STANDARDS.md), [Security](SECURITY.md), [ADR index](adr/README.md) |
 | 2026-12-02 | **Claude Agent SDK** (Block 0.4 review). A future experimental candidate for Track B headless execution, not mandatory. Adoption requires a concrete use case, demonstrated practical value and an explicit Tech Stack decision before implementation. Headless execution remains part of the approved Track B direction; technology statuses unchanged. | [Benchmark protocol §2](benchmarks/BENCHMARK_PROTOCOL.md#2-experimental-configurations) |
 | 2026-12-02 | **Block 0.4 methodology corrections.** Available vs active vs used configuration, including persistent memory and inherited context (fresh sessions do not guarantee isolation); time to first completion claim vs total task time vs active developer time; full-lifecycle token accounting without double-counting subagents, per-category cost rates and partial-accounting labels; outcomes including `Invalid` with no selective repetition; rubric `N/A` with reasons and explicit denominators; unexecuted gates never `Passed`; frozen equivalent run limits; whole-configuration vs single-optimization attribution. | [Benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md), [Baseline configuration](benchmarks/BASELINE_CONFIGURATION.md) |
+| 2026-12-02 | **Runtimes and package managers** (Block 1.1 review). Python 3.13.x, uv-managed CPython only (verified 3.13.18), uv ≥0.13.12; Node.js 24 LTS line (`>=24.0.0 <25`, `engine-strict`), replacing Node 22; pnpm 10.34.9 via Corepack with integrity hash. Resolves the pending Python version decision. CI and Docker patch policies deferred. | [Tech Stack](TECH_STACK.md), [Current work](#implementation-decisions-approved) |
+| 2026-12-02 | **Stage 1 working decomposition** (Block 1.1 review). Blocks 1.1–1.7 totalling 16 h, consistent with the approved roadmap; Track B candidates TB-001–TB-005 mapped to Blocks 1.2–1.5; TB-002 scoped to unauthenticated `/health` only. | [Current work](#stage-1--application-foundation) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Commit and push the final integrated Stage 0 checkpoint.
-2. Verify Git synchronization (clean working tree, local/remote divergence 0/0) and record it as the verified Stage 0 checkpoint.
-3. Begin Stage 1 — Application Foundation: block planning, `uv` installation and local environment compatibility checks, first Track B baseline task definitions, and recording of actual effort.
-4. First Track B baseline measurements: several representative small tasks in early Stage 1, per the [benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md#8-integration-with-the-roadmap).
+1. Commit and push Block 1.1 as a separate focused commit and verify synchronization (latest verified checkpoint remains `2477229` until then).
+2. After Git verification: Block 1.2 — Python & FastAPI Foundation.
+3. Freeze TB-001/TB-002 definitions before the corresponding work and run them in fresh sessions per the [benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md#8-integration-with-the-roadmap).
 
 Track B: no benchmark has been executed and no baseline measurements exist.
 
@@ -193,3 +264,5 @@ Track B: no benchmark has been executed and no baseline measurements exist.
 | 2026-12-02 | 1.0 | Block 0.4 review corrections applied; Agent SDK recorded as a future candidate; benchmark documents approved (v1.0) and `CLAUDE.md` approved as the minimal baseline; Block 0.4 completed — pending Git checkpoint; no benchmark executed. |
 | 2026-12-02 | 1.0 | Block 0.4 committed and Git-verified (`a38a150`); Block 0.5 integrated review completed, all 9 Mermaid diagrams rendered successfully, README updated, §2.2 caption corrected, Stage 1 readiness recorded (pending independent review); no benchmark executed. |
 | 2026-12-02 | 1.0 | Block 0.5 approved; Block 0.5 and Stage 0 completed — pending Git checkpoint; actual effort not recorded; no Track B benchmark executed. |
+| 2026-12-02 | 1.1 | Stage 0 Git-verified (`2477229`); Stage 1 started; Block 1.1 environment and monorepo foundation implemented (pending independent review); compatibility findings, runtime decisions, Track B task proposals and effective configuration recorded. |
+| 2026-12-02 | 1.1 | Block 1.1 review: Node.js 24 LTS approved (replacing 22) and re-verified under 24.23.0; Python 3.13 / uv-managed configuration approved; `uv.lock` patch statement corrected; TB-002 criteria corrected; Stage 1 working decomposition (1.1–1.7, 16 h) recorded; Block 1.1 completed — pending Git checkpoint; actual effort not recorded; no benchmark executed. |

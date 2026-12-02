@@ -1,0 +1,5 @@
+# JavaScript workspace packages. Directories are created when implemented:
+# apps/web (React frontend) and packages/api-contract (generated API contract).
+packages:
+  - apps/web
+  - packages/*
