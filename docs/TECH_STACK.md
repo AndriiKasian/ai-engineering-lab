@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1 |
 | Version | 1.1 |
 | Last updated | 2026-12-02 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** no application dependency is installed yet; the pnpm workspace and the uv project declare no dependencies. Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). All other rows record selections, not installed versions. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
+**Implementation state:** Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). Task 1.2.1 added the first backend dependencies to `apps/api` — FastAPI, Uvicorn, Pydantic and pydantic-settings, plus the development tools Ruff, mypy, pytest, pytest-asyncio and httpx — with exact versions in `apps/api/uv.lock`. The pnpm workspace declares no dependencies. All other rows record selections, not installed versions. An installed version means installed and locked: verified functionality is limited to what has been tested (so far the FastAPI application factory, OpenAPI generation and the quality-gate tools); behavior used by later features is verified when that feature is implemented. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
 
 ## Decision status legend
 
@@ -34,7 +34,7 @@ General rules:
 | Git + GitHub | Version control, public portfolio, CI host | Public portfolio requirement | Approved | −1 | — |
 | Monorepo (pnpm workspace + uv project) | Single repository for `apps/web`, `apps/api`, `packages/api-contract` and supporting folders | Shared contracts and docs; one CI | Approved | 1 | Structure in [Architecture §3](ARCHITECTURE.md#3-repository-architecture) |
 | Corepack + pnpm | JavaScript package management and workspace | Reproducible, pinned package manager; `pnpm-lock.yaml` tracked | Approved | 1 | npm/yarn not used. Pinned to pnpm 10.34.9 with integrity hash via `packageManager` (Block 1.1); always invoked as `corepack pnpm`. A pnpm major upgrade is a separate decision |
-| uv | Python environment, dependency and lockfile management | Fast, reproducible; `uv.lock` tracked | Approved | 1 | pip/poetry not used. uv-managed interpreters only (`python-preference = "only-managed"`); `required-version >=0.13.12` (Block 1.1) |
+| uv | Python environment, dependency and lockfile management | Fast, reproducible; `uv.lock` tracked | Approved | 1 | pip/poetry not used. uv-managed interpreters only (`python-preference = "only-managed"`); `required-version >=0.13.12` (Block 1.1). Build backend `uv_build` (`>=0.13.12,<0.14`) for the editable `apps/api` package (Task 1.2.1) |
 | Nx, Turborepo | Monorepo build orchestration | Unnecessary for two apps and one generated package | Out of scope | — | — |
 
 ## 2. Frontend
@@ -62,13 +62,13 @@ General rules:
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
 | Python 3.13 | Backend language | Primary learning priority; AI ecosystem | Approved | 1 | uv-managed CPython 3.13.x only; `requires-python = ">=3.13,<3.14"`; latest 3.13.x patch via uv (Block 1.1). Compatibility evidence: approved package set resolves and imports on 3.13 ([Project Status](PROJECT_STATUS.md#compatibility-findings)); runtime behavior verified per stage. 3.12 fallback not needed. CI and Docker patch policies deferred to their implementation |
-| FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | — |
-| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | — |
-| Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | — |
+| FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | 0.165.0 (Starlette 1.10.0); plain `fastapi`, without the `[standard]` extras. Locked in Task 1.2.1 |
+| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (declared, not yet used); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
+| Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | 0.55.0; plain `uvicorn`, without the `[standard]` extras. Locked in Task 1.2.1 |
 | SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Sync vs async mode deferred ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
 | psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | — |
 | Alembic | Migrations | Standard with SQLAlchemy | Approved | 1 | — |
-| httpx | Outbound HTTP (identity provider keys, external services) | Sync/async client; testable | Approved | 2 | — |
+| httpx | Outbound HTTP (identity provider keys, external services) | Sync/async client; testable | Approved | 2 | From Stage 1 also a development dependency for ASGI application tests: 0.29.0. Locked in Task 1.2.1 |
 | Tenacity | Bounded retries with backoff | Explicit, testable retry policies | Approved | 3 | Provider SDK built-in retries configured deliberately to avoid double retries |
 | Universal queue framework (for example Celery) | Background jobs | Replaced by durable PostgreSQL-backed jobs | Out of scope | — | See [Architecture §8](ARCHITECTURE.md#8-background-processing) |
 | Microservices, Kubernetes | Service decomposition and orchestration | Modular monolith is sufficient | Out of scope | — | — |
@@ -150,9 +150,9 @@ General rules:
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
-| pytest + pytest-asyncio | Backend unit and integration tests | Standard Python testing | Approved | 1 | Integration tests against PostgreSQL with pgvector |
-| Ruff | Python linting and formatting | Fast, single tool | Approved | 1 | — |
-| mypy | Python static type checking | Typed backend | Approved | 1 | — |
+| pytest + pytest-asyncio | Backend unit and integration tests | Standard Python testing | Approved | 1 | Integration tests against PostgreSQL with pgvector. pytest 9.2.0, pytest-asyncio 1.5.0 (strict mode). Locked in Task 1.2.1 |
+| Ruff | Python linting and formatting | Fast, single tool | Approved | 1 | 0.17.6; rule set recorded in [Project Status](PROJECT_STATUS.md#task-121--backend-bootstrap). Locked in Task 1.2.1 |
+| mypy | Python static type checking | Typed backend | Approved | 1 | 2.4.1, strict mode for `app` and `tests`. Locked in Task 1.2.1 |
 | Vitest + React Testing Library | Frontend unit and component tests | Vite-native | Approved | 1 | — |
 | Playwright | End-to-end tests | Cross-browser E2E | Approved | 1+ | — |
 | ESLint + Prettier | Frontend linting and formatting | Standard tooling | Approved | 1 | — |

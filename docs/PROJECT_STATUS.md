@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Block 1.1 (Block 1.1 pending Git checkpoint) |
-| Version | 1.1 |
+| Status | Approved through Stage 1, Block 1.1 and Task 1.2.1 (Task 1.2.1 pending Git checkpoint) |
+| Version | 1.2 |
 | Last updated | 2026-12-02 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,27 +15,27 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.1 — Environment & Monorepo Foundation (completed — pending Git checkpoint); next: Block 1.2 — Python & FastAPI Foundation, after Git verification |
+| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 — Backend bootstrap completed — pending Git checkpoint |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
-| Application implementation | Not started — Block 1.1 adds environment and monorepo configuration only; no application code or application dependencies exist |
-| Track B measurements | None — no benchmark has been executed and no baseline measurements exist |
+| Application implementation | Started — minimal FastAPI bootstrap and test infrastructure in `apps/api` (Task 1.2.1, approved); no endpoints, settings, database or frontend code |
+| Track B measurements | None — no benchmark has been executed and no baseline measurements exist; TB-001 and TB-002 are unexecuted and unimplemented |
 | Blockers | None |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
 ## Latest verified Git checkpoint
 
-Verified after the Stage 0 commit, before Block 1.1 began:
+Verified after the Block 1.1 commit, before Block 1.2 began:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `2477229` — `docs: finalize project governance baseline` |
-| Previous verified commits | `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `25c1dbf` — `chore: establish monorepo and runtime foundation` |
+| Previous verified commits | `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
-| Ignore-rule verification | 53/53 ignored paths and 56/56 trackable paths passed |
+| Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
 
 ## Stage progress
@@ -44,7 +44,7 @@ Verified after the Stage 0 commit, before Block 1.1 began:
 |---|---|---|---:|---|
 | −1 | Repository Setup | Completed (verified) | 1 | Not recorded |
 | 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
-| 1 | Application Foundation | In progress | 16 | Not yet recorded |
+| 1 | Application Foundation | In progress | 16 | Not recorded |
 | 2 | Identity & Access | Planned | 12 | — |
 | 3 | LLM Engineering | Planned | 14 | — |
 | 4 | Document Ingestion | Planned | 20 | — |
@@ -104,8 +104,8 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 
 | Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
 |---|---|---|---|---:|---|---|
-| 1.1 | Environment & Monorepo Foundation | Completed — pending Git checkpoint | Approved | 1.5 | Not recorded | — |
-| 1.2 | Python & FastAPI Foundation | Planned | — | 3 | — | TB-001, TB-002 |
+| 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
+| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 completed, pending Git checkpoint | Task 1.2.1 approved | 3 | Not recorded | TB-001, TB-002 |
 | 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
@@ -113,7 +113,9 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | 1.7 | Vertical Slice & Final Verification | Planned | — | 1.5 | — | — |
 | | **Total** | | | **16** | Not recorded | |
 
-Block 1.1 scope (not yet committed): runtime compatibility verification, monorepo and package-manager configuration, Python project configuration with a uv-managed interpreter, lockfiles, Track B baseline task proposals and effective-configuration inspection. No application code and no application dependencies.
+Block 1.1 scope (committed in `25c1dbf`): runtime compatibility verification, monorepo and package-manager configuration, Python project configuration with a uv-managed interpreter, lockfiles, Track B baseline task proposals and effective-configuration inspection. No application code and no application dependencies.
+
+The Block 1.1 subsections below (environment, compatibility findings, Block 1.1 decisions) record the state at `25c1dbf`. Where Task 1.2.1 changed it, the change is noted inline; the current backend state is described in [Task 1.2.1](#task-121--backend-bootstrap).
 
 #### Verified local environment (2026-12-02, Block 1.1 final verification)
 
@@ -130,7 +132,7 @@ Block 1.1 scope (not yet committed): runtime compatibility verification, monorep
 | Docker Engine / Compose | 29.8.2 / 5.5.1 | `docker info`, `docker compose version` |
 | Git | 2.54.0 | `git --version` |
 
-These are installed runtimes and tools, not application dependencies: the pnpm workspace and the uv project declare no dependencies yet. Other installed Node versions (including 22.x) remain; the global nvm default is unchanged and still points to Node 22, so the project version is selected with `nvm use` (reads `.nvmrc`). The exact Python patch is recorded here at each verified environment checkpoint; `uv.lock` records only the compatible range (`==3.13.*`).
+These are installed runtimes and tools, not application dependencies. At Block 1.1 neither the pnpm workspace nor the uv project declared dependencies; Task 1.2.1 later added the backend dependencies to `apps/api` (the pnpm workspace still declares none). Other installed Node versions (including 22.x) remain; the global nvm default is unchanged and still points to Node 22, so the project version is selected with `nvm use` (reads `.nvmrc`). The exact Python patch is recorded here at each verified environment checkpoint; `uv.lock` records only the compatible range (`==3.13.*`).
 
 Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack's pnpm — always use `corepack pnpm`. The python.org 3.13.3 framework build has no CA certificates configured (HTTPS from its `urllib` failed), which is one more reason to use the uv-managed interpreter.
 
@@ -145,7 +147,7 @@ Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack'
 | Runtime behavior beyond import | Not verified | Deferred to the stages that use each library |
 | Node.js and frontend toolchain | Vite 8.4.1 and `@vitejs/plugin-react` 6.3.1 require Node `^20.19.0 \|\| >=22.12.0`; Vitest 5.1.2 requires `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`; TypeScript 7.0.2 requires `>=16.20.0`. Every Node 24 release satisfies them, so no minimum above `24.0.0` is needed | npm registry `engines` metadata (rechecked under Node 24.23.0); no frontend packages installed |
 
-#### Implementation decisions (approved)
+#### Block 1.1 implementation decisions (approved)
 
 | Decision | Choice | Rationale |
 |---|---|---|
@@ -156,7 +158,7 @@ Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack'
 | Package manager | `packageManager: pnpm@10.34.9` with integrity hash (via `corepack use`); invoked as `corepack pnpm` | Developer-verified version; reproducible via Corepack |
 | Workspaces | pnpm workspace globs `apps/web`, `packages/*` (directories created when implemented); one uv project in `apps/api` | Separate JavaScript and Python dependency management |
 | Lockfiles | `pnpm-lock.yaml` (root) and `apps/api/uv.lock`, both tracked; `.venv` and `node_modules` ignored | Reproducible installs; verified with frozen/locked checks |
-| Python packaging | `[tool.uv] package = false` until application code exists | No speculative package layout |
+| Python packaging | `[tool.uv] package = false` until application code exists — **superseded** by the [Task 1.2.1](#task-121--backend-bootstrap) packaging decision | No speculative package layout |
 | uv version floor | `required-version = ">=0.13.12"` | Matches the verified local uv |
 
 #### Track B — approved candidate baseline tasks (not frozen, not executed)
@@ -185,10 +187,57 @@ Starting state: the commit immediately preceding each task, recorded at freeze t
 | Persistent memory | Enabled for the project; memory directory currently empty |
 | Implication | The effective configuration exceeds the intended minimal baseline through account-level integrations; this is recorded as a confounding factor per [Baseline configuration §2](benchmarks/BASELINE_CONFIGURATION.md#2-intended-vs-effective-configuration), not changed |
 
+#### Task 1.2.1 — Backend bootstrap
+
+Completed and approved — pending Git checkpoint (not yet committed). Scope: Python packaging, FastAPI application factory for the API composition root, first backend dependencies, Ruff, mypy and pytest configuration, bootstrap tests. No routes, settings, database, authentication, LLM, worker or frontend code.
+
+| Decision (approved) | Choice | Rationale |
+|---|---|---|
+| Packaging | `apps/api` is now a package (`package = false` removed): build backend `uv_build`, flat layout with module `app` (`module-name = "app"`, `module-root = ""`), installed editable by `uv sync` | Application code exists; tests and Uvicorn import `app` through the installed package without `sys.path` changes; layout follows [Architecture §4.8](ARCHITECTURE.md#48-conceptual-backend-folder-structure-accepted); `uv_build` ships with uv and adds no other tool |
+| Package name | Top-level import package `app`, as in the accepted conceptual layout | Exact names are finalized in Stage 1; renaming is cheap while the package is small |
+| API composition root | `app/main_api.py` with `create_app() -> FastAPI`; served with `uvicorn --factory app.main_api:create_app` | Per-process composition roots ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)); no import-time global instance; each test gets an independent app; a worker root (`main_worker.py`) can be added beside it later |
+| Bootstrap configuration | Only the API title; no settings object, environment reading or routes | Typed settings (TB-001) and `/health` (TB-002) are reserved benchmark tasks |
+| Dependencies | Runtime: `fastapi`, `pydantic`, `pydantic-settings`, `uvicorn` (plain, without `[standard]` extras). Development group: `ruff`, `mypy`, `pytest`, `pytest-asyncio`, `httpx` | Approved technologies only; `pydantic-settings` is declared but unused so TB-001 starts from the same locked environment for every configuration |
+| Version constraints | Lower bound = verified latest release; upper bound = next major (next minor for 0.x packages); exact versions locked in `uv.lock` | Reproducible installs; deliberate upgrades of pre-1.0 and tooling packages |
+| Ruff | Default line length (88); rules `E`, `W`, `F`, `I`, `N`, `UP`, `B`, `S` (bandit security rules), `ASYNC`, `C4`, `SIM`, `PT`, `RUF`; `S101` allowed in tests only | Correctness, security and async rules without stylistic noise ([Engineering Standards §3.1](ENGINEERING_STANDARDS.md#31-typing-linting-and-formatting)) |
+| mypy | `strict = true` for `app` and `tests`, Pydantic plugin | Strict for application code as required; tests also strict for now (no relaxed configuration needed yet) |
+| pytest | `testpaths = tests`, `--strict-config`, `--strict-markers`, `--import-mode=importlib`, `xfail_strict`, warnings as errors; pytest-asyncio in strict mode with function-scoped loops | Fails on configuration mistakes and new deprecation warnings; explicit async test marking |
+| Test layout | `tests/unit/` only | Integration and architecture test folders are created when their tests exist |
+
+Locked versions (verified against PyPI on 2026-12-02; all declare Python 3.13 support): FastAPI 0.165.0 (Starlette 1.10.0), Pydantic 2.14.4, pydantic-settings 2.16.3, Uvicorn 0.55.0, httpx 0.29.0, Ruff 0.17.6, mypy 2.4.1, pytest 9.2.0, pytest-asyncio 1.5.0; build backend `uv_build` 0.13.12. `uv.lock` contains 33 packages including the project.
+
+**Track B preparation.** TB-001 and TB-002 are neither implemented nor executed. No settings module, environment handling or health route exists. The three bootstrap tests check factory independence, the OpenAPI document structure (version, title, info version, paths object) without asserting specific routes, and 404 for an unknown route, so they remain valid regression tests when endpoints are added. Deterministic gates available for both tasks, run from `apps/api`:
+
+| Gate | Command |
+|---|---|
+| Lockfile consistency | `uv lock --check` |
+| Locked installation | `uv sync --locked` |
+| Lint | `uv run --locked ruff check` |
+| Formatting | `uv run --locked ruff format --check` |
+| Types | `uv run --locked mypy` |
+| Tests | `uv run --locked pytest` |
+
+Not yet available at this starting state, so `Not run` in a result record: contract regeneration and drift check (Block 1.5), Import Linter boundary checks (Block 1.6), dependency audit and secret scanning (Block 1.6).
+
+**Approved Git workflow exception — intermediate checkpoints in Block 1.2** ([Engineering Standards §7.3](ENGINEERING_STANDARDS.md#73-exception-process)):
+
+| Field | Content |
+|---|---|
+| Rule | One focused commit per completed block ([Implementation Roadmap §9](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol)) |
+| Scope | Block 1.2: separate commits for Task 1.2.1, the accepted TB-001 implementation and the accepted TB-002 implementation, followed by Block 1.2 integration and verification |
+| Rationale | Each benchmark task needs its own explicitly recorded, published starting commit and a frozen definition |
+| Compensating control | Every intermediate commit is reviewed, passes the available gates and is Git-verified; Block 1.2 still ends with an integrated verification |
+| Owner and approval | Developer, 2026-12-02 |
+| Expiry or review condition | Completion of Block 1.2; later benchmark tasks need their own approval |
+
+Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. No task definition has been frozen and no benchmark has been executed.
+
 #### Remaining verification and deferred items
 
 - pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
-- Import Linter and dependency-cruiser verification, Ruff and mypy configuration, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
+- FastAPI's interactive documentation endpoints (`/docs`, `/redoc`) are enabled by default; per-environment disabling depends on settings (TB-001) and deployment work.
+- Uvicorn reload and production server options, logging configuration and error envelope are deferred to the work that needs them.
+- Import Linter and dependency-cruiser verification, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
 - No frontend packages were installed; frontend toolchain compatibility is verified from registry metadata only. Runtime behavior of future libraries beyond import is not verified.
 - Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.3, 1.6 and Stage 10).
 
@@ -235,15 +284,17 @@ None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-
 | 2026-12-02 | **Block 0.3 review corrections.** Per-tool audit blocking policy defined in Stage 1; cancellation races yield one authoritative terminal state; budget reservation bounds admission, not exact billing; compile-time vs runtime API validation clarified; developer-approved exceptions only; prompt-injection residual risk restated; demo-wide budget required; approval revalidation before execution; per-provider data-handling verification; verification methods distinguished in the threat matrix; ADR clarifications. | [Engineering Standards](ENGINEERING_STANDARDS.md), [Security](SECURITY.md), [ADR index](adr/README.md) |
 | 2026-12-02 | **Claude Agent SDK** (Block 0.4 review). A future experimental candidate for Track B headless execution, not mandatory. Adoption requires a concrete use case, demonstrated practical value and an explicit Tech Stack decision before implementation. Headless execution remains part of the approved Track B direction; technology statuses unchanged. | [Benchmark protocol §2](benchmarks/BENCHMARK_PROTOCOL.md#2-experimental-configurations) |
 | 2026-12-02 | **Block 0.4 methodology corrections.** Available vs active vs used configuration, including persistent memory and inherited context (fresh sessions do not guarantee isolation); time to first completion claim vs total task time vs active developer time; full-lifecycle token accounting without double-counting subagents, per-category cost rates and partial-accounting labels; outcomes including `Invalid` with no selective repetition; rubric `N/A` with reasons and explicit denominators; unexecuted gates never `Passed`; frozen equivalent run limits; whole-configuration vs single-optimization attribution. | [Benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md), [Baseline configuration](benchmarks/BASELINE_CONFIGURATION.md) |
-| 2026-12-02 | **Runtimes and package managers** (Block 1.1 review). Python 3.13.x, uv-managed CPython only (verified 3.13.18), uv ≥0.13.12; Node.js 24 LTS line (`>=24.0.0 <25`, `engine-strict`), replacing Node 22; pnpm 10.34.9 via Corepack with integrity hash. Resolves the pending Python version decision. CI and Docker patch policies deferred. | [Tech Stack](TECH_STACK.md), [Current work](#implementation-decisions-approved) |
+| 2026-12-02 | **Runtimes and package managers** (Block 1.1 review). Python 3.13.x, uv-managed CPython only (verified 3.13.18), uv ≥0.13.12; Node.js 24 LTS line (`>=24.0.0 <25`, `engine-strict`), replacing Node 22; pnpm 10.34.9 via Corepack with integrity hash. Resolves the pending Python version decision. CI and Docker patch policies deferred. | [Tech Stack](TECH_STACK.md), [Current work](#block-11-implementation-decisions-approved) |
 | 2026-12-02 | **Stage 1 working decomposition** (Block 1.1 review). Blocks 1.1–1.7 totalling 16 h, consistent with the approved roadmap; Track B candidates TB-001–TB-005 mapped to Blocks 1.2–1.5; TB-002 scoped to unauthenticated `/health` only. | [Current work](#stage-1--application-foundation) |
+| 2026-12-02 | **Backend packaging and bootstrap** (Task 1.2.1 review). `apps/api` installed editable with `uv_build`, flat layout, package `app`; application factory in the API composition root `app/main_api.py`; dependencies and Ruff/mypy/pytest configuration approved; `pydantic-settings` preinstalled for comparable TB-001 environments; httpx as a development dependency. | [Task 1.2.1](#task-121--backend-bootstrap) |
+| 2026-12-02 | **Intermediate Git checkpoints in Block 1.2** (approved exception). Separate commits for Task 1.2.1, TB-001 and TB-002, each with its own recorded starting commit and frozen benchmark definition. | [Task 1.2.1](#task-121--backend-bootstrap) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Commit and push Block 1.1 as a separate focused commit and verify synchronization (latest verified checkpoint remains `2477229` until then).
-2. After Git verification: Block 1.2 — Python & FastAPI Foundation.
-3. Freeze TB-001/TB-002 definitions before the corresponding work and run them in fresh sessions per the [benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md#8-integration-with-the-roadmap).
+1. Git checkpoint for Task 1.2.1: focused commit, push and synchronization verification (latest verified checkpoint remains `25c1dbf` until then).
+2. TB-001 preparation: freeze its task definition against the Task 1.2.1 commit and record the effective configuration, then execute it in a fresh session per the [benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md#7-experiment-lifecycle).
+3. Then follow the approved Block 1.2 sequence above (TB-002 against the TB-001 checkpoint, then Block 1.2 integration and verification).
 
 Track B: no benchmark has been executed and no baseline measurements exist.
 
@@ -266,3 +317,5 @@ Track B: no benchmark has been executed and no baseline measurements exist.
 | 2026-12-02 | 1.0 | Block 0.5 approved; Block 0.5 and Stage 0 completed — pending Git checkpoint; actual effort not recorded; no Track B benchmark executed. |
 | 2026-12-02 | 1.1 | Stage 0 Git-verified (`2477229`); Stage 1 started; Block 1.1 environment and monorepo foundation implemented (pending independent review); compatibility findings, runtime decisions, Track B task proposals and effective configuration recorded. |
 | 2026-12-02 | 1.1 | Block 1.1 review: Node.js 24 LTS approved (replacing 22) and re-verified under 24.23.0; Python 3.13 / uv-managed configuration approved; `uv.lock` patch statement corrected; TB-002 criteria corrected; Stage 1 working decomposition (1.1–1.7, 16 h) recorded; Block 1.1 completed — pending Git checkpoint; actual effort not recorded; no benchmark executed. |
+| 2026-12-02 | 1.2 | Block 1.1 committed and Git-verified (`25c1dbf`); Block 1.2 started; Task 1.2.1 backend bootstrap implemented — packaging, FastAPI application factory, dependencies, Ruff/mypy/pytest configuration, bootstrap tests (pending independent review); TB-001 and TB-002 unimplemented and unexecuted; actual effort not recorded. |
+| 2026-12-02 | 1.2 | Task 1.2.1 review: OpenAPI bootstrap test changed to structural validation; packaging, bootstrap and dependency decisions approved; intermediate Git checkpoints for Block 1.2 approved as a recorded exception; Task 1.2.1 completed — pending Git checkpoint; TB-001 and TB-002 unimplemented, not frozen and unexecuted; actual effort not recorded. |
