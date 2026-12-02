@@ -1,0 +1,47 @@
+# Track B Benchmarks
+
+| Field | Value |
+|---|---|
+| Purpose | Index for Track B — AI Coding Automation & Agentic Engineering: baseline, protocol, templates and results |
+| Status | Approved (Stage 0, Block 0.4) |
+| Version | 1.0 |
+| Last updated | 2026-12-02 |
+| Related | [Project Brief §2](../PROJECT_BRIEF.md#2-engineering-tracks) · [Implementation Roadmap §8](../IMPLEMENTATION_ROADMAP.md#8-cross-cutting-tracks-and-concerns) · [Learning Roadmap §3](../LEARNING_ROADMAP.md#3-competencies-and-required-depth) · [Engineering Standards §7.2](../ENGINEERING_STANDARDS.md#72-deterministic-gates-vs-ai-assisted-review) |
+
+**Measurement status:** no benchmark has been executed. No baseline measurements and no optimized results exist yet.
+
+## Purpose
+
+Track B measures whether controlled Claude Code automation actually improves development outcomes — task success, quality, quality-gate pass rate, human intervention, correction iterations, time, tokens and estimated cost — on this project's real work. Automation is kept only when evidence shows practical value; no savings are claimed without measurements.
+
+## Phases
+
+| Phase | What it is | When |
+|---|---|---|
+| **Baseline** | Ordinary Claude Code development: minimal [`CLAUDE.md`](../../CLAUDE.md), direct task prompts, relevant canonical documentation, standard tools, deterministic quality gates | Several small, representative tasks during early implementation (from Stage 1) |
+| **Incremental optimization** | One candidate improvement at a time (rules, skills, hooks, subagents, MCP, review, context engineering, headless execution — the Claude Agent SDK is a future candidate requiring an explicit technology decision), each measured against comparable tasks | After suitable baseline evidence exists, alongside Stages 1–10 |
+| **Final comparison** | Controlled baseline vs optimized comparison and conclusions | Stage 11 |
+
+## Documents
+
+| Document | Content |
+|---|---|
+| [Baseline configuration](BASELINE_CONFIGURATION.md) | Intended baseline, effective configuration to record, inspection procedure, measurement limitations |
+| [Benchmark protocol](BENCHMARK_PROTOCOL.md) | Objectives, configurations, fair-comparison rules, metric definitions, cost and quality evaluation, lifecycle, privacy |
+| [Task template](TASK_TEMPLATE.md) | Definition of a benchmark task, frozen before execution |
+| [Result template](RESULT_TEMPLATE.md) | Record of one run, plus a comparison table |
+
+## Where artifacts belong
+
+| Artifact | Location | Tracked |
+|---|---|---|
+| Task definitions and sanitized results | `docs/benchmarks/tasks/` and `docs/benchmarks/results/` (created with the first real task) | Yes — reviewed and sanitized before committing |
+| Raw transcripts, raw usage exports, unsanitized logs, private notes | `.local/benchmarks/` | No — covered by the existing `/.local/` ignore rule |
+| Temporary isolated working copies | Git worktrees outside the repository or under `.claude/worktrees/` | No — covered by existing ignore rules |
+
+Ignore rules are a safeguard, not a security boundary: public evidence is reviewed before committing ([Security §7](../SECURITY.md#7-data-isolation-and-public-demo)).
+
+## Relationship to the roadmaps
+
+- [Implementation Roadmap §8](../IMPLEMENTATION_ROADMAP.md#8-cross-cutting-tracks-and-concerns): Track B starts in Stage 0 with the minimal `CLAUDE.md`, records measured task data throughout, adds automation incrementally and completes with the Stage 11 benchmark. Approved effort estimates are unchanged.
+- [Learning Roadmap §3](../LEARNING_ROADMAP.md#3-competencies-and-required-depth): AI Coding Automation is a cross-cutting competency at D depth; the evidence is a reproducible comparison of tokens/cost, quality and human interventions.

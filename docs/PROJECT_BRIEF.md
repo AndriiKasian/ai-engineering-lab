@@ -5,7 +5,7 @@
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
 | Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2) |
 | Version | 1.0 |
-| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2; document references updated in Block 0.3) |
+| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2; document references updated in Blocks 0.3–0.4) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
 | Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
@@ -33,7 +33,7 @@ Both tracks start early, run throughout implementation and produce artifacts and
 
 ### Track B requirements
 
-- Establish a baseline first, using several comparable small tasks, a minimal `CLAUDE.md` and isolated worktrees where useful.
+- Establish a baseline first, using several comparable small tasks, a minimal `CLAUDE.md` and isolated worktrees where useful. The baseline and measurement protocol are defined in [`docs/benchmarks/`](benchmarks/README.md).
 - Record tokens (where available), estimated cost, time, human interventions, correction iterations, quality-gate pass rate and task success.
 - Incrementally add concise modular rules, focused skills (backend, API contract, review, security), deterministic hooks, one or two specialized subagents where justified, MCP and controlled headless/CI review.
 - Compare equivalent tasks under a documented model, configuration and criteria; account for variability and small sample sizes.
@@ -284,8 +284,8 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Approved |
 | [`docs/SECURITY.md`](SECURITY.md) | Approved |
 | [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0004 approved |
-| `docs/benchmarks/` | Planned |
-| Root `README.md`, `CLAUDE.md` | README exists (minimal); `CLAUDE.md` planned |
+| [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates; no benchmark executed yet |
+| Root `README.md`, `CLAUDE.md` | `README.md` exists (minimal; project-level update in Block 0.5); [`CLAUDE.md`](../CLAUDE.md) approved as the minimal Track B baseline |
 
 Planned ADR topics: modular monolith, monorepo, frontend/backend boundaries, storage/jobs/versioning, LLM gateway, retrieval/RAG, agents/MCP, API/streaming, auth/security, evaluations/observability, testing, deployment and automation.
 

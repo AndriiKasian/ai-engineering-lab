@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved (Stage 0, Blocks 0.1–0.3) |
+| Status | Approved (Stage 0, Blocks 0.1–0.4) |
 | Version | 1.0 |
 | Last updated | 2026-12-02 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
@@ -15,24 +15,25 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 0 — Documentation & Governance (in progress) |
-| Last completed block | Block 0.3 — Engineering Standards, ADR & Security (completed — pending Git checkpoint) |
-| Last Git-verified block | Block 0.2 — Architecture & Technology Stack (`b2703ec`) |
-| Next block | Block 0.4 — Claude Code Baseline & Benchmark Protocol (begins after Block 0.3 Git verification) |
+| Last completed block | Block 0.4 — Claude Code Baseline & Benchmark Protocol (completed — pending Git checkpoint) |
+| Last Git-verified block | Block 0.3 — Engineering Standards, ADR & Security (`f0a2227`) |
+| Next block | Block 0.5 — Documentation Review & Git Checkpoint (begins after Block 0.4 Git verification) |
+| Track B measurements | None — no benchmark has been executed and no baseline measurements exist |
 | Application implementation | Not started — no application code exists; Stage 1 is planned |
 | Last completed stage | Stage −1 — Repository Setup |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
 ## Latest verified Git checkpoint
 
-Verified after the Block 0.2 commit, before Block 0.3 began:
+Verified after the Block 0.3 commit, before Block 0.4 began:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `b2703ec` — `docs: establish system architecture and technology stack` |
-| Previous verified commits | `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `f0a2227` — `docs: establish engineering and security standards` |
+| Previous verified commits | `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | 53/53 ignored paths and 56/56 trackable paths passed |
@@ -82,8 +83,8 @@ Work status describes the actual state of the deliverables; review status descri
 |---|---|---|---|---:|---|
 | 0.1 | Canonical Project Documentation | Completed — committed and pushed (`ee346df`) | Approved | 1.5 | Not recorded |
 | 0.2 | Architecture & Technology Stack | Completed — committed and pushed (`b2703ec`) | Approved | 1.0 | Not recorded |
-| 0.3 | Engineering Standards, ADR & Security | Completed — pending Git checkpoint | Approved | 1.0 | Not recorded |
-| 0.4 | Claude Code Baseline & Benchmark Protocol | Planned | Not started | 0.75 | — |
+| 0.3 | Engineering Standards, ADR & Security | Completed — committed and pushed (`f0a2227`) | Approved | 1.0 | Not recorded |
+| 0.4 | Claude Code Baseline & Benchmark Protocol | Completed — pending Git checkpoint | Approved | 0.75 | Not recorded |
 | 0.5 | Documentation Review & Git Checkpoint | Planned | Not started | 0.75 | — |
 | | **Total** | | | **5.0** | Not yet recorded |
 
@@ -91,13 +92,14 @@ Block 0.1 scope: `docs/PROJECT_BRIEF.md`, `docs/IMPLEMENTATION_ROADMAP.md`, `doc
 
 Block 0.2 scope: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/TECH_STACK.md`](TECH_STACK.md) and the condensed architecture summary in [Project Brief §11](PROJECT_BRIEF.md#11-approved-architectural-constraints-summary). Approved, committed and pushed as `b2703ec`; synchronization verified (0/0).
 
-Block 0.3 scope (approved, not yet committed): [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md), [`docs/SECURITY.md`](SECURITY.md), [`docs/adr/`](adr/README.md) (index and ADR-0001 to ADR-0004), the accepted constraints and reference updates in Architecture, Tech Stack and the Project Brief, and this status update. All application security controls are documented as Planned; none is implemented.
+Block 0.3 scope: [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md), [`docs/SECURITY.md`](SECURITY.md), [`docs/adr/`](adr/README.md) (index and ADR-0001 to ADR-0004) and the accepted constraints in Architecture. Approved, committed and pushed as `f0a2227`; synchronization verified (0/0). All application security controls remain Planned; none is implemented.
+
+Block 0.4 scope (approved, not yet committed): root [`CLAUDE.md`](../CLAUDE.md) (minimal Track B baseline) and [`docs/benchmarks/`](benchmarks/README.md) — index, baseline configuration, benchmark protocol, task template and result template — plus reference updates in the Project Brief and this status update. **No benchmark has been executed and no baseline measurements exist.**
 
 Remaining Stage 0 deliverables (planned, not yet created):
 
 | Block | Deliverables |
 |---|---|
-| 0.4 | `CLAUDE.md` and `docs/benchmarks/` (baseline configuration, benchmark methodology, measurement criteria, result templates) |
 | 0.5 | Initial project-level `README.md` update; final integrated documentation review; final integrated Stage 0 Git checkpoint |
 
 The portfolio-ready README is a Stage 10 deliverable.
@@ -144,13 +146,16 @@ None. The Block 0.3 questions are recorded under [Resolved decisions](#resolved-
 | 2026-12-02 | **Safe Markdown rendering** (Block 0.3 review, Accepted). No raw HTML execution; no `dangerouslySetInnerHTML` for untrusted content; safe link protocols and external-link handling; no automatic loading of remote images or resources; source previews and tool results as text; negative rendering tests required. | [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-final-content) |
 | 2026-12-02 | **No model-driven tools in ordinary chat** (Block 0.3 review, Accepted). LLM-only and chat RAG flows expose no model-driven tools; application-controlled retrieval and embedding remain allowed; unexpected model tool requests in chat are never executed; model-driven tools only in Agent Research. | [Architecture §9.1](ARCHITECTURE.md#91-components-and-boundaries), [Security §6](SECURITY.md#6-ai-security) |
 | 2026-12-02 | **Block 0.3 review corrections.** Per-tool audit blocking policy defined in Stage 1; cancellation races yield one authoritative terminal state; budget reservation bounds admission, not exact billing; compile-time vs runtime API validation clarified; developer-approved exceptions only; prompt-injection residual risk restated; demo-wide budget required; approval revalidation before execution; per-provider data-handling verification; verification methods distinguished in the threat matrix; ADR clarifications. | [Engineering Standards](ENGINEERING_STANDARDS.md), [Security](SECURITY.md), [ADR index](adr/README.md) |
+| 2026-12-02 | **Claude Agent SDK** (Block 0.4 review). A future experimental candidate for Track B headless execution, not mandatory. Adoption requires a concrete use case, demonstrated practical value and an explicit Tech Stack decision before implementation. Headless execution remains part of the approved Track B direction; technology statuses unchanged. | [Benchmark protocol §2](benchmarks/BENCHMARK_PROTOCOL.md#2-experimental-configurations) |
+| 2026-12-02 | **Block 0.4 methodology corrections.** Available vs active vs used configuration, including persistent memory and inherited context (fresh sessions do not guarantee isolation); time to first completion claim vs total task time vs active developer time; full-lifecycle token accounting without double-counting subagents, per-category cost rates and partial-accounting labels; outcomes including `Invalid` with no selective repetition; rubric `N/A` with reasons and explicit denominators; unexecuted gates never `Passed`; frozen equivalent run limits; whole-configuration vs single-optimization attribution. | [Benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md), [Baseline configuration](benchmarks/BASELINE_CONFIGURATION.md) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Commit and push Block 0.3 as a separate focused commit.
+1. Commit and push Block 0.4 as a separate focused commit.
 2. Verify Git synchronization (clean working tree, local/remote divergence 0/0) and record the new verified checkpoint.
-3. After Git verification, begin Block 0.4 — Claude Code Baseline & Benchmark Protocol.
+3. After Git verification, begin Block 0.5 — Documentation Review & Git Checkpoint.
+4. First Track B baseline measurements: several representative small tasks in early Stage 1, per the [benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md#8-integration-with-the-roadmap).
 
 Mermaid rendering verification of the architecture diagrams remains deferred to Block 0.5.
 
@@ -167,3 +172,5 @@ Mermaid rendering verification of the architecture diagrams remains deferred to 
 | 2026-12-02 | 1.0 | Block 0.2 final approval: evidence-validation ownership deferred to Stage 6, SSE cancellation and approval branches corrected; Architecture and Tech Stack approved (v1.0); Block 0.2 completed — pending Git checkpoint. |
 | 2026-12-02 | 1.0 | Block 0.2 committed and Git-verified (`b2703ec`); Block 0.3 in progress — Engineering Standards, Security and ADR-0001 to ADR-0004 drafted (pending review). |
 | 2026-12-02 | 1.0 | Block 0.3 review corrections applied; three architectural constraints accepted; Engineering Standards, Security, ADR index and ADR-0001 to ADR-0004 approved (v1.0); Block 0.3 completed — pending Git checkpoint. |
+| 2026-12-02 | 1.0 | Block 0.3 committed and Git-verified (`f0a2227`); Block 0.4 in progress — minimal `CLAUDE.md` and Track B benchmark documentation drafted (pending review); no measurements. |
+| 2026-12-02 | 1.0 | Block 0.4 review corrections applied; Agent SDK recorded as a future candidate; benchmark documents approved (v1.0) and `CLAUDE.md` approved as the minimal baseline; Block 0.4 completed — pending Git checkpoint; no benchmark executed. |
