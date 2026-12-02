@@ -1,0 +1,322 @@
+# AI Engineering Lab — Engineering Standards
+
+| Field | Value |
+|---|---|
+| Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
+| Status | Approved (Stage 0, Block 0.3) |
+| Version | 1.0 |
+| Last updated | 2026-12-02 |
+| Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
+
+**Applicability:** no application code exists yet. Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
+
+**Wording:** **must** = required and enforced by a gate or review; **should** = expected unless a recorded reason exists.
+
+## 1. General engineering principles
+
+- **Simplicity and explicit ownership.** Every module, table, contract and job type has one owner ([Architecture §4](ARCHITECTURE.md#4-backend-architecture)). Prefer the simplest design that satisfies the current stage.
+- **Incremental, measured optimization.** Build the baseline first; add an optimization only with a measurement showing its effect ([Architecture §9.2](ARCHITECTURE.md#92-approved-implementation-progression)).
+- **No premature abstraction.** No speculative frameworks, generic base classes, plugin systems or ports without a real second implementation, external system or test seam.
+- **Explicit failure handling.** Every external call, job step and stream has a defined timeout, failure mode and terminal state. Errors are never silently swallowed.
+- **Honest reporting.** Test results, metrics, benchmarks and implementation status are reported only from actual runs. Estimated values are labeled as estimates.
+- **Documentation follows behavior.** A change that alters behavior, a contract, a security control or an architectural decision updates the affected canonical document or ADR in the same block.
+- **Small, focused changes.** One concern per change; no unrelated refactoring inside a feature block.
+
+## 2. Frontend standards
+
+### 2.1 Type safety
+
+- TypeScript `strict` mode must be enabled. `noUncheckedIndexedAccess` should be enabled.
+- `any` must not be used without an inline justification; prefer `unknown` plus narrowing.
+- Non-null assertions must not be used on API or stream data.
+- Generated TypeScript types and the typed HTTP client provide **compile-time** safety only; they do not validate HTTP response payloads at runtime.
+- Runtime validation is required at untrusted boundaries where security, correctness or contract risk justifies it — for example SSE event payloads, URL parameters, `localStorage` and data rendered or acted on with security impact. Ordinary API responses are not re-validated at runtime without such a reason.
+- The SSE runtime validation mechanism is decided before Stage 3 ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)).
+
+### 2.2 Architecture and imports
+
+The approved dependency rules ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)) must be enforced automatically:
+
+- `shared` must not import from `features` or `app`; `features` must not import from `app`.
+- Cross-feature access goes only through a feature's public `index.ts`; deep imports into another feature are prohibited.
+- No circular dependencies.
+- Feature-to-feature imports are kept to a minimum; composition happens in `app`.
+- Network access goes only through `shared/api` (generated client and SSE client). Ad-hoc `fetch` calls in features are prohibited.
+
+### 2.3 State ownership
+
+Follow [Architecture §5.3](ARCHITECTURE.md#53-state-management-approved):
+
+- Server data lives in TanStack Query and must not be copied into local or global stores.
+- Shareable view state (selected collection, conversation, run, filters) lives in the URL.
+- Zustand is used only when shared client state cannot be expressed with React state or the URL.
+- Streaming state lives in dedicated hooks/state machines; on completion or reconciliation the related queries are invalidated.
+
+### 2.4 UI states and streaming
+
+- Every data view must handle **loading**, **empty** and **error** states explicitly.
+- Every streaming view must handle **provisional**, **completed**, **cancelled**, **failed** and **disconnected/reconciling** states, consistent with the accepted state machine.
+- Provisional content must be visibly distinct from validated final content and must never be presented as verified.
+- The cancel action must call the explicit cancellation API; closing the stream alone is not treated as cancellation ([Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)).
+- Stream events are applied at most once per `sequence`; duplicates and stale events are ignored.
+
+### 2.5 Rendering untrusted content
+
+Model output, document text, source previews, tool results and evaluation content are untrusted:
+
+Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-final-content):
+
+- Markdown must be rendered without raw HTML; `dangerouslySetInnerHTML` must not be used for untrusted content (lint-enforced).
+- Links must be restricted to safe protocols (`http`, `https`); external links open without opener access.
+- Untrusted Markdown must not automatically load external images or other remote resources.
+- Source previews and tool results are rendered as text, not as HTML.
+- These rules are implemented with the approved rendering stack; no additional library is introduced solely for them.
+- Detailed rules: [Security §5](SECURITY.md#5-application-security).
+
+### 2.6 Accessibility, responsiveness and performance
+
+- Primary flows must be keyboard-operable with visible focus, labeled controls and sufficient contrast; Radix/shadcn primitives are used rather than custom widgets where available.
+- Streaming status is announced through a polite live region at the status level, not per token.
+- Layouts must work on narrow and wide viewports; the three-column Workspace collapses on small screens.
+- Performance work is measurement-driven: build output size is reviewed in CI output; list virtualization, memoization or render throttling are added only when a measured problem exists.
+
+## 3. Python and backend standards
+
+### 3.1 Typing, linting and formatting
+
+- `mypy` runs in strict mode for application code; tests may use a documented, relaxed configuration.
+- Public functions and methods must be fully typed. `Any` and `type: ignore` require an inline reason.
+- `Ruff` is the single linter and formatter. The rule set, including security-oriented rules, is selected in Stage 1 and changed only deliberately.
+- Commands run through `uv run` (for example `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`).
+
+### 3.2 Modules, layers and routers
+
+- Module boundaries, layer dependencies and ownership follow [Architecture §4](ARCHITECTURE.md#4-backend-architecture); other modules are accessed only through their public interface.
+- **Routers are thin:** authenticate, parse and validate input, call one application use case, map the result or error to HTTP. No business logic, authorization decisions or database access in routers.
+- **Pydantic schemas** for API requests and responses are separate from ORM models and domain objects. Request models reject unknown fields.
+- DTOs crossing module boundaries are immutable data objects, never ORM entities.
+- Trivial modules may collapse layers; ports are added only for a real reason ([Architecture §4.2](ARCHITECTURE.md#42-layering-approved-principle-pragmatic-application)).
+
+### 3.3 Transactions and persistence
+
+- The application use case owns each transaction; **repositories never commit**.
+- A transaction covers one atomic database operation, not a long-running workflow ([Architecture §4.7](ARCHITECTURE.md#47-transaction-ownership)).
+- No external network call (LLM, embeddings, storage, identity provider) inside an open database transaction.
+- A state change and the job it requires are written in the same transaction.
+- Raw SQL is allowed where justified (for example vector or full-text queries) but must be parameterized; identifiers that cannot be parameterized come only from code-level allowlists.
+
+### 3.4 Async I/O, timeouts and cancellation
+
+- The database access mode (sync or async) is decided in Stage 1 ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)); these rules apply in either mode.
+- Async code must not block the event loop. CPU-bound or blocking work (for example PDF parsing) runs in the worker or in an explicit thread/process executor.
+- **Every outbound call has an explicit timeout.** No unbounded waits on providers, storage, the identity provider or MCP servers.
+- Cancellation must propagate: cancellation exceptions are never swallowed, and long operations check cancellation at safe points.
+- Run state transitions are atomic and consistent: a run has exactly one authoritative terminal state; cancellation requests are idempotent; a terminal run is never resurrected. A cancellation request may race with completion or failure — whichever terminal transition commits first wins.
+
+### 3.5 Retries and errors
+
+- Retries are bounded, use backoff with jitter, apply only to errors classified as transient, and only to idempotent operations. SDK built-in retries and Tenacity retries must not be stacked unintentionally.
+- Errors are normalized: domain/application errors carry a stable machine-readable code; the API layer maps them to HTTP. Stack traces, provider messages, SQL and internal identifiers are never returned to clients.
+- Failures are logged once, at the boundary that handles them, with a correlation ID.
+
+### 3.6 Configuration and secrets
+
+- Configuration is loaded and validated at startup through `pydantic-settings`; missing or invalid configuration fails fast.
+- Secrets come only from the environment or the hosting platform's secret store. They never appear in code, fixtures, logs, error messages, frontend bundles or public Git.
+- `.env.example` (and other templates) contain placeholders only; real `.env` files are git-ignored.
+- Frontend build-time variables are public by definition and must never contain secrets.
+
+### 3.7 Logging and telemetry
+
+- Logs are structured and carry a correlation ID and, where relevant, `run_id` / `job_id`.
+- Sensitive prompt and response content, document text, tokens, credentials and personal data are excluded from logs and traces by default; redaction is applied centrally ([Architecture §11.1](ARCHITECTURE.md#111-architectural-security-responsibilities)).
+- Security-significant events go to the restricted audit persistence, not only to logs ([Architecture §11.3](ARCHITECTURE.md#113-usage-quotas-and-security-audit)).
+
+### 3.8 Background jobs
+
+Job handlers must follow [Architecture §8](ARCHITECTURE.md#8-background-processing):
+
+- Assume **at-least-once** execution; every handler and step is idempotent.
+- Hold a lease and renew it while working; commit results and state transitions only while the fencing token is current.
+- Retries are bounded; exhaustion leads to an explicit failed state with a recorded reason.
+- Document version activation goes through Knowledge's activation guard ([Architecture §7.3](ARCHITECTURE.md#73-document-versioning-and-activation-approved-behavior)).
+- The job schema, locking, lease and fencing implementation are decided in Stage 4; these standards do not prescribe them.
+
+### 3.9 Migrations and schema evolution
+
+- All schema changes go through Alembic migrations, reviewed like code. Applied migrations are never edited.
+- Migrations must apply cleanly to an empty database and to the previous schema in CI.
+- Changes are **backward compatible across one deployment step** (expand → migrate data → contract), because the API and worker may briefly run different versions.
+- Data migrations are idempotent and separated from schema changes where practical.
+- Database roles used by migrations and by the running application should be separated once deployed ([Security §5](SECURITY.md#5-application-security)).
+
+## 4. API and contract standards
+
+### 4.1 Conventions
+
+- Resources live under `/api/v1`; paths use plural nouns; HTTP methods follow their standard semantics.
+- Within `v1`, changes are additive. A breaking change requires a new version or an explicit, documented migration.
+- Collection endpoints are paginated; the pagination style is decided with the first list endpoint.
+- Identifiers are opaque to clients. Authorization never relies on identifiers being hard to guess.
+- Request and response bodies are validated by Pydantic models; responses never include fields the caller is not authorized to see.
+
+### 4.2 HTTP error semantics
+
+| Situation | Status |
+|---|---|
+| Malformed or invalid input | `400` / `422` |
+| Missing or invalid authentication | `401` |
+| Authenticated but action not permitted on an accessible resource | `403` |
+| Resource does not exist **or is not accessible to the principal** | `404` (avoids disclosing existence) |
+| State conflict (for example invalid run or version transition) | `409` |
+| Payload too large / unsupported media type | `413` / `415` |
+| Rate limit, quota or budget exceeded | `429` |
+| Upstream provider failure or timeout | `502` / `503` / `504` with a sanitized code |
+| Unexpected server error | `500` with a sanitized code |
+
+A single error envelope with stable machine-readable codes is recommended ([Architecture §6.1](ARCHITECTURE.md#61-rest-api-approved-scope), Proposed); its exact schema is decided with the first endpoints.
+
+### 4.3 Authentication and authorization
+
+- Every endpoint requires authentication except `/health` and explicitly designated demo endpoints, which run under the restricted demo principal.
+- Authorization is enforced in the application layer of the owning module on every request, using the server-side principal — never identities or scopes supplied in the request body or by a model.
+- Each new endpoint ships with negative authorization tests ([§6](#6-testing-strategy)).
+
+### 4.4 Contracts
+
+- The OpenAPI document is generated from FastAPI; `packages/api-contract` is regenerated and committed; CI fails on drift ([ADR-0004](adr/0004-generated-api-contracts.md)).
+- SSE events use the accepted envelope (`type`, `run_id`, `sequence`, timestamp, typed `data`) and each event type has a published schema ([Architecture §6.3](ARCHITECTURE.md#63-sse-event-contracts-approved-event-set)).
+- Runs have an authoritative server-side state retrievable through the API; terminal state is persisted before the terminal event is sent.
+- Cancellation is an explicit, idempotent API operation; it requests cancellation but does not guarantee a cancelled outcome if the run has already reached or is reaching another terminal state. Recovery after disconnect uses the run-status API. Exact reconnection, replay and cancellation semantics are defined before Stage 3.
+- Operations that clients may retry and where duplicates are harmful (for example run creation) should be idempotent; the mechanism is chosen with the endpoint.
+
+## 5. AI engineering standards
+
+- **Native first:** provider SDKs behind the LLM Gateway before LangChain/LangGraph; frameworks are adopted only where they add measured value ([ADR-0003](adr/0003-llm-gateway-native-sdks-first.md)).
+- **Provider isolation:** only the LLM Gateway and the embedding contract import provider SDKs. Feature code never calls a provider directly.
+- **Explicit model configuration:** model IDs, parameters and limits come from configuration, not scattered literals. Every invocation records model ID, parameters, prompt template version, tokens, latency, success and estimated cost.
+- **Embedding versioning:** embeddings record model and dimensions; incompatible changes trigger reindexing.
+- **Prompts as code:** prompt templates are versioned in the repository, reviewed like code, and referenced by version in usage records and evaluation results. Prompts contain no secrets.
+- **Context management:** context assembly enforces explicit token budgets; history inclusion is deliberate and measured.
+- **No model-driven tools in ordinary chat:** LLM-only and chat RAG flows expose no tools to the model; application-controlled retrieval and embedding remain allowed. A tool request generated by the model in ordinary chat is never executed and is recorded as an anomaly. Model-driven tools exist only in Agent Research ([Architecture §9.1](ARCHITECTURE.md#91-components-and-boundaries)).
+- **Untrusted inputs:** retrieved text, document content, tool results and MCP results are untrusted data. Delimiting and labeling them in prompts is a mitigation, **not** a security boundary ([Security §6](SECURITY.md#6-ai-security)).
+- **Structured outputs:** model output that drives application behavior (tool arguments, classifications, routing) must be schema-validated before use; invalid output is a handled failure.
+- **Evidence and citations:** citation validation is deterministic and checks cited IDs against the authorized evidence retrieved for the run. Ownership of the reusable validation contract remains deferred to Stage 6 ([Architecture §4.5](ARCHITECTURE.md#45-cross-module-communication-and-data-access)). Groundedness is assessed by evaluations, not by citation validation.
+- **Abstention:** when evidence is insufficient, the system abstains; grounded and LLM-only answers are always distinguished.
+- **Bounded agents:** iteration, tool-call, time, token and cost limits are mandatory; tools are allowlisted and read-only; authorization and budget are rechecked before every tool execution; human approval never widens permissions ([Architecture §9.3](ARCHITECTURE.md#93-agent-research-boundaries)).
+- **Budgets:** costly operations pass atomic admission and reserve budget against **estimated** cost before execution; actual provider-reported usage is reconciled afterwards. Reports distinguish estimated, provider-reported and reconciled values. Reservation bounds admission; it does not guarantee an exact upper bound on external billing, because in-flight work and delayed provider accounting can differ ([Architecture §11.3](ARCHITECTURE.md#113-usage-quotas-and-security-audit)).
+- **No silent fallback** (Accepted, [Architecture §11.2](ARCHITECTURE.md#112-principal-failure-scenarios)): a provider or model fallback must be explicitly permitted by configuration, satisfy the applicable data-handling policy, pass authorization, policy and budget checks, record the actual provider and model in usage and evaluation metadata, and never be concealed from the user or evaluation results. Fallback itself is not required.
+- **Reproducible evaluations:** every evaluation result records dataset version, configuration, model IDs, parameters, prompt versions and date; raw outputs are retained (privately where required); limitations and sample sizes are reported; no unsupported significance or improvement claims.
+
+## 6. Testing strategy
+
+### 6.1 Test types
+
+| Test type | Purpose | Boundaries | Runs | From stage |
+|---|---|---|---|---|
+| Backend unit | Domain rules, use cases, validation, error mapping | No network, no real database; provider and storage adapters replaced at the composition root | Every change, CI | 1 |
+| Backend integration | Repositories, migrations, transactions, job claiming, vector and full-text queries, authorization inside queries | Real PostgreSQL with pgvector (Docker); mocked LLM providers | Every change, CI | 1 |
+| Frontend unit/component | Hooks, state machines, rendering of states, safe rendering | Vitest + RTL; network mocked at the client boundary | Every change, CI | 1 |
+| End-to-end | Critical user flows across web and API | Playwright against the local stack with mocked providers | CI for critical flows | 1+ |
+| API contract | OpenAPI and generated TypeScript in sync; SSE event schemas | Regenerate and diff | Every change, CI | 1 |
+| Architecture boundary | Module, layer and frontend import rules | Static import analysis | Every change, CI | 1 |
+| Security negative | Authorization, isolation, injection, upload, rendering, tool and budget abuse | Unit, integration or E2E level as appropriate | Every change, CI | 2+ (with each feature) |
+| Deterministic mocked-provider | LLM, embedding and agent flows with scripted provider responses, including failures and malformed output | No real provider calls | Every change, CI | 3+ |
+| Real-provider checks | Verify actual provider behavior, streaming and structured outputs | Small, bounded, budgeted | Manually or on an explicit trigger — never per commit | 3+ |
+| AI evaluations | Retrieval, answer, citation, groundedness and agent quality on versioned datasets | Paid, controlled workflow | Explicit runs with recorded configuration | 5–8 |
+
+No coverage percentage is mandated. Coverage reports may be produced as information; the gate is that critical scenarios below are tested.
+
+### 6.2 Critical scenarios
+
+These must exist as automated tests by the stage that introduces the behavior:
+
+| Area | Scenario |
+|---|---|
+| Authorization | User B cannot read, list, stream, cite or delete user A's collections, documents, conversations or runs (expects `404`) |
+| Retrieval isolation | Searches with two owners' data return only the caller's authorized, active, non-deleted chunks — including through vector-index paths |
+| Demo isolation | The demo principal reaches only demo collections and cannot upload |
+| Jobs | Two workers race for one job → one claim; lease expiry → job reclaimed; stale worker commit rejected by fencing; retries exhausted → explicit failed state |
+| Versioning | Outdated job does not replace a newer active version; failed update keeps the previous active version; deleted version is never reactivated |
+| Storage | Orphan cleanup skips objects inside the grace period and objects that gained a reference |
+| Budgets | Concurrent costly requests near a limit cannot together be admitted beyond the available budget; reservations are reconciled with provider-reported usage; estimated and actual values are recorded separately |
+| Public demo | Demo-wide resource and cost budget stops further costly demo operations when exhausted, independently of per-session limits |
+| Citations | Cited IDs outside the retrieved authorized set are rejected; abstention on insufficient evidence |
+| Streaming and cancellation | Duplicate and out-of-order events ignored; disconnect leads to reconciliation via run status; HTTP abort alone does not cancel; explicit cancel of a running run yields the cancelled state; cancel racing with completion or failure yields exactly one terminal state; repeated cancel requests are idempotent; a terminal run never changes state again |
+| Agents | Iteration, tool-call and budget limits stop the run; disallowed tool or invalid arguments are not executed; rejected, expired or mismatched approval prevents execution; authorization, tool policy, approval validity and budget revalidated immediately before execution |
+| Ordinary chat | A model-generated tool request in LLM-only or chat RAG mode is never executed and is recorded |
+| Prompt injection | Injected instructions in documents cannot trigger tools, change authorization scope or cause unvalidated citations |
+| Rendering | Raw HTML, `<script>` tags, event-handler attributes, `javascript:` and `data:` links, and remote images (`![](https://…)`) in model output, documents, source previews or tool results render inert — no script execution and no automatic remote request |
+| Uploads | Wrong type, spoofed type, oversized and malformed files are rejected or fail safely within parser limits |
+| Providers | Timeouts and rate limits → bounded retries → typed failure; malformed structured output handled |
+| Migrations | Upgrade from empty and from the previous schema succeeds |
+
+## 7. Architecture enforcement and quality gates
+
+### 7.1 Enforcement matrix
+
+Script and command names are finalized in Stage 1. "Blocking" means the change cannot merge or be considered done while the gate fails.
+
+| Rule | Mechanism | Tooling (status) | Local verification | CI | Stage | Gate |
+|---|---|---|---|---|---|---|
+| Frontend dependency boundaries | Static import analysis | dependency-cruiser (Candidate) | `corepack pnpm` script | Yes | 1 | Blocking |
+| Backend module and layer boundaries | Import contracts | Import Linter (Candidate) | `uv run` command | Yes | 1 | Blocking |
+| Python lint and format | Static analysis | Ruff (Approved) | `uv run ruff check`, `uv run ruff format --check` | Yes | 1 | Blocking |
+| Python types | Static type checking | mypy (Approved) | `uv run mypy` | Yes | 1 | Blocking |
+| TypeScript lint and format | Static analysis | ESLint, Prettier (Approved) | `corepack pnpm` scripts | Yes | 1 | Blocking |
+| TypeScript types | Type checking | TypeScript compiler (Approved) | `corepack pnpm` typecheck script | Yes | 1 | Blocking |
+| Backend unit and integration tests | Test suite | pytest, pytest-asyncio, PostgreSQL + pgvector container (Approved) | `uv run pytest` with local Docker Compose | Yes | 1 | Blocking |
+| Frontend tests | Test suite | Vitest, RTL (Approved) | `corepack pnpm` test script | Yes | 1 | Blocking |
+| End-to-end critical flows | Browser tests | Playwright (Approved) | `corepack pnpm` E2E script | Yes | 1+ | Blocking for designated critical flows |
+| Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |
+| Migrations | Apply to empty and previous schema; model/migration consistency | Alembic (Approved) | `uv run alembic` commands | Yes | 1 | Blocking |
+| Generated-contract drift | Regenerate OpenAPI and TypeScript, fail on diff | Repository script (Approved approach) | Script via `corepack pnpm` / `uv run` | Yes | 1 | Blocking |
+| Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved) | `uv run`-based invocation | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |
+| JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved, verified in Stage 1) | `corepack pnpm audit` | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |
+| Secret scanning | Repository and history scan | Gitleaks (Approved) | Manual run before commit | Yes | 1 | Blocking |
+| Dependency updates | Automated update proposals | Dependabot (Approved) | — | Yes | 1 | Advisory (each update still passes all gates) |
+| Security negative tests | Test suites | pytest, Vitest, Playwright | As above | Yes | 2+ | Blocking |
+| Real-provider checks and AI evaluations | Explicit, budgeted runs | Evaluation runner (Approved) | Manual | Manual trigger only | 3+ | Advisory for merge; required evidence for related acceptance criteria |
+| AI-assisted review | Claude Code review of diffs | Claude Code (Approved) | On request | Controlled headless review (Track B, later) | 0+ | Advisory only |
+
+The two audit tools do not necessarily expose equivalent severity metadata or identical threshold options. Their capabilities are verified in Stage 1 and a concrete, documented blocking policy is defined per tool; dependency vulnerability scanning remains a required gate.
+
+### 7.2 Deterministic gates vs AI-assisted review
+
+- Deterministic gates (linters, type checkers, boundary checks, tests, builds, audits, scanners) decide whether a change passes.
+- AI-assisted review is advisory. It may find issues, but it must never replace, override or waive a deterministic gate, and its output is not evidence that a check passed.
+- Optimized Claude Code rules, skills, hooks and subagents are Track B deliverables, introduced after the baseline ([Implementation Roadmap §8](IMPLEMENTATION_ROADMAP.md#8-cross-cutting-tracks-and-concerns)); they are not defined here.
+
+### 7.3 Exception process
+
+A justified exception to an architectural, quality-gate or security rule must be **approved by the developer** and recorded before merge. AI-assisted tools may propose an exception but cannot approve one, and cannot disable or bypass a required gate autonomously. No exception may silently weaken an approved authorization or data-isolation requirement; any change to those requires an explicit, documented decision.
+
+Each exception records:
+
+| Field | Content |
+|---|---|
+| Rule | The rule or gate being bypassed |
+| Scope | Exact files, endpoints or dependencies affected |
+| Rationale | Why compliance is not possible or not proportionate now |
+| Compensating control | What limits the risk in the meantime |
+| Owner and approval | The developer (accountable decision maker), with approval date |
+| Expiry or review condition | Date, stage or event at which the exception is removed or re-reviewed |
+
+- Inline suppressions (`# type: ignore`, `# noqa`, lint disables, boundary-rule exclusions) must include a reason and a reference to the recorded exception.
+- Architectural exceptions are recorded in an ADR or in [Project Status](PROJECT_STATUS.md#open-decisions-and-blockers); security exceptions are recorded in [Security §9](SECURITY.md#9-residual-risks-and-security-exceptions).
+- Exceptions are reviewed at each milestone; expired exceptions are removed or renewed explicitly.
+
+## 8. Definition of Done and Git workflow
+
+A block is done when all of the following are true:
+
+1. **Acceptance criteria** of the block are met.
+2. **Verification was actually executed**, and the real results (including failures and skipped checks) are reported.
+3. **Relevant tests** — including negative security tests for new endpoints, data access or tools — exist and pass.
+4. **Architecture and security compliance:** boundary checks pass; new trust-boundary changes are reflected in [Security](SECURITY.md); no unrecorded exceptions.
+5. **Documentation updated:** affected canonical documents, ADRs and [Project Status](PROJECT_STATUS.md) (including actual effort when measured).
+6. **Reviewed** by the developer; AI-assisted review, if used, is advisory.
+7. **Focused commit and push** for the block, per the approved per-block Git workflow ([Implementation Roadmap §9](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol)).
+8. **Git synchronization verified** (clean working tree, local/remote divergence 0/0) and recorded as the new checkpoint.
+
+Commit messages use a conventional prefix (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`) and describe one concern. Private data, secrets and local artifacts are never committed.

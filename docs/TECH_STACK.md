@@ -52,7 +52,7 @@ General rules:
 | React Hook Form + Zod | Forms and client-side validation | Typed forms with schema validation | Approved | 2+ | — |
 | Zustand | Shared client state where React state is insufficient | Only if justified | Optional | As needed | — |
 | Recharts | Evaluation and usage charts | Simple React charting | Approved | 8 | — |
-| react-markdown | Rendering model output and sources | Safe Markdown rendering without raw HTML | Approved | 3 | Sanitization rules in `docs/SECURITY.md` (planned) |
+| react-markdown | Rendering model output and sources | Safe Markdown rendering without raw HTML | Approved | 3 | Sanitization rules in [Security §5](SECURITY.md#5-application-security) |
 | openapi-typescript + openapi-fetch | Generated types and typed API client | Contract-first integration with drift detection | Approved | 1 | — |
 | SSE client: fetch-based streaming or fetch-event-source | Typed SSE consumption with auth headers and cancellation | Native `EventSource` cannot send `Authorization` headers or request bodies | Candidate | 3 | Decide before Stage 3 implementation |
 
@@ -168,7 +168,7 @@ General rules:
 | pip-audit | Python dependency vulnerability scanning | Supply-chain checks | Approved | 1 | Applied to the uv-managed environment/lockfile; integration verified at implementation |
 | `corepack pnpm audit` | JavaScript dependency vulnerability scanning for the pnpm workspace | Fulfils the approved dependency-audit requirement ("npm audit" in Project Brief v2.0) for a pnpm workspace | Approved (intended command) | 1 | Command behavior, coverage, severity policy and CI integration verified in Stage 1 |
 | Dependabot | Dependency update PRs | Continuous patching | Approved | 1 | — |
-| Security negative tests | Authorization, injection, leakage, tool and MCP abuse | Required evidence | Approved | 2+ / 9 | Detailed in `docs/SECURITY.md` (planned) |
+| Security negative tests | Authorization, injection, leakage, tool and MCP abuse | Required evidence | Approved | 2+ / 9 | Detailed in [Security §8](SECURITY.md#8-threats-controls-and-verification) |
 
 ## 13. Infrastructure and deployment
 

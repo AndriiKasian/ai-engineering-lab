@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2) |
-| Version | 1.0 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review) |
+| Version | 1.1 |
 | Last updated | 2026-12-02 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -18,13 +18,13 @@ Every architectural statement belongs to one of these categories:
 | Label | Meaning |
 |---|---|
 | **Approved** | Approved requirement or constraint from the [Project Brief](PROJECT_BRIEF.md); changes require explicit approval |
-| **Accepted** | Design decision accepted in the Block 0.2 architecture review as an architectural baseline; the implementation mechanism may still be Deferred |
+| **Accepted** | Design decision accepted in an approved architecture review (first in Block 0.2, then in later reviews) as an architectural baseline; the implementation mechanism may still be Deferred |
 | **Proposed** | Recommended design not yet accepted; becomes binding only after review, and may be refined by an ADR |
 | **Deferred** | Decided during the relevant implementation stage or in a future ADR (see [§13](#13-deferred-decisions)) |
 
 Unlabeled content restates or directly applies approved requirements. Design choices that go beyond the Project Brief are marked **Accepted**, **Proposed** or **Deferred**. An accepted principle and its deferred mechanism are stated separately; the same decision never carries two labels.
 
-Requirements are defined in the [Project Brief](PROJECT_BRIEF.md). Technology selections and their status are defined in [Tech Stack](TECH_STACK.md). Detailed security controls and the threat model will be defined in `docs/SECURITY.md` (planned, Block 0.3).
+Requirements are defined in the [Project Brief](PROJECT_BRIEF.md). Technology selections and their status are defined in [Tech Stack](TECH_STACK.md). Detailed security controls and the threat model are defined in [Security](SECURITY.md); engineering rules in [Engineering Standards](ENGINEERING_STANDARDS.md); decision rationale in [ADRs](adr/README.md).
 
 ## 1. Architecture goals and constraints
 
@@ -166,7 +166,7 @@ Logical modules (identity, knowledge, ingestion, retrieval, conversations, resea
 | TB6 | Private workspace ↔ public demo | Isolation of data, operations and cost |
 | TB7 | Application ↔ data zone | Credentials, least-privilege database and storage access |
 
-The detailed threat model for each boundary belongs to `docs/SECURITY.md` (planned).
+The detailed threat model for each boundary is in [Security §4](SECURITY.md#4-trust-boundaries).
 
 ## 3. Repository architecture
 
@@ -462,7 +462,11 @@ Accepted principles:
 - `message.delta` content is **provisional**: displayed as in-progress and never presented as verified.
 - Citation validation happens server-side; only validated citations are emitted as `citation.added` or included in the final result.
 - `run.completed` carries the final persisted message, including validated citations and grounded/LLM-only mode.
-- Rendering is safe: Markdown rendered without raw HTML execution (**Proposed**); links and source previews are sanitized.
+- **Accepted — safe rendering of untrusted content** (model output, document text, source previews, tool results):
+  - Markdown is rendered without raw HTML execution; `dangerouslySetInnerHTML` is never used for untrusted content.
+  - Links are restricted to safe protocols, and external links open without opener access.
+  - Untrusted Markdown never loads external images or other remote resources automatically.
+  - Source previews and tool results are rendered as text.
 
 ## 7. Data and persistence architecture
 
@@ -495,6 +499,7 @@ The final schema, constraints and indexes are defined before migrations in the r
 - A document has many versions and at most one **active** version.
 - A new version becomes active only after successful indexing. Activation switches the document's active-version reference atomically in a single transaction owned by Knowledge.
 - If an update fails, the previously active version remains active and searchable.
+- Each embedding records the embedding model and dimensions. An incompatible change requires reindexing; search never mixes incompatible embeddings.
 
 **Accepted invariants:**
 
@@ -528,7 +533,6 @@ stateDiagram-v2
 ```
 
 `processing` covers parsing, the parsed state and indexing. `deleted` is terminal: work still running for a deleted version cannot move it back into any other state.
-- Each embedding records the embedding model and dimensions. An incompatible change requires reindexing; search never mixes incompatible embeddings.
 
 ### 7.4 Source and citation provenance
 
@@ -592,6 +596,8 @@ Component responsibilities restate approved requirements; the **Location** colum
 | Agent research workflow | research | Tool registry, bounded loop, explicit state, checkpoints, human approval, observable tool events | Read-only tools; limits on iterations, tool calls, time, tokens and cost |
 | MCP integration | Shared infrastructure (`mcp`) + MCP server entry point | MCP client adapter for restricted external tools; MCP server exposing authorized knowledge to Claude Code | Isolated from the core RAG pipeline |
 | Evaluations and observability | evaluations, telemetry | Dataset runs, metrics, judges, dashboards; traces and usage | Paid runs separate from CI; evaluations do not create user conversations |
+
+**Accepted — no model-driven tools in ordinary chat.** The LLM-only and chat RAG flows do not expose model-driven tool invocation. Application-controlled operations — retrieval, embedding generation and other internal pipeline steps — remain allowed. Model-driven tool execution exists only in the bounded Agent Research workflow. A tool request unexpectedly generated by the model in ordinary chat is never executed; it is handled as an anomaly.
 
 ### 9.2 Approved implementation progression
 
@@ -777,20 +783,20 @@ Authorization points: run scope at creation; for every tool call, allowlist and 
 | Concern | Architectural responsibility |
 |---|---|
 | Authentication vs authorization | The identity provider authenticates; the application authorizes every resource access server-side (identity + owning module) |
-| Private workspace vs public demo | Demo access mode is a separate principal type bound to pre-indexed sanitized or synthetic collections; no unrestricted upload; strict quotas; never reaches private data |
+| Private workspace vs public demo | Demo access mode is a separate principal type bound to pre-indexed sanitized or synthetic collections; no unrestricted upload; per-session limits plus a demo-wide resource and cost budget with abuse protection (mechanisms deferred to Stages 2–3 and 10); never reaches private data |
 | Untrusted retrieved content | Uploaded and retrieved text is data, never instructions; delimited in prompts; outputs validated; no claim of complete injection prevention |
 | Restricted tools and MCP | Allowlisted, read-only tools; validated arguments and results; explicit MCP credentials and permissions; least privilege |
 | Execution and cost budgets | Per-run limits on iterations, tool calls, time, tokens and cost; per-principal quotas with concurrency-safe reservation ([§11.3](#113-usage-quotas-and-security-audit)); bounded demo |
 | Sensitive data handling | Private documents never enter public Git, the demo or unrestricted logs; secrets server-side only |
 | Logs and telemetry | Structured, redacted logs and traces; sensitive prompt and response content is excluded from logs by default (**Accepted**) |
 
-Detailed threat model and controls: `docs/SECURITY.md` (planned, Block 0.3).
+Detailed threat model and controls: [Security](SECURITY.md).
 
 ### 11.2 Principal failure scenarios
 
 | Scenario | Expected behavior |
 |---|---|
-| LLM provider timeout, rate limit or outage | Bounded retries with backoff via the gateway; then a typed failure (`run.failed`); **Proposed:** no silent fallback to another provider unless configured explicitly |
+| LLM provider timeout, rate limit or outage | Bounded retries with backoff via the gateway; then a typed failure (`run.failed`). **Accepted — no silent fallback:** a provider or model fallback must be explicitly permitted by configuration, satisfy the applicable data-handling policy, pass authorization, policy and budget checks, record the actual provider and model in usage and evaluation metadata, and never be concealed from the user or evaluation results. This is a constraint, not a requirement to implement fallback |
 | Embedding failure during ingestion | Job step fails and retries; previous active version stays active |
 | Worker crash or stall mid-job | Lease expires; job is reclaimed (at-least-once); idempotent steps prevent duplicate effects; fencing prevents the stale worker from committing |
 | Storage written, database write failed | Orphaned object removed by cleanup after a grace period and a reference recheck |
@@ -811,7 +817,7 @@ Accepted responsibility separation:
 | Authorization and quota decisions | Identity and application policies of the owning modules |
 | Business policy | Never telemetry |
 
-- Concurrent costly operations require atomic budget reservation or an equivalent concurrency-safe mechanism, followed by reconciliation against actual usage.
+- Concurrent costly operations require atomic admission and budget reservation (or an equivalent concurrency-safe mechanism), followed by reconciliation against actual provider-reported usage. Reservation bounds admission against estimated cost; it does not guarantee an exact upper bound on external billing, because estimates, in-flight work and delayed provider accounting can differ from final charges.
 - Significant security events (for example authorization failures, quota abuse, tool denials, deletions) are written to controlled, durable, restricted-access audit persistence — not only to ordinary operational logs.
 - No new backend module is introduced for these responsibilities.
 - **Deferred:** reservation and reconciliation mechanism (Stage 2–3), audit persistence schema and access model (Stage 2 and Stage 9).
@@ -911,4 +917,4 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Security Lab placement in the UI | UI implementation |
 | Hosting providers and object storage provider | Stage 10 (verification) |
 
-ADR topics planned in the [Project Brief](PROJECT_BRIEF.md#canonical-documentation) record these decisions as they are made.
+ADR topics planned in the [Project Brief](PROJECT_BRIEF.md#canonical-documentation) record these decisions as they are made; see the [ADR index](adr/README.md).

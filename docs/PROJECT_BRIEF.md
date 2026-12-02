@@ -5,7 +5,7 @@
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
 | Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2) |
 | Version | 1.0 |
-| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2) |
+| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2; document references updated in Block 0.3) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
 | Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
@@ -193,7 +193,7 @@ The **Security Lab** may be a subsection of Evaluations rather than a fifth navi
 - CI covers frontend lint/typecheck/tests/build, backend lint/type checks/tests/migrations, contract drift, import rules, integration/E2E and dependency/secret scanning.
 - Checks are never reported as passed based on assumptions.
 
-Detailed standards will be defined in `docs/ENGINEERING_STANDARDS.md` (planned).
+Detailed standards are defined in [Engineering Standards](ENGINEERING_STANDARDS.md).
 
 ## 10. Security requirements (high level)
 
@@ -205,7 +205,7 @@ Detailed standards will be defined in `docs/ENGINEERING_STANDARDS.md` (planned).
 - The Security Lab uses controlled fixtures only.
 - All security controls appropriate to actual risks are mandatory, regardless of feature priority.
 
-Detailed controls and the threat model will be defined in `docs/SECURITY.md` (planned).
+Detailed controls and the threat model are defined in [Security](SECURITY.md).
 
 ## 11. Approved architectural constraints (summary)
 
@@ -281,9 +281,9 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/PROJECT_STATUS.md`](PROJECT_STATUS.md) | Approved |
 | [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Approved |
 | [`docs/TECH_STACK.md`](TECH_STACK.md) | Approved |
-| `docs/ENGINEERING_STANDARDS.md` | Planned |
-| `docs/SECURITY.md` | Planned |
-| `docs/adr/` | Planned |
+| [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Approved |
+| [`docs/SECURITY.md`](SECURITY.md) | Approved |
+| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0004 approved |
 | `docs/benchmarks/` | Planned |
 | Root `README.md`, `CLAUDE.md` | README exists (minimal); `CLAUDE.md` planned |
 

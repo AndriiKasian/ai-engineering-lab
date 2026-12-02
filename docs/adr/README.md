@@ -1,0 +1,81 @@
+# Architecture Decision Records
+
+| Field | Value |
+|---|---|
+| Purpose | Index, conventions and template for Architecture Decision Records (ADRs) |
+| Status | Approved (Stage 0, Block 0.3) |
+| Version | 1.0 |
+| Last updated | 2026-12-02 |
+| Related | [Architecture](../ARCHITECTURE.md) · [Tech Stack](../TECH_STACK.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) |
+
+ADRs record **why** a significant architectural decision was made, which alternatives were considered and what consequences follow. The current design itself is described in [Architecture](../ARCHITECTURE.md); ADRs do not duplicate it.
+
+## Conventions
+
+- **When to write one:** for decisions that are costly to reverse, cross module or process boundaries, or resolve a deferred item in [Architecture §13](../ARCHITECTURE.md#13-deferred-decisions). Not for individual libraries, coding conventions or routine implementation details.
+- **Just in time:** an ADR is written when the decision is made, not in advance.
+- **Numbering:** `NNNN-short-title.md`, sequential, never reused.
+- **Immutability:** the semantics of an accepted decision are immutable. Non-semantic corrections (typos, broken links, formatting) are permitted. A material change to the decision requires a new ADR that supersedes the old one; the old ADR's status is updated to point to it.
+- **Two statuses:** *Decision status* records the decision (`Proposed`, `Accepted`, `Superseded by ADR-NNNN`, `Rejected`); *Document status* records review of the ADR text itself.
+- **Evidence:** ADRs cite only real evidence. Expected benefits are labeled as expectations, not results.
+
+## Index
+
+| ID | Title | Decision status | Document status |
+|---|---|---|---|
+| [ADR-0001](0001-modular-monolith-api-worker.md) | Domain-oriented modular monolith with separate API and worker processes | Accepted | Approved |
+| [ADR-0002](0002-postgresql-primary-data-platform.md) | PostgreSQL as the primary data platform | Accepted | Approved |
+| [ADR-0003](0003-llm-gateway-native-sdks-first.md) | Provider-independent LLM Gateway with native SDKs before orchestration frameworks | Accepted | Approved |
+| [ADR-0004](0004-generated-api-contracts.md) | Generated OpenAPI-to-TypeScript contracts with CI drift enforcement | Accepted | Approved |
+
+The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale.
+
+## Expected future ADRs
+
+Created when the corresponding decision is made (see [Architecture §13](../ARCHITECTURE.md#13-deferred-decisions)), for example:
+
+- Sync vs async database access (Stage 1).
+- Identity provider and token transport (Stage 2).
+- Job claiming, lease and fencing mechanism (Stage 4).
+- Knowledge search contract mechanism (Stage 5).
+- Ownership of the reusable citation/evidence-validation contract (Stage 6).
+- MCP minimum scenario and server credential model (Stage 7).
+- Hosting and deployment topology (Stage 10).
+
+## Template
+
+```markdown
+# ADR-NNNN: <Title>
+
+| Field | Value |
+|---|---|
+| Decision status | Proposed / Accepted / Superseded by ADR-NNNN / Rejected |
+| Document status | Draft — pending review / Approved |
+| Date | YYYY-MM-DD |
+| Related | Links to canonical documents and other ADRs |
+
+## Context
+
+The problem, forces and constraints. Reference requirements rather than repeating them.
+
+## Decision
+
+The decision, stated in one or two short paragraphs.
+
+## Alternatives considered
+
+| Alternative | Why not chosen |
+|---|---|
+
+## Rationale and trade-offs
+
+Why this option fits; what is given up.
+
+## Consequences
+
+Positive, negative and follow-up obligations (tests, checks, future ADRs).
+
+## Related documentation
+
+Links.
+```
