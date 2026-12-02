@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
-| Status | Approved (Stage 0, Block 0.1) |
+| Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2) |
 | Version | 1.0 |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
-| Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
+| Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
 ## 1. Overview and objectives
 
@@ -209,23 +209,23 @@ Detailed controls and the threat model will be defined in `docs/SECURITY.md` (pl
 
 ## 11. Approved architectural constraints (summary)
 
-This section summarizes approved constraints only and is retained until the dedicated architecture and technology documents are created in Stage 0, Block 0.2. Detailed architecture and technology decisions will then live in `docs/ARCHITECTURE.md`, `docs/TECH_STACK.md` and ADRs (all planned). No approved constraint may be lost when responsibility moves to those documents.
+This section is a concise summary of approved architectural constraints. Detailed architecture is defined in [Architecture](ARCHITECTURE.md); technology selections, rationale and decision status are defined in [Tech Stack](TECH_STACK.md). Both were approved in Stage 0, Block 0.2. This summary and the detailed documents must remain consistent; any conflict is resolved explicitly.
 
-- Domain-oriented modular monolith with pragmatic layering (API, application, domain, infrastructure) and ports/adapters where useful; no mandatory boilerplate for trivial modules.
-- Feature-based frontend organized into `app`, `features` and `shared`, with these approved dependency constraints:
+- **Backend:** domain-oriented modular monolith with pragmatic layering (API, application, domain, infrastructure) and ports/adapters where useful; no mandatory boilerplate for trivial modules. Modules: identity, knowledge, ingestion, retrieval, conversations, research, evaluations. Shared infrastructure: database, LLM, storage, MCP, telemetry, jobs. Boundaries enforced in CI.
+- **Processes:** separate API and worker processes from one Python codebase; durable PostgreSQL-backed jobs.
+- **Frontend:** feature-based, organized into `app`, `features` and `shared`, with these approved dependency constraints:
   - `shared` modules must not depend on `features` or `app`.
   - `features` must not depend on `app`.
   - Cross-module access must go through public module APIs.
   - Circular dependencies and prohibited deep imports are not allowed.
   - Boundaries are enforced through automated checks in CI.
-- Monorepo: `apps/web`, `apps/api`, `packages/api-contract`, `evaluations`, `infra`, `scripts`, `docs`, `.claude`, `.github/workflows`; folders created as needed. pnpm (via corepack) for JavaScript, uv for Python.
-- Frontend baseline: React, TypeScript, Vite, Tailwind, shadcn/ui/Radix, TanStack Query/Table, React Router, React Hook Form/Zod, optional Zustand, Recharts, react-markdown, Lucide, openapi-typescript/openapi-fetch, Vitest/RTL/Playwright, ESLint/Prettier. Server state in TanStack Query, local state in React, URL state in the router, streaming in dedicated hooks/state machine.
-- Backend baseline: Python (3.12 or 3.13), FastAPI, Pydantic/Settings, Uvicorn, SQLAlchemy 2, psycopg 3, Alembic, httpx, Tenacity, pytest/pytest-asyncio, Ruff/mypy. Modules: identity, knowledge, ingestion, retrieval, conversations, research, evaluations. Shared infrastructure: database, LLM, storage, MCP, telemetry, jobs.
-- AI baseline: official OpenAI SDK and embeddings first, Anthropic second; tiktoken where supported; pypdf (python-docx for the DOCX extension); LangChain/LangGraph after the native SDK baseline; MCP Python SDK; Ragas, Langfuse, OpenTelemetry after a minimal baseline.
-- PostgreSQL for relational data, pgvector and full-text search; object storage for original files (local storage adapter for development, managed object storage for deployment).
-- Separate API and worker processes from one codebase.
-- Local Docker Compose environment; managed deployment for the portfolio.
-- Not required or not used: microservices, Kubernetes, Nx/Turborepo, Next.js, Redux, a universal queue framework, a universal model-routing framework, a distributed multi-agent platform.
+- **Repository:** monorepo with `apps/web`, `apps/api`, `packages/api-contract`, `evaluations`, `infra`, `scripts`, `docs`, `.claude`, `.github/workflows`; folders created as needed; `corepack pnpm` for JavaScript, `uv` for Python.
+- **Contracts:** FastAPI/Pydantic → OpenAPI → generated TypeScript package; separately typed SSE events.
+- **Data:** PostgreSQL for relational data, pgvector and full-text search; object storage for original files.
+- **AI:** native provider SDKs first (OpenAI first, Anthropic second) behind a small LLM Gateway and a separate embedding contract; LangChain/LangGraph after the native baseline; MCP isolated from the core RAG pipeline.
+- **Stack baseline:** React/TypeScript/Vite frontend and Python/FastAPI backend; the complete approved library list, including optional and candidate technologies, is maintained in [Tech Stack](TECH_STACK.md).
+- **Deployment:** local Docker Compose; managed deployment for the portfolio with hosting providers as candidates.
+- **Not required or not used:** microservices, Kubernetes, Nx/Turborepo, Next.js, Redux, a universal queue framework, a universal model-routing framework, a distributed multi-agent platform.
 
 ## 12. Scope and priorities
 
@@ -279,8 +279,8 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) | Approved |
 | [`docs/LEARNING_ROADMAP.md`](LEARNING_ROADMAP.md) | Approved |
 | [`docs/PROJECT_STATUS.md`](PROJECT_STATUS.md) | Approved |
-| `docs/ARCHITECTURE.md` | Planned |
-| `docs/TECH_STACK.md` | Planned |
+| [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Approved |
+| [`docs/TECH_STACK.md`](TECH_STACK.md) | Approved |
 | `docs/ENGINEERING_STANDARDS.md` | Planned |
 | `docs/SECURITY.md` | Planned |
 | `docs/adr/` | Planned |
@@ -321,7 +321,7 @@ Additional conditions:
 | Category | Items |
 |---|---|
 | **Approved** | Everything in §1–§14 unless listed below |
-| **Resolved after baseline** | Multi-agent scope (2026-12-02) — see [§5.5](#55-agent-research) |
+| **Resolved after baseline** | Multi-agent scope (2026-12-02) — see [§5.5](#55-agent-research). Architecture review decisions from Block 0.2 — see [Project Status](PROJECT_STATUS.md#resolved-decisions) and [Architecture](ARCHITECTURE.md) |
 | **Candidates** | Supabase Auth (identity provider); Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage (portfolio hosting); Import Linter and dependency-cruiser (boundary enforcement); fetch-based SSE client or fetch-event-source |
 | **Pending verification at implementation** | Python 3.12 vs 3.13 (compatibility check); exact library versions and model IDs; hosting prices, streaming, worker and pgvector support; database schema and endpoint details |
-| **Implementation proposals (not separately approved)** | Security Lab placement; detailed deletion and citation lifecycle |
+| **Implementation proposals (not separately approved)** | Security Lab placement; historical citation lifecycle after deletion (deletion itself follows the accepted logical-deletion and cleanup design in [Architecture §7.6](ARCHITECTURE.md#76-authorized-deletion-and-cleanup)) |

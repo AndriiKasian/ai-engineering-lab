@@ -1,0 +1,198 @@
+# AI Engineering Lab — Tech Stack
+
+| Field | Value |
+|---|---|
+| Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
+| Status | Approved (Stage 0, Block 0.2) |
+| Version | 1.0 |
+| Last updated | 2026-12-02 |
+| Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
+| Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
+
+**Implementation state:** no dependency is installed yet. This document records selections, not installed versions.
+
+## Decision status legend
+
+| Status | Meaning |
+|---|---|
+| **Approved** | Approved baseline technology; replacing it requires explicit approval |
+| **Candidate** | Preferred option, not final until verified or decided at implementation |
+| **Optional** | Optional extension or "where useful / where justified" technology |
+| **Pending verification** | Selection approved in principle; version, compatibility, pricing or capability must be verified at implementation |
+| **Out of scope** | Deliberately not used |
+
+General rules:
+
+- Exact dependency versions, model IDs, prices and hosting capabilities are **not** recorded until verified at implementation.
+- JavaScript package management uses **`corepack pnpm`** (for example `corepack pnpm install`); Python uses **`uv`** (for example `uv sync`, `uv run`).
+- A technology is added only when a concrete use case exists.
+
+## 1. Repository and package management
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Git + GitHub | Version control, public portfolio, CI host | Public portfolio requirement | Approved | −1 | — |
+| Monorepo (pnpm workspace + uv project) | Single repository for `apps/web`, `apps/api`, `packages/api-contract` and supporting folders | Shared contracts and docs; one CI | Approved | 1 | Structure in [Architecture §3](ARCHITECTURE.md#3-repository-architecture) |
+| Corepack + pnpm | JavaScript package management and workspace | Reproducible, pinned package manager; `pnpm-lock.yaml` tracked | Approved | 1 | npm/yarn not used |
+| uv | Python environment, dependency and lockfile management | Fast, reproducible; `uv.lock` tracked | Approved | 1 | pip/poetry not used |
+| Nx, Turborepo | Monorepo build orchestration | Unnecessary for two apps and one generated package | Out of scope | — | — |
+
+## 2. Frontend
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| React + TypeScript | UI framework and language | Existing strength; focus learning effort elsewhere | Approved | 1 | — |
+| Vite | Build tool and dev server | Fast SPA tooling; no SSR needed | Approved | 1 | Next.js not required |
+| Tailwind CSS | Styling | Fast, consistent dark-first UI | Approved | 1 | — |
+| shadcn/ui + Radix | Accessible component primitives | Accessible, owned component code | Approved | 1 | — |
+| Lucide | Icons | Consistent with shadcn/ui | Approved | 1 | — |
+| TanStack Query | Server state, caching, invalidation | Approved server-state owner | Approved | 1 | Redux not required |
+| TanStack Table | Tables (documents, evaluations) | Headless, typed tables | Approved | 4 / 8 | — |
+| React Router | Routing and URL state | Approved URL-state owner | Approved | 1 | — |
+| React Hook Form + Zod | Forms and client-side validation | Typed forms with schema validation | Approved | 2+ | — |
+| Zustand | Shared client state where React state is insufficient | Only if justified | Optional | As needed | — |
+| Recharts | Evaluation and usage charts | Simple React charting | Approved | 8 | — |
+| react-markdown | Rendering model output and sources | Safe Markdown rendering without raw HTML | Approved | 3 | Sanitization rules in `docs/SECURITY.md` (planned) |
+| openapi-typescript + openapi-fetch | Generated types and typed API client | Contract-first integration with drift detection | Approved | 1 | — |
+| SSE client: fetch-based streaming or fetch-event-source | Typed SSE consumption with auth headers and cancellation | Native `EventSource` cannot send `Authorization` headers or request bodies | Candidate | 3 | Decide before Stage 3 implementation |
+
+## 3. Backend
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Python 3.12 or 3.13 | Backend language | Primary learning priority; AI ecosystem | Pending verification | 1 | Choose after dependency compatibility check |
+| FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | — |
+| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | — |
+| Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | — |
+| SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Sync vs async mode deferred ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
+| psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | — |
+| Alembic | Migrations | Standard with SQLAlchemy | Approved | 1 | — |
+| httpx | Outbound HTTP (identity provider keys, external services) | Sync/async client; testable | Approved | 2 | — |
+| Tenacity | Bounded retries with backoff | Explicit, testable retry policies | Approved | 3 | Provider SDK built-in retries configured deliberately to avoid double retries |
+| Universal queue framework (for example Celery) | Background jobs | Replaced by durable PostgreSQL-backed jobs | Out of scope | — | See [Architecture §8](ARCHITECTURE.md#8-background-processing) |
+| Microservices, Kubernetes | Service decomposition and orchestration | Modular monolith is sufficient | Out of scope | — | — |
+
+## 4. Database and storage
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| PostgreSQL | System of record, job queue, usage and evaluation results | One operational database for all needs | Approved | 1 | Version verified at implementation |
+| pgvector | Vector storage, exact cosine search, HNSW index | Keeps vectors next to relational data and authorization filters | Approved | 5 | Dedicated vector database not part of the approved stack |
+| PostgreSQL full-text search | Lexical retrieval and input to hybrid fusion | Hybrid retrieval without another service | Approved | 5 | Does not by itself guarantee exact identifier matching; configuration for Russian + English content deferred to Stage 5 |
+| Object storage — local adapter | Original files in development | Simple local setup | Approved | 4 | — |
+| Object storage — managed | Original files in deployment | Durable storage outside the database | Candidate | 10 | Provider pending verification; AWS S3 is a natural option given the IAM/S3 practice requirement |
+
+## 5. LLM and embeddings
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Official OpenAI SDK | First LLM provider behind the LLM Gateway | Native SDK first, before frameworks | Approved | 3 | Model IDs pending verification |
+| OpenAI embeddings | First embedding provider behind the embedding contract | Same provider for the baseline | Approved | 5 | Model and dimensions pending verification |
+| Official Anthropic SDK | Second LLM provider behind the LLM Gateway | Required for provider comparison and completion | Approved | 8 | Model IDs pending verification |
+| tiktoken | Token counting for budgets and chunking | Accurate counts where the tokenizer is supported | Approved (where supported) | 3 | Other providers use estimates or provider-reported counts; measured vs estimated values are distinguished |
+| Universal model-routing framework | Cross-provider routing | Small gateway contract is sufficient | Out of scope | — | — |
+
+## 6. Document processing
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| pypdf | Text extraction from PDFs with extractable text | Pure-Python, sufficient for text PDFs | Approved | 4 | — |
+| Markdown / TXT parsing | Extraction and structure detection for Markdown and plain text | Structure-aware chunking | Approved | 4 | Exact parsing library, if any, decided at implementation |
+| python-docx | DOCX extraction | Planned extension | Optional | After Stage 4 | — |
+| OCR, multimodal processing | Scanned documents, images | Not required | Out of scope | — | — |
+
+## 7. Retrieval and RAG
+
+| Technology / technique | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Exact cosine search (pgvector) | Retrieval baseline | Correctness reference before optimization | Approved | 5 | — |
+| HNSW (pgvector) | Approximate nearest-neighbor index | Compared against the exact baseline | Approved | 5 | Parameters tuned from measurements |
+| Hybrid search with Reciprocal Rank Fusion | Combine vector and full-text results | Combines lexical and semantic relevance | Approved | 5–6 | Implemented in application code |
+| Exact identifier lookup | Reliable matching of identifiers such as ADR numbers | Approved retrieval requirement | Approved (requirement) | 5 | Mechanism deferred to Stage 5; PostgreSQL full-text search alone is not assumed to be sufficient |
+| Reranking and deduplication | Improve precision of the final context | Measured optimization | Approved | 6 | Reranking approach (LLM-based or dedicated model/service) pending decision and measurement |
+| Query rewriting | Improve recall for ambiguous queries | Measured optimization | Approved (as a measured optimization) | 6 | Applied conditionally where measurements justify it; not a mandatory step for every RAG request |
+| Caching | Reduce latency/cost | Only when justified by measurements | Optional | As needed | — |
+
+## 8. Agents and MCP
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Native provider tool calling | First agent loop with a validated tool registry | Understand fundamentals before frameworks | Approved | 7 | — |
+| LangChain | Framework fundamentals | Learning and comparison after the native baseline | Approved | 7 | Used only where it adds value |
+| LangGraph | Stateful research workflow, checkpoints, human-in-the-loop, multi-agent comparison | Explicit state graphs with checkpoints | Approved | 7 | — |
+| MCP Python SDK | MCP client and server | Official protocol implementation | Approved | 7 | Minimum integration P0; extended client and server P1 |
+| Distributed multi-agent platform | — | Not justified | Out of scope | — | — |
+
+## 9. Authentication
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Managed identity provider | Sign-in and token issuance | Avoid building credential management | Approved | 2 | — |
+| Supabase Auth | Identity provider | Managed auth with token validation support | Candidate | 2 | Final selection at Stage 2 |
+| Server-side token validation | Issuer, audience, signature, expiry checks | Never trust client-side auth | Approved | 2 | Validation library pending |
+| Application resource authorization | Ownership and collection scope | Provider cannot express domain ownership | Approved | 2 | — |
+| Enterprise multi-tenancy, billing | — | Not required | Out of scope | — | — |
+
+## 10. Evaluations and observability
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Custom evaluation runner and versioned datasets | Reproducible runs over the reviewed question set | Full control over metrics and storage | Approved | 8 | Datasets and configs in `evaluations/` |
+| LLM-as-judge with manual checks and deterministic assertions | Correctness, groundedness, citation attribution | Judge alone is insufficient | Approved | 8 | — |
+| Ragas | Standard RAG metrics | Comparison with an established library | Optional (after minimal baseline) | 8 | — |
+| Langfuse | LLM tracing and inspection | Useful for prompt/trace analysis | Optional (after minimal baseline) | 8 | Hosting/self-hosting pending verification |
+| OpenTelemetry | Distributed tracing and metrics | Vendor-neutral instrumentation | Optional (after minimal baseline) | 8 | — |
+| Structured logging with redaction | Operational logs | Required from the first features | Approved | 1+ | Library decided at implementation |
+| Results in PostgreSQL + dashboard (Recharts) | Store and display real results | No fabricated metrics | Approved | 8 | — |
+
+## 11. Testing and quality gates
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| pytest + pytest-asyncio | Backend unit and integration tests | Standard Python testing | Approved | 1 | Integration tests against PostgreSQL with pgvector |
+| Ruff | Python linting and formatting | Fast, single tool | Approved | 1 | — |
+| mypy | Python static type checking | Typed backend | Approved | 1 | — |
+| Vitest + React Testing Library | Frontend unit and component tests | Vite-native | Approved | 1 | — |
+| Playwright | End-to-end tests | Cross-browser E2E | Approved | 1+ | — |
+| ESLint + Prettier | Frontend linting and formatting | Standard tooling | Approved | 1 | — |
+| Import Linter | Backend module and layer boundary enforcement | Declarative import contracts in CI | Candidate | 1 | — |
+| dependency-cruiser | Frontend boundary enforcement | Enforces `app` / `features` / `shared` rules | Candidate | 1 | ESLint import rules are an alternative |
+| OpenAPI contract drift check | Detect divergence between backend and generated client | Contract-first integration | Approved | 1 | — |
+| Mocked LLM vs real-provider checks | Deterministic tests separate from paid checks | Cost control and reliability | Approved | 3+ | Paid evaluations never run per commit |
+
+## 12. Security tooling
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Gitleaks | Secret scanning | Prevent committed secrets | Approved | 1 | — |
+| pip-audit | Python dependency vulnerability scanning | Supply-chain checks | Approved | 1 | Applied to the uv-managed environment/lockfile; integration verified at implementation |
+| `corepack pnpm audit` | JavaScript dependency vulnerability scanning for the pnpm workspace | Fulfils the approved dependency-audit requirement ("npm audit" in Project Brief v2.0) for a pnpm workspace | Approved (intended command) | 1 | Command behavior, coverage, severity policy and CI integration verified in Stage 1 |
+| Dependabot | Dependency update PRs | Continuous patching | Approved | 1 | — |
+| Security negative tests | Authorization, injection, leakage, tool and MCP abuse | Required evidence | Approved | 2+ / 9 | Detailed in `docs/SECURITY.md` (planned) |
+
+## 13. Infrastructure and deployment
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Docker + Docker Compose | Local web/API/worker/PostgreSQL+pgvector/storage environment | Reproducible local stack | Approved | 1 | — |
+| GitHub Actions | CI/CD | Integrated with the repository | Approved | 1 | — |
+| Vercel | Frontend hosting | Simple static/SPA hosting | Candidate | 10 | Pending verification |
+| Render | API and worker hosting | Supports long-running web and worker services | Candidate | 10 | Streaming and worker support pending verification |
+| Managed PostgreSQL with pgvector | Production database | — | Candidate | 10 | pgvector support and pricing pending verification |
+| Managed auth and object storage | Production identity and file storage | — | Candidate | 10 | See §4 and §9 |
+| AWS IAM + S3 | Practical cloud permissions and object storage | Learning requirement | Approved (practice) | 10 | — |
+| AWS RDS, ECS/Fargate, CloudWatch, Bedrock | Alternative managed services | Awareness or justified extension | Optional | 10–12 | Full AWS redeployment not required |
+| Kubernetes, microservices | — | Not justified | Out of scope | — | — |
+
+## 14. AI coding automation (Track B)
+
+| Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
+|---|---|---|---|---|---|
+| Claude Code | Scoped implementation, testing and documentation | Track B subject and delivery accelerator | Approved | 0+ | — |
+| `CLAUDE.md` (minimal baseline) | Project context for Claude Code | Baseline for measured comparisons | Approved | 0 (Block 0.4) | — |
+| Modular rules, focused skills, deterministic hooks | Optimized automation | Added only when measured as useful | Approved (incremental) | 1–11 | Skills: backend, API contract, review, security |
+| Specialized subagents (one or two) | Focused delegated tasks | Only where justified | Optional | As justified | — |
+| Git worktrees | Isolated parallel experiments | Comparable, isolated task runs | Optional | As useful | — |
+| MCP for Claude Code | Project knowledge access via the MCP knowledge server | Links Track A and Track B | Approved (P1 extended scope) | 7 | — |
+| Headless / CI review | Controlled automated review | Quality gates | Approved | 11 | No unbounded autonomous loops |
+| Benchmark records | Tokens, estimated cost, time, interventions, correction iterations, quality-gate pass rate, success | Evidence-based comparison | Approved | 0 (Block 0.4) / 11 | Stored in `docs/benchmarks/` |

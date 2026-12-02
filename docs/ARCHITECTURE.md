@@ -1,0 +1,914 @@
+# AI Engineering Lab — Architecture
+
+| Field | Value |
+|---|---|
+| Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
+| Status | Approved (Stage 0, Block 0.2) |
+| Version | 1.0 |
+| Last updated | 2026-12-02 |
+| Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
+| Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
+
+**Implementation state:** nothing described here is implemented or deployed yet. All components are planned and are built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md).
+
+### Decision labels
+
+Every architectural statement belongs to one of these categories:
+
+| Label | Meaning |
+|---|---|
+| **Approved** | Approved requirement or constraint from the [Project Brief](PROJECT_BRIEF.md); changes require explicit approval |
+| **Accepted** | Design decision accepted in the Block 0.2 architecture review as an architectural baseline; the implementation mechanism may still be Deferred |
+| **Proposed** | Recommended design not yet accepted; becomes binding only after review, and may be refined by an ADR |
+| **Deferred** | Decided during the relevant implementation stage or in a future ADR (see [§13](#13-deferred-decisions)) |
+
+Unlabeled content restates or directly applies approved requirements. Design choices that go beyond the Project Brief are marked **Accepted**, **Proposed** or **Deferred**. An accepted principle and its deferred mechanism are stated separately; the same decision never carries two labels.
+
+Requirements are defined in the [Project Brief](PROJECT_BRIEF.md). Technology selections and their status are defined in [Tech Stack](TECH_STACK.md). Detailed security controls and the threat model will be defined in `docs/SECURITY.md` (planned, Block 0.3).
+
+## 1. Architecture goals and constraints
+
+### 1.1 Architectural drivers
+
+1. **Grounded, verifiable answers** over private documents, with citations that map to authorized, retrieved passages.
+2. **Strict data isolation** between owners, collections and the public demo.
+3. **Measurability:** every AI capability is comparable through evaluations, usage and cost data.
+4. **Bounded AI behavior:** limits on iterations, tools, tokens, cost and time; read-only tools by default.
+5. **Incremental learning path:** each optimization is added on top of a working, measured baseline.
+6. **Operational simplicity:** a single deployable codebase per runtime, operable by one developer.
+
+### 1.2 Functional scope (summary)
+
+Collections and versioned documents; durable ingestion; LLM-only and RAG chat with streaming, citations and usage; bounded agent research with observable tool events; restricted MCP integration; evaluations and dashboards; authenticated private workspace and isolated public demo. Full requirements: [Project Brief §5](PROJECT_BRIEF.md#5-functional-requirements).
+
+### 1.3 Quality attributes
+
+| Attribute | Architectural response |
+|---|---|
+| Security and isolation | Server-side authorization before retrieval and tool execution; isolated demo; least-privilege tools and MCP ([§11](#11-security-reliability-and-observability)) |
+| Correctness and traceability | Stable source/version/chunk identifiers; citation validation; version activation only after successful indexing ([§7](#7-data-and-persistence-architecture)) |
+| Reliability | Durable PostgreSQL jobs, bounded retries, stale-job recovery, idempotent steps, explicit partial-failure handling ([§8](#8-background-processing)) |
+| Observability | Usage, latency, cost and traces captured from the first LLM feature; redacted telemetry |
+| Evolvability | Modular monolith with enforced boundaries; provider isolation through gateway contracts |
+| Cost control | Token/cost budgets per run, quotas, no paid evaluations per commit, bounded demo |
+| Testability | Deterministic tests with mocked LLM; real-provider checks as a separate, bounded workflow |
+| Usability | Responsive, accessible UI; provisional vs final streaming states; meaningful empty, loading and error states |
+
+### 1.4 Approved architectural constraints
+
+- Domain-oriented **modular monolith** with pragmatic layering and ports/adapters where useful.
+- **Separate API and worker processes** from one Python codebase.
+- **PostgreSQL** for relational data, pgvector and full-text search; **object storage** for original files.
+- Durable **PostgreSQL-backed jobs**; no universal queue framework.
+- Feature-based frontend (`app` / `features` / `shared`) with the dependency constraints in [§5.2](#52-dependency-rules-approved).
+- Generated **OpenAPI → TypeScript** contracts with CI drift checks; separately typed **SSE** events.
+- **Managed identity provider** plus the application's own resource authorization.
+- Small **LLM Gateway** and separate **embedding provider contract**; no universal model-routing framework.
+- **MCP isolated** from the core RAG pipeline.
+- **Local Docker Compose** and a managed deployment for the portfolio.
+
+### 1.5 Explicitly excluded complexity
+
+Microservices; Kubernetes; Nx/Turborepo; Next.js; Redux; a universal queue framework; a universal model-routing framework; a distributed multi-agent platform; a dedicated vector database alongside PostgreSQL; enterprise multi-tenancy and billing; mandatory full AWS redeployment; OCR and complex multimodal processing; mandatory four-layer boilerplate for trivial modules.
+
+## 2. System context and container architecture
+
+### 2.1 System context
+
+```mermaid
+flowchart LR
+    owner(["Workspace owner<br/>authenticated"])
+    visitor(["Public demo visitor<br/>unauthenticated or demo access"])
+    claude(["Claude Code<br/>MCP client of the knowledge server"])
+
+    system["AI Engineering Lab"]
+
+    idp[["Managed identity provider"]]
+    openai[["OpenAI API<br/>LLM and embeddings"]]
+    anthropic[["Anthropic API<br/>LLM"]]
+    extmcp[["Restricted external MCP servers<br/>optional, allowlisted"]]
+
+    owner -->|"HTTPS: documents, chat, research, evaluations"| system
+    visitor -->|"HTTPS: bounded demo over pre-indexed data"| system
+    claude -->|"MCP: authorized knowledge search and metadata"| system
+    system -->|"token validation"| idp
+    owner -->|"sign-in"| idp
+    system -->|"prompts, context, embedding inputs"| openai
+    system -->|"prompts, context"| anthropic
+    system -->|"restricted tool calls"| extmcp
+```
+
+### 2.2 Containers, processes and external services
+
+Shapes distinguish independently running processes (rectangles), data stores (cylinders) and external services (double-bordered). Dashed subgraphs are the principal trust zones.
+
+```mermaid
+flowchart TB
+    subgraph clients["Untrusted clients - internet"]
+        browser["Browser running the React web app<br/>static assets"]
+        cc["Claude Code<br/>developer machine"]
+    end
+
+    subgraph app["Application trust zone - one Python codebase"]
+        api["API process<br/>FastAPI, REST /api/v1, SSE"]
+        worker["Worker process<br/>durable job execution"]
+        mcpsrv["MCP knowledge server process<br/>planned P1, restricted"]
+    end
+
+    subgraph data["Data zone - private network or managed services"]
+        pg[("PostgreSQL<br/>relational data, pgvector, full-text search, jobs")]
+        obj[("Object storage<br/>original files")]
+    end
+
+    subgraph ext["External services"]
+        idp[["Managed identity provider"]]
+        llm[["OpenAI and Anthropic APIs"]]
+        extmcp[["Allowlisted external MCP servers<br/>optional"]]
+    end
+
+    browser -->|"HTTPS + bearer token"| api
+    browser -->|"sign-in"| idp
+    cc -->|"MCP with scoped credential"| mcpsrv
+    mcpsrv -->|"HTTPS /api/v1 with scoped token"| api
+    api -->|"verify tokens and keys"| idp
+    api --> pg
+    api --> obj
+    api -->|"chat, structured output, query embeddings"| llm
+    api -->|"restricted MCP client calls"| extmcp
+    worker --> pg
+    worker --> obj
+    worker -->|"batch embeddings"| llm
+```
+
+| Element | Kind | Responsibility | Status |
+|---|---|---|---|
+| React web app | Static frontend served to the browser | UI, client state, typed API access, SSE consumption | Approved |
+| API process | Independently running process | REST and SSE endpoints, authentication, authorization, synchronous use cases, job enqueueing | Approved |
+| Worker process | Independently running process, same codebase | Claims and executes durable jobs (ingestion, indexing, cleanup, evaluation runs where long-running) | Approved |
+| MCP knowledge server | Independently running process, same codebase | Exposes authorized knowledge search, metadata and project context to Claude Code | Approved as P1 scope; separate restricted API-client process **Accepted** |
+| PostgreSQL | Data store | System of record, vector and full-text indexes, job queue | Approved |
+| Object storage | Data store | Original uploaded files | Approved |
+| Identity provider | External service | User sign-in, token issuance | Approved (provider is a candidate) |
+| OpenAI / Anthropic | External services | LLM completions, tool calls, embeddings (OpenAI) | Approved |
+| External MCP servers | External services | Restricted tools consumed by the MCP client | Approved as P1 extended scope |
+
+Logical modules (identity, knowledge, ingestion, retrieval, conversations, research, evaluations) are **not** processes; they are packages inside the Python codebase and run in whichever process loads them ([§4](#4-backend-architecture)).
+
+### 2.3 Principal trust boundaries
+
+| # | Boundary | Main concern |
+|---|---|---|
+| TB1 | Browser / Claude Code ↔ API or MCP server | Untrusted input, authentication, authorization, rate limiting, abuse |
+| TB2 | Application ↔ identity provider | Token issuer, audience, signature and expiry validation |
+| TB3 | Application ↔ LLM providers | Data egress of private content; untrusted model output; cost |
+| TB4 | Document content → prompts | Uploaded and retrieved text is untrusted (indirect prompt injection, poisoning) |
+| TB5 | Agent / MCP client ↔ tools and external MCP servers | Excessive agency, tool permissions, untrusted tool results |
+| TB6 | Private workspace ↔ public demo | Isolation of data, operations and cost |
+| TB7 | Application ↔ data zone | Credentials, least-privilege database and storage access |
+
+The detailed threat model for each boundary belongs to `docs/SECURITY.md` (planned).
+
+## 3. Repository architecture
+
+### 3.1 Monorepo structure (approved)
+
+| Path | Responsibility |
+|---|---|
+| `apps/web` | React frontend application |
+| `apps/api` | Python backend: API process, worker process and MCP server entry points, modules, migrations, backend tests |
+| `packages/api-contract` | Generated OpenAPI document and generated TypeScript types/client package consumed by `apps/web` |
+| `evaluations` | Evaluation infrastructure: public fixtures and datasets, configurations, runner entry points and public results; private and local artifacts are git-ignored |
+| `infra` | Docker Compose and deployment configuration |
+| `scripts` | Repository-level developer and CI scripts (for example contract generation) |
+| `docs` | Canonical documentation, ADRs (`docs/adr/`) and benchmark results (`docs/benchmarks/`) |
+| `.claude` | Shared Claude Code configuration: rules, skills, hooks, subagents |
+| `.github/workflows` | CI/CD pipelines |
+
+Rules:
+
+- Folders are created only when implementation requires them.
+- JavaScript tooling uses `corepack pnpm` with a pnpm workspace; Python uses `uv`.
+- No Nx or Turborepo.
+- `packages/api-contract` is generated from the backend and never edited by hand (**Accepted:** generated artifacts are committed to Git and CI fails on drift).
+
+## 4. Backend architecture
+
+### 4.1 Modular monolith (approved)
+
+The backend is one deployable codebase organized into domain-oriented modules plus shared infrastructure. The module and shared-infrastructure names are approved; the responsibility and data-ownership assignment below is **Accepted**.
+
+| Module | Responsibility | Owns (conceptual data) |
+|---|---|---|
+| **Identity** | Principal resolution from validated tokens, ownership checks, private vs demo access, quotas | Users, access policies, quota state |
+| **Knowledge** | Collections, documents, document versions, active-version selection, chunks and their embeddings as persisted content, source provenance, authorized deletion | Collections, documents, versions, chunks, embeddings |
+| **Ingestion** | Validation, extraction, normalization, chunking, batch embedding and activation pipeline executed as durable jobs; ingestion status and retry | Ingestion jobs and step state |
+| **Retrieval** | Query processing and embedding, exact and approximate vector search, full-text search, exact identifier lookup, hybrid fusion, reranking, deduplication; evidence provenance (stable IDs of the authorized passages actually retrieved); always scoped by authorization context | No primary data; consumes the Knowledge search contract ([§4.5](#45-cross-module-communication-and-data-access)) |
+| **Conversations** | Conversations and messages, chat-specific LLM-only and RAG orchestration, context building, chat citations, streaming chat runs | Conversations, messages, chat citations |
+| **Research** | Bounded agent research runs: tool registry, loop/graph execution, state, checkpoints, approvals, traces, single- vs multi-agent variants | Agent runs, tool executions |
+| **Evaluations** | Datasets, run configurations, execution of evaluation runs through other modules' public interfaces, metrics and results | Evaluation datasets, runs, results |
+
+| Shared infrastructure | Responsibility |
+|---|---|
+| **Database** | Engine and session management, unit-of-work/transaction helpers, migrations integration |
+| **LLM** | LLM Gateway and embedding provider contract with provider adapters; captures provider usage and normalized invocation information |
+| **Storage** | Object storage port with local and managed adapters |
+| **MCP** | MCP client adapter and MCP server wiring; credentials, allowlists and validation |
+| **Telemetry** | Structured logging, tracing, metrics; records usage, latency, estimated cost and operational events; durable, restricted security audit recording; redaction. Owns no business policy |
+| **Jobs** | Durable job queue primitives: enqueue, atomic claim, lease and heartbeat, fencing, retry, stale-job recovery, handler registry |
+
+Shared infrastructure contains **no domain rules** and never depends on domain modules.
+
+### 4.2 Layering (approved principle, pragmatic application)
+
+| Layer | Contains | May depend on |
+|---|---|---|
+| API | FastAPI routers, request/response schemas, SSE adapters, dependency wiring for the request | Application layer of the same module |
+| Application | Use cases, transaction boundaries, orchestration, authorization enforcement | Domain of the same module; public interfaces of other modules; shared infrastructure ports |
+| Domain | Entities, value objects, domain rules, ports (interfaces) where useful | Nothing outside the module except standard library and shared kernel types |
+| Infrastructure | Repositories, ORM mappings, provider/storage adapters implementing ports | Domain of the same module; shared infrastructure |
+
+Pragmatism rule: a trivial module may collapse layers (for example API → application → repository) without empty domain classes or ports. A port is introduced only when there is a real reason: an external system, a test seam that matters, or more than one implementation.
+
+### 4.3 Dependency rules
+
+**Approved:** modules communicate through public interfaces; no circular dependencies; no uncontrolled cross-module database access; boundaries enforced by automated checks.
+
+**Accepted module dependency direction** (follows the resolved decisions in [§4.5](#45-cross-module-communication-and-data-access)):
+
+```mermaid
+flowchart TB
+    evaluations["evaluations"]
+    research["research"]
+    conversations["conversations"]
+    retrieval["retrieval"]
+    ingestion["ingestion"]
+    knowledge["knowledge"]
+    identity["identity"]
+    infra[["shared infrastructure<br/>database, llm, storage, mcp, telemetry, jobs"]]
+
+    evaluations --> conversations
+    evaluations --> research
+    evaluations --> retrieval
+    research --> retrieval
+    research --> knowledge
+    conversations --> retrieval
+    conversations --> knowledge
+    retrieval --> knowledge
+    ingestion --> knowledge
+    knowledge --> identity
+    retrieval --> identity
+    conversations --> identity
+    research --> identity
+    evaluations --> identity
+    ingestion -.-> infra
+    knowledge -.-> infra
+    retrieval -.-> infra
+    conversations -.-> infra
+    research -.-> infra
+    evaluations -.-> infra
+    identity -.-> infra
+```
+
+- Arrows point from the dependent module to the module it uses. The graph is acyclic.
+- `identity` and `knowledge` sit at the bottom; `evaluations` sits at the top and nothing depends on it.
+- **Accepted:** `knowledge` does **not** depend on `ingestion`: uploading a version enqueues an ingestion job through the shared `jobs` infrastructure, and the worker dispatches it to the ingestion handler. This avoids a knowledge ↔ ingestion cycle.
+- Shared infrastructure never imports from modules.
+- `research` and `evaluations` use retrieval directly through `retrieval`'s public contract and never need to create user conversations. The owner of the reusable citation/evidence-validation contract is **Deferred** to Stage 6; whichever module owns it, the graph must stay acyclic.
+- Enforcement of layers, module independence and forbidden imports runs in CI (approved); Import Linter is the candidate tool.
+
+### 4.4 Public module interfaces and ownership
+
+- Each module exposes a small public interface exporting application services and DTOs. Its exact form (package `__init__` or a dedicated public submodule) is **Deferred** to Stage 1.
+- Other modules may import only that public interface — never internal repositories, ORM models or domain internals.
+- Each table is owned by exactly one module. Only the owning module writes to it.
+- DTOs crossing module boundaries are plain, immutable data objects, not ORM entities.
+
+### 4.5 Cross-module communication and data access
+
+| Mechanism | Use |
+|---|---|
+| Synchronous in-process calls to public application services | Default for queries and commands across modules |
+| Durable jobs (shared `jobs` infrastructure) | Long-running or retryable work, and decoupling where a direct call would create a cycle |
+| Read models published by the owning module | Performance-critical reads across a boundary |
+
+**Accepted — Knowledge search contract.** Knowledge publishes a controlled, read-only search contract that Retrieval consumes:
+
+- Knowledge remains the sole owner of documents, versions, chunks and embeddings.
+- Retrieval never imports Knowledge's internal repositories or ORM models and never writes Knowledge-owned tables.
+- Authorization scope — owner, collection, active version and deletion state — is enforced **inside** the search query, not filtered afterwards.
+- A read-only SQL view alone is not an authorization mechanism; the contract always requires an explicit authorization scope.
+- **Deferred to Stage 5 and an ADR:** the mechanism (SQL view, query adapter or another published read model), verified for security and for query performance, including compatibility of the authorization filters with vector indexes.
+
+**Accepted — RAG and evidence contracts.**
+
+- Conversations owns chat-specific RAG orchestration, message persistence and chat citations. There is no separate RAG module.
+- Research and Evaluations consume retrieval and citation validation without creating user conversations.
+- Three distinct concerns are kept separate:
+  1. **Retrieval authorization and evidence provenance** — Retrieval returns only authorized passages, with stable source, version and chunk IDs (Accepted, owned by Retrieval).
+  2. **Citation validation** — deterministic check that every cited ID belongs to the authorized evidence actually retrieved for that run.
+  3. **Groundedness evaluation** — assessment of whether generated claims are supported by the cited evidence; performed by evaluations (judges, manual checks, assertions), not by citation validation.
+- **Deferred to Stage 6:** ownership and placement of the reusable citation/evidence-validation contract. Retrieval is a candidate location, not an accepted ownership decision.
+- **Deferred to Stage 8:** a non-persistent chat RAG execution contract exposed by Conversations for Evaluations, so that evaluations reuse the real RAG pipeline rather than duplicating its implementation. No further shared abstractions are introduced in advance.
+
+**Accepted:** no in-process event bus; one is introduced only if a concrete decoupling need appears.
+
+### 4.6 Composition and dependency injection
+
+- **Accepted:** each process (API, worker, MCP server) has its own composition root that builds configuration, infrastructure adapters and module services.
+- FastAPI's dependency injection is used at the HTTP edge (request-scoped session, authenticated principal, services). No separate DI container framework is required.
+- Tests replace adapters (LLM, embeddings, storage, identity) at the composition root.
+
+### 4.7 Transaction ownership
+
+- **Accepted:** the application-layer use case owns the transaction (unit of work). Repositories never commit independently.
+- Transaction ownership applies to **individual atomic database operations**, not to an entire long-running workflow. A workflow involving external services (storage, LLM, embeddings) is a sequence of short transactions coordinated by durable state and jobs.
+- External network calls (LLM providers, object storage, identity provider) are **not** made while holding a database transaction open.
+- State changes and the jobs they trigger are written atomically in the **same** transaction, which PostgreSQL-backed jobs make possible.
+- Cross-module writes inside one transaction are avoided; when unavoidable, they go through the owning module's public interface and are documented.
+
+### 4.8 Conceptual backend folder structure (accepted)
+
+```text
+apps/api/
+├── pyproject.toml / uv.lock
+├── alembic/                     # migrations (owned centrally, per-module tables)
+├── app/
+│   ├── main_api.py              # API composition root
+│   ├── main_worker.py           # worker composition root
+│   ├── main_mcp.py              # MCP server composition root (P1)
+│   ├── config/                  # settings
+│   ├── modules/
+│   │   ├── identity/
+│   │   │   ├── __init__.py      # public interface
+│   │   │   ├── api/
+│   │   │   ├── application/
+│   │   │   ├── domain/
+│   │   │   └── infrastructure/
+│   │   ├── knowledge/
+│   │   ├── ingestion/
+│   │   ├── retrieval/
+│   │   ├── conversations/
+│   │   ├── research/
+│   │   └── evaluations/
+│   └── infrastructure/
+│       ├── database/
+│       ├── llm/
+│       ├── storage/
+│       ├── mcp/
+│       ├── telemetry/
+│       └── jobs/
+└── tests/
+    ├── unit/
+    ├── integration/             # PostgreSQL + pgvector
+    └── architecture/            # boundary checks where not covered by Import Linter
+```
+
+The conceptual layout is **Accepted**; exact names are finalized at implementation in Stage 1.
+
+## 5. Frontend architecture
+
+### 5.1 Structure
+
+```text
+apps/web/src/
+├── app/          # bootstrap, providers, router, layouts, navigation, composition of features
+├── features/
+│   ├── workspace/      # collections panel, conversation, citations and source inspector
+│   ├── documents/      # library, upload, status, versions
+│   ├── research/       # Agent Research runs and tool trace
+│   ├── evaluations/    # metrics, comparisons, security experiments
+│   └── auth/           # sign-in/session handling
+└── shared/
+    ├── ui/             # design system components (shadcn/ui, Radix)
+    ├── api/            # typed client built on packages/api-contract, SSE client
+    ├── lib/            # utilities
+    └── config/
+```
+
+The four primary sections — **Workspace**, **Documents**, **Agent Research**, **Evaluations** — are approved. Security Lab placement (subsection of Evaluations or a separate section) remains an implementation decision. The conceptual layout is **Accepted**; exact feature folder names are finalized at implementation.
+
+### 5.2 Dependency rules (approved)
+
+- `shared` modules must not depend on `features` or `app`.
+- `features` must not depend on `app`.
+- Cross-module access must go through public module APIs (each feature exposes an `index.ts`).
+- Circular dependencies and prohibited deep imports are not allowed.
+- Boundaries are enforced through automated checks in CI (dependency-cruiser is a candidate).
+
+**Accepted:** feature-to-feature imports are kept to a minimum and only through public APIs; composition of several features happens in `app`.
+
+### 5.3 State management (approved)
+
+| State | Owner |
+|---|---|
+| Server state | TanStack Query (queries, mutations, cache invalidation) |
+| Local UI state | React state; Zustand optional where shared client state justifies it |
+| URL state | React Router (selected collection, conversation, run, filters) |
+| Streaming state | Dedicated hooks / state machine per run type (chat, research) |
+| Form state | React Hook Form with Zod validation |
+
+**Accepted streaming state machine:** `idle → connecting → streaming → (completed | cancelled | failed)`, plus `streaming → disconnected → reconciling` when the stream ends without a terminal event. Deltas are stored as client-side provisional content. On `run.completed` — or on reconciliation with the authoritative run status ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)) — the validated final message and citations replace the provisional content and related queries are invalidated.
+
+### 5.4 API contract integration
+
+- The backend generates the OpenAPI document; `openapi-typescript` generates types into `packages/api-contract`; `openapi-fetch` provides the typed client used inside `shared/api`.
+- Features call the API only through `shared/api` and TanStack Query hooks — never with ad-hoc `fetch` calls.
+- CI regenerates the contract and fails on drift.
+
+## 6. API and streaming architecture
+
+### 6.1 REST API (approved scope)
+
+- Versioned under `/api/v1`, with resource groups: auth, collections, documents, jobs, conversations, chat, research, evaluations, usage; plus `/health`.
+- Request and response schemas are Pydantic models; the OpenAPI document is the contract.
+- Endpoint paths, payloads and error formats are **Deferred** to the implementing stages.
+- **Proposed:** one consistent error envelope across the API, with stable machine-readable error codes.
+
+### 6.2 Authentication and authorization boundaries
+
+1. **Authentication (identity provider):** the API validates the bearer token's issuer, audience, signature and expiry.
+2. **Principal resolution (identity module):** maps the token subject to the application user and access mode (private or demo).
+3. **Resource authorization (owning module, application layer):** ownership and collection scope are enforced server-side on every request — including inside retrieval, citation resolution and tool execution. Client-provided IDs are never trusted.
+4. **Quotas and budgets:** decided by identity and application policies before costly operations (LLM calls, uploads, research runs). Concurrent costly operations use atomic budget reservation or an equivalent concurrency-safe mechanism, reconciled afterwards against actual usage ([§11.3](#113-usage-quotas-and-security-audit)).
+
+### 6.3 SSE event contracts (approved event set)
+
+`run.started`, `message.delta`, `retrieval.completed`, `citation.added`, `tool.started`, `tool.completed`, `usage.updated`, `run.completed`, `run.cancelled`, `run.failed`.
+
+- Each event type has its own typed, validated schema, published as part of the contract.
+- **Accepted envelope:** `type`, `run_id`, monotonically increasing per-run `sequence`, timestamp and a typed `data` payload.
+- **Candidate transport:** a fetch-based streaming client (supports `Authorization` headers and request bodies, unlike native `EventSource`); the exact client is a candidate decision ([Tech Stack](TECH_STACK.md)).
+
+### 6.4 Streaming lifecycle, cancellation and errors
+
+Accepted principles:
+
+| Concept | Guarantee |
+|---|---|
+| **Authoritative run state** | Persisted server-side. Every run reaches exactly one terminal state — completed, cancelled or failed — which is persisted before the corresponding terminal event is emitted. |
+| **Streaming events** | Best-effort delivery. A disconnected client may miss any event, including the terminal event. |
+| **Client-side provisional content** | Built from `message.delta` events; never treated as verified or as the record. |
+| **Validated final content** | The persisted final message, citations and usage, available through the API regardless of stream delivery. |
+
+- **Recovery:** the API provides a way to retrieve the authoritative status and final result of a run. A client that reconnects, reloads or loses the stream reconciles against it.
+- **Duplicates and ordering:** events carry a per-run `sequence`; the client applies each sequence number at most once and ignores duplicates and stale events.
+- **Cancellation propagation:** client-side HTTP abort alone does not guarantee server-side cancellation. Cancellation is requested explicitly through the API and recorded in the run state; the server checks for it at safe points (between provider stream chunks, steps and tool calls), stops further work it controls and persists the cancelled terminal state.
+- **No over-promising:** provider work already in flight may still complete and be billed; costs already incurred are recorded as measured or estimated usage, not reversed.
+- **Errors:** provider, validation, budget and authorization failures map to the failed terminal state with a safe, non-sensitive error code; details go to redacted telemetry.
+- **Deferred until before Stage 3 implementation:** exact reconnection and replay semantics, disconnect handling policy, cancellation endpoint shape and event-delivery details.
+
+### 6.5 Provisional vs validated final content
+
+- `message.delta` content is **provisional**: displayed as in-progress and never presented as verified.
+- Citation validation happens server-side; only validated citations are emitted as `citation.added` or included in the final result.
+- `run.completed` carries the final persisted message, including validated citations and grounded/LLM-only mode.
+- Rendering is safe: Markdown rendered without raw HTML execution (**Proposed**); links and source previews are sanitized.
+
+## 7. Data and persistence architecture
+
+### 7.1 Store responsibilities
+
+| Store | Responsibilities |
+|---|---|
+| PostgreSQL (relational) | System of record for all domain entities, job queue, usage, evaluation results and audit events |
+| pgvector | Chunk embeddings; exact cosine search baseline, then HNSW comparison |
+| PostgreSQL full-text search | Lexical retrieval and input to hybrid fusion. Exact identifier lookup (for example ADR numbers) is a requirement; full-text search alone does not guarantee it, and the mechanism is **Deferred** to Stage 5 |
+| Object storage | Original uploaded files, addressed by opaque keys; never served publicly without authorization |
+
+### 7.2 Conceptual entities and ownership
+
+| Entity | Owning module |
+|---|---|
+| Users, access policies, quotas | identity |
+| Collections, documents, document versions, chunks, embeddings | knowledge |
+| Ingestion jobs and step state | ingestion (on shared jobs infrastructure) |
+| Conversations, messages, chat citations | conversations |
+| Agent runs, tool executions | research |
+| Evaluation datasets, runs, results | evaluations |
+| Usage records | Captured by the LLM Gateway; recorded by shared telemetry (**Accepted**); quota decisions belong to identity/application policies |
+| Security audit events | Durable, restricted-access persistence through shared telemetry (**Accepted**); not only ordinary logs |
+
+The final schema, constraints and indexes are defined before migrations in the relevant stage. No schema is defined here.
+
+### 7.3 Document versioning and activation (approved behavior)
+
+- A document has many versions and at most one **active** version.
+- A new version becomes active only after successful indexing. Activation switches the document's active-version reference atomically in a single transaction owned by Knowledge.
+- If an update fails, the previously active version remains active and searchable.
+
+**Accepted invariants:**
+
+- An outdated job must not overwrite a newer active version: a version older than the currently active one is never activated.
+- Concurrent indexing and retries must not corrupt active-version selection.
+- A deleted document or version is never resurrected by a stale ingestion job.
+- Activation verifies the current state at commit time: document and version not deleted, version newer than the currently active one, and the job still holding a valid lease and fencing token ([§8.1](#81-model-approved)). If any check fails, nothing is activated.
+
+**Conceptual version lifecycle** (exact states and the version-selection and concurrency algorithm are **Deferred** to Stage 4):
+
+```mermaid
+stateDiagram-v2
+    [*] --> uploaded
+    uploaded --> processing: ingestion job claimed
+    processing --> indexed: chunks and embeddings persisted
+    processing --> retry_pending: step failed, retries remain
+    retry_pending --> processing: bounded retry
+    processing --> failed: retries exhausted or invalid input
+    failed --> retry_pending: explicit manual retry
+    indexed --> active: activation guard passes
+    indexed --> superseded: newer version already active
+    active --> inactive: newer version activated
+    uploaded --> deleted
+    processing --> deleted
+    retry_pending --> deleted
+    failed --> deleted
+    indexed --> deleted
+    active --> deleted
+    inactive --> deleted
+    deleted --> [*]
+```
+
+`processing` covers parsing, the parsed state and indexing. `deleted` is terminal: work still running for a deleted version cannot move it back into any other state.
+- Each embedding records the embedding model and dimensions. An incompatible change requires reindexing; search never mixes incompatible embeddings.
+
+### 7.4 Source and citation provenance
+
+- Stable identifiers for source document, version and chunk; chunks carry location metadata (for example page or heading path).
+- A citation references the message, the chunk and the version it was retrieved from.
+- Citation validation checks that every cited ID belongs to the set of passages actually retrieved and authorized for that run. A valid ID does not prove factual support; support is assessed by evaluations.
+- Outdated versions are not treated as current truth: retrieval searches active versions only, while existing citations keep pointing to the version they used.
+
+### 7.5 Consistency boundaries
+
+- Transactions stay within one module's tables wherever possible ([§4.7](#47-transaction-ownership)).
+- Database and object storage cannot share a transaction. **Accepted:** write the object first under a new opaque key, then commit the database record; orphaned objects are removed by a cleanup job.
+- Orphan cleanup must not delete objects still being registered: it applies a grace period, rechecks database references immediately before deleting and is idempotent. Exact intervals are **Deferred** to Stage 4.
+- Job enqueueing is transactional with the state change that requires it.
+
+### 7.6 Authorized deletion and cleanup
+
+- Deletion is authorized server-side against ownership and collection scope.
+- **Accepted:** deletion first marks the document or version as deleted (logical deletion, immediately excluded from retrieval), then a durable cleanup job removes chunks, embeddings and stored objects with retries.
+- The historical citation lifecycle after deletion (retain metadata with a "source deleted" marker vs remove) remains **Deferred** ([§13](#13-deferred-decisions)).
+
+## 8. Background processing
+
+### 8.1 Model (approved)
+
+- Durable jobs stored in PostgreSQL; executed by a separate worker process from the same codebase. No external queue framework.
+- **At-least-once execution:** a job may run more than once. Atomic claiming prevents two workers from claiming the same available job, but it does not guarantee exactly-once execution, and after a lease expires a stale worker may still be running.
+- **Atomic claiming and lease ownership:** a claim grants a time-limited lease; the worker renews it with heartbeats.
+- **Stale-job recovery:** a job whose lease expired becomes claimable again.
+- **Fencing:** every claim issues a new fencing token (or an equivalent mechanism). Result commits and state transitions are accepted only if the token is still current, so a stale worker cannot commit results.
+- **Idempotent processing:** every job and pipeline step can run more than once without duplicate effects.
+- **Bounded retries and explicit failure states:** retries use backoff; a job that exhausts retries enters an explicit failed state with a recorded reason and can be retried explicitly.
+- Failure, recovery and concurrent processing are tested.
+
+### 8.2 Ingestion job behavior
+
+- Pipeline steps: validate → extract → normalize → chunk → batch embed → persist → activate.
+- Step progress is persisted, so a retry resumes or safely recomputes; re-running a step for a version replaces that version's chunks and embeddings rather than appending (idempotency).
+- Partial failures (storage read failure, provider error, database error) fail the step, keep the previous active version intact and leave the job retryable.
+- Version activation is the final step. It happens only after all chunks and embeddings for the version are persisted, and only if the activation guard in [§7.3](#73-document-versioning-and-activation-approved-behavior) passes.
+
+### 8.3 Deferred details
+
+Job table schema, claiming and locking mechanism (for example row locking with skip-locked semantics), lease and heartbeat intervals, fencing implementation, backoff policy and concurrency limits are **Deferred** to Stage 4.
+
+## 9. AI architecture
+
+### 9.1 Components and boundaries
+
+Component responsibilities restate approved requirements; the **Location** column is **Accepted**, except where marked otherwise.
+
+| Component | Location | Responsibility | Boundary |
+|---|---|---|---|
+| LLM Gateway | Shared infrastructure (`llm`) | Messages, structured outputs, tool calls, streaming, model configuration, timeouts, bounded retries, budgets; normalized errors and usage (model, input/output tokens, latency, success, estimated cost) | Only component that imports provider SDKs for completions |
+| Embedding provider contract | Shared infrastructure (`llm`) | Batch embedding with model and dimension metadata | Separate from the LLM Gateway contract |
+| Prompt and context management | conversations, research | Versioned prompt templates; token-budgeted context assembly; history management | Retrieved text is inserted as clearly delimited, untrusted data |
+| Ingestion pipeline | ingestion | Validation, extraction, normalization, structure-aware token chunking with overlap, batch embedding | Runs only in the worker |
+| Retrieval pipeline | retrieval | Authorization scope → query processing/embedding → exact cosine → HNSW → full-text search → RRF → reranking/deduplication | Always receives an authorization context; searches active versions only |
+| Chat RAG orchestration | conversations | Retrieval → context → LLM → citation validation → grounded answer or abstention; LLM-only mode for comparison | Distinguishes grounded from LLM-only answers; no separate RAG module |
+| Citation validation | Reusable contract owner **Deferred** to Stage 6 (retrieval is a candidate); chat citations persisted by conversations | Maps cited IDs to the authorized evidence retrieved for the run; drops or flags invalid citations | Deterministic, server-side; usable by conversations, research and evaluations; does not assess groundedness |
+| Agent research workflow | research | Tool registry, bounded loop, explicit state, checkpoints, human approval, observable tool events | Read-only tools; limits on iterations, tool calls, time, tokens and cost |
+| MCP integration | Shared infrastructure (`mcp`) + MCP server entry point | MCP client adapter for restricted external tools; MCP server exposing authorized knowledge to Claude Code | Isolated from the core RAG pipeline |
+| Evaluations and observability | evaluations, telemetry | Dataset runs, metrics, judges, dashboards; traces and usage | Paid runs separate from CI; evaluations do not create user conversations |
+
+### 9.2 Approved implementation progression
+
+1. **Native provider SDK** behind the LLM Gateway before LangChain.
+2. **Exact vector search** before HNSW and other optimizations.
+3. **Baseline RAG** before hybrid search, reranking and query rewriting.
+4. **Native tool calling** and a bounded loop before LangGraph orchestration.
+5. **Single-agent baseline** before the required comparative multi-agent experiment.
+
+Each step is measured before the next optimization is kept.
+
+### 9.3 Agent research boundaries
+
+- Tools are read-only: search authorized documents, source details, structured calculations and summaries.
+- Run state: request, status, messages, explicit plan, sources, tool results, iteration count, usage, errors, final report.
+- Limits: maximum iterations and tool calls, timeouts, token and cost budgets, cancellation, checkpoints and recovery, human approval for consequential actions.
+- Human approval is an **additional** gate for allowed tools. It can never authorize a tool outside the allowlist or an action outside the read-only, bounded scope.
+- No unrestricted shell, filesystem, network or database-write access.
+- Observable tool events are streamed; hidden model reasoning is never displayed.
+- Multi-agent: the single-agent workflow is the baseline; one comparative single- vs multi-agent experiment on equivalent tasks is required; additional multi-agent capability is kept only when evidence justifies it; no distributed multi-agent platform.
+
+### 9.4 MCP isolation
+
+- MCP is not ordinary tool calling and is not part of the RAG request path.
+- **MCP client (P1 extended):** external MCP tools are exposed to the research tool registry only through an allowlisting adapter with input/output validation and explicit permissions.
+- **MCP knowledge server (P1 extended) — Accepted:** a separate process acting as a restricted API client:
+  - no direct database credentials;
+  - scoped, revocable credentials with an explicit principal and resource scope;
+  - read-only, authorized API capabilities only;
+  - server-side authorization on every request, with no access to other users' data.
+- **Deferred to Stage 7:** transport, credential issuance and authentication mechanism for the MCP server.
+- **Minimum (P0):** at least one verified restricted integration; which side (client or server) implements the minimum scenario is **Deferred** to Stage 7.
+
+## 10. Critical data flows
+
+### 10.1 Document upload, ingestion and version activation
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Owner
+    participant W as Web app
+    participant A as API process
+    participant S as Object storage
+    participant P as PostgreSQL
+    participant K as Worker process
+    participant E as Embedding provider
+
+    U->>W: Select file and target collection
+    W->>A: Upload with bearer token
+    A->>A: Validate token, authorize collection ownership, check quota
+    A->>A: Validate file type and size
+    A->>S: Store original under new opaque key
+    A->>P: Transaction - create version as uploaded and enqueue ingestion job
+    A-->>W: Accepted with version id and status
+    K->>P: Atomically claim job - lease and fencing token
+    K->>S: Read original
+    K->>K: Extract, normalize, chunk
+    K->>P: Persist parsed state and chunks
+    K->>E: Batch embed chunks
+    E-->>K: Embeddings with model and dimensions
+    K->>P: Persist embeddings, heartbeat lease
+    K->>P: Transaction - verify fencing token and activation guard
+    alt Guard passes
+        K->>P: Mark indexed and switch active version atomically
+    else Stale token, deleted, or newer version already active
+        K->>P: Discard result - no activation
+    end
+    alt Any step fails
+        K->>P: Record failure, schedule bounded retry or mark failed
+        Note over P: Previous active version remains active
+    end
+    W->>A: Poll or refresh status
+    A-->>W: Version status
+```
+
+Authorization points: token validation and collection ownership (API) before any storage or database write. Failure boundaries: storage ↔ database (orphan cleanup), worker crash (stale-job recovery), provider failure (bounded retry). Consistency: activation is atomic and happens last.
+
+### 10.2 Authorized RAG query and cited response
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Owner
+    participant W as Web app
+    participant A as API - conversations
+    participant R as Retrieval
+    participant P as PostgreSQL
+    participant G as LLM Gateway
+    participant L as LLM provider
+
+    U->>W: Ask question in RAG mode
+    W->>A: Start chat run with bearer token
+    A->>A: Validate token, resolve principal, check quota, reserve budget
+    A->>A: Authorize collections for this principal
+    A-->>W: SSE run.started
+    A->>R: Search with authorization context
+    R->>G: Embed query
+    G-->>R: Query embedding
+    R->>P: Vector and full-text search over authorized active versions only
+    P-->>R: Candidate passages
+    R->>R: Fuse, rerank, deduplicate
+    R-->>A: Ranked passages with stable ids
+    A-->>W: SSE retrieval.completed
+    A->>A: Build token-budgeted context, retrieved text marked untrusted
+    A->>G: Stream completion
+    G->>L: Provider request
+    L-->>G: Token stream
+    G-->>A: Deltas and usage
+    A-->>W: SSE message.delta - provisional
+    A->>A: Validate citations against retrieved authorized ids
+    alt Insufficient evidence
+        A->>A: Abstain
+    end
+    A->>P: Persist message, citations, usage
+    A-->>W: SSE citation.added and usage.updated
+    A-->>W: SSE run.completed with final validated answer
+```
+
+Authorization points: principal and collection scope before retrieval; retrieval filters by owner, collection and active version inside the query; citation validation rejects IDs outside the authorized retrieved set. Failure boundaries: provider errors and budget exhaustion → failed state; explicit cancellation through the API → cancelled state. A client disconnect or HTTP abort alone does not guarantee server-side cancellation; the authoritative server-side run state determines the outcome ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)). Consistency: the persisted final message, not the streamed deltas, is the record of truth. Event delivery is best-effort; a client that misses `run.completed` retrieves the authoritative run status through the API ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)).
+
+### 10.3 Bounded agent research with tool execution
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Owner
+    participant W as Web app
+    participant A as API - research
+    participant G as LLM Gateway
+    participant T as Tool registry
+    participant R as Retrieval
+    participant P as PostgreSQL
+
+    U->>W: Start research task
+    W->>A: Create run with bearer token
+    A->>A: Validate token, authorize scope, check quota, reserve budget
+    A->>P: Persist run state, plan and limits
+    A-->>W: SSE run.started
+    loop While the run is active and within limits
+        A->>G: Next step with state and allowed tool schemas
+        G-->>A: Model response
+        alt Model requests a tool call
+            A->>T: Validate tool name and arguments against the allowlist
+            alt Tool not allowed or arguments invalid
+                T-->>A: Rejected - recorded as tool error, not executed
+            else Valid read-only tool call
+                A->>A: Recheck authorization and remaining budgets
+                opt Tool policy requires human approval
+                    A-->>W: Approval request
+                    W->>A: Approval decision
+                end
+                alt Authorization or budget check failed
+                    A->>P: Record denied tool call - not executed
+                else Approval required and rejected
+                    A->>P: Record rejected tool call - not executed
+                else All checks passed, approval granted or not required
+                    A-->>W: SSE tool.started
+                    A->>T: Execute allowed tool
+                    T->>R: Authorized read-only search
+                    R-->>T: Passages
+                    T-->>A: Validated result, marked untrusted
+                    A->>P: Persist tool execution, usage and checkpoint
+                    A-->>W: SSE tool.completed and usage.updated
+                end
+            end
+            A->>A: Continue, or stop on limits, cancellation or failure
+        else Model returns a final answer
+            A->>A: Validate report sources against retrieved evidence
+            A->>P: Persist final report, usage and completed state
+            A-->>W: SSE run.completed
+        end
+    end
+    Note over A,P: A stop on limits, cancellation or failure persists one terminal state and emits run.cancelled or run.failed - partial results are kept where available
+```
+
+Authorization points: run scope at creation; for every tool call, allowlist and argument validation, then an authorization and budget recheck before execution; retrieval enforces the authorization scope again inside the search. Human approval is an extra gate for allowed tools only — it cannot authorize a tool outside the allowlist or any action outside the read-only, bounded scope. Failure boundaries: limit exceeded → controlled stop with partial results; provider failure → bounded retry, then failed state; process restart → resume from the last checkpoint (Stage 7). Consistency: every tool execution is persisted before its result is used in the next step.
+
+## 11. Security, reliability and observability
+
+### 11.1 Architectural security responsibilities
+
+| Concern | Architectural responsibility |
+|---|---|
+| Authentication vs authorization | The identity provider authenticates; the application authorizes every resource access server-side (identity + owning module) |
+| Private workspace vs public demo | Demo access mode is a separate principal type bound to pre-indexed sanitized or synthetic collections; no unrestricted upload; strict quotas; never reaches private data |
+| Untrusted retrieved content | Uploaded and retrieved text is data, never instructions; delimited in prompts; outputs validated; no claim of complete injection prevention |
+| Restricted tools and MCP | Allowlisted, read-only tools; validated arguments and results; explicit MCP credentials and permissions; least privilege |
+| Execution and cost budgets | Per-run limits on iterations, tool calls, time, tokens and cost; per-principal quotas with concurrency-safe reservation ([§11.3](#113-usage-quotas-and-security-audit)); bounded demo |
+| Sensitive data handling | Private documents never enter public Git, the demo or unrestricted logs; secrets server-side only |
+| Logs and telemetry | Structured, redacted logs and traces; sensitive prompt and response content is excluded from logs by default (**Accepted**) |
+
+Detailed threat model and controls: `docs/SECURITY.md` (planned, Block 0.3).
+
+### 11.2 Principal failure scenarios
+
+| Scenario | Expected behavior |
+|---|---|
+| LLM provider timeout, rate limit or outage | Bounded retries with backoff via the gateway; then a typed failure (`run.failed`); **Proposed:** no silent fallback to another provider unless configured explicitly |
+| Embedding failure during ingestion | Job step fails and retries; previous active version stays active |
+| Worker crash or stall mid-job | Lease expires; job is reclaimed (at-least-once); idempotent steps prevent duplicate effects; fencing prevents the stale worker from committing |
+| Storage written, database write failed | Orphaned object removed by cleanup after a grace period and a reference recheck |
+| Budget or quota exhausted mid-run | Controlled stop; partial state persisted; clear terminal event |
+| Client disconnects during streaming | Authoritative run state is persisted server-side; the run continues or stops according to the disconnect policy (deferred); the client reconciles through the run-status API |
+| Concurrent costly requests near a quota limit | Atomic budget reservation rejects requests that would exceed the limit; reservations are reconciled against actual usage |
+| Invalid or hallucinated citation IDs | Rejected by citation validation; answer flagged or abstains |
+| Malicious document content | Treated as untrusted data; cannot trigger tools or bypass authorization |
+
+### 11.3 Usage, quotas and security audit
+
+Accepted responsibility separation:
+
+| Responsibility | Owner |
+|---|---|
+| Capture provider usage and normalized invocation information | LLM Gateway (shared `llm`) |
+| Record usage, latency, estimated cost and operational events | Shared telemetry |
+| Authorization and quota decisions | Identity and application policies of the owning modules |
+| Business policy | Never telemetry |
+
+- Concurrent costly operations require atomic budget reservation or an equivalent concurrency-safe mechanism, followed by reconciliation against actual usage.
+- Significant security events (for example authorization failures, quota abuse, tool denials, deletions) are written to controlled, durable, restricted-access audit persistence — not only to ordinary operational logs.
+- No new backend module is introduced for these responsibilities.
+- **Deferred:** reservation and reconciliation mechanism (Stage 2–3), audit persistence schema and access model (Stage 2 and Stage 9).
+
+### 11.4 Observability
+
+- From the first LLM feature: usage (model, tokens, latency, success, estimated cost), structured logs and request correlation IDs.
+- OpenTelemetry tracing and Langfuse LLM tracing are added after a minimal baseline, where useful.
+- Measured and estimated values are always distinguished.
+- `/health` supports deployment health checks.
+
+## 12. Deployment architecture
+
+### 12.1 Local development (approved)
+
+```mermaid
+flowchart LR
+    dev(["Developer browser"])
+    subgraph compose["Docker Compose"]
+        web["web<br/>Vite dev server or static build"]
+        api["api<br/>FastAPI"]
+        worker["worker"]
+        pg[("postgres + pgvector")]
+        files[("local storage volume")]
+    end
+    idp[["Managed identity provider<br/>development configuration"]]
+    llm[["LLM providers"]]
+
+    dev --> web
+    dev --> api
+    api --> pg
+    api --> files
+    worker --> pg
+    worker --> files
+    api --> idp
+    api --> llm
+    worker --> llm
+```
+
+The local storage adapter replaces managed object storage. How the identity provider is used locally (hosted development project or a local equivalent) is **Deferred** to Stage 2.
+
+### 12.2 Proposed managed deployment topology (candidates)
+
+```mermaid
+flowchart LR
+    user(["Users"])
+    web["Frontend hosting<br/>candidate: Vercel"]
+    api["API service<br/>candidate: Render"]
+    worker["Worker service<br/>candidate: Render"]
+    pg[("Managed PostgreSQL with pgvector<br/>candidate")]
+    obj[("Managed object storage<br/>candidate")]
+    idp[["Managed identity provider<br/>candidate: Supabase Auth"]]
+    llm[["OpenAI and Anthropic"]]
+
+    user --> web
+    user --> api
+    api --> pg
+    api --> obj
+    worker --> pg
+    worker --> obj
+    api --> idp
+    api --> llm
+    worker --> llm
+```
+
+- All hosting providers remain **candidates** until prices, streaming support, worker support and pgvector support are verified at implementation time (Stage 10).
+- AWS: practical IAM and S3 usage is in scope; RDS, ECS/Fargate, CloudWatch and Bedrock are awareness topics or justified extensions. No full AWS redeployment is required.
+- No microservices and no Kubernetes.
+- Secrets are configured server-side per environment; the public demo is isolated and bounded.
+
+## 13. Deferred decisions
+
+Accepted principles are stated in the sections referenced; only their mechanisms are deferred here.
+
+| Decision | Deferred to |
+|---|---|
+| Python 3.12 vs 3.13 | Stage 1 (compatibility check) |
+| Exact library versions and model IDs | Implementing stage |
+| Sync vs async database access (SQLAlchemy/psycopg mode) | Stage 1 ADR |
+| Exact backend and frontend package names; form of module public interfaces | Stage 1 |
+| `corepack pnpm audit` behavior, coverage, severity policy and CI integration | Stage 1 |
+| Database schema, constraints and indexes | Before migrations in each stage |
+| Endpoint paths, payloads and error format | Implementing stage |
+| SSE client, reconnection and replay, disconnect policy, cancellation endpoint and event delivery ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)) | Before Stage 3 implementation |
+| Identity provider selection and local development setup | Stage 2 |
+| Budget reservation and reconciliation mechanism; audit persistence schema and access ([§11.3](#113-usage-quotas-and-security-audit)) | Stage 2–3; audit reviewed in Stage 9 |
+| Job schema, claiming and locking, lease, heartbeat, fencing, backoff and concurrency ([§8](#8-background-processing)) | Stage 4 |
+| Version-selection and activation concurrency algorithm; orphan-cleanup grace period ([§7.3](#73-document-versioning-and-activation-approved-behavior), [§7.5](#75-consistency-boundaries)) | Stage 4 |
+| Knowledge search contract mechanism and its vector-index performance ([§4.5](#45-cross-module-communication-and-data-access)) | Stage 5 and ADR |
+| Exact identifier lookup mechanism; full-text configuration for mixed Russian and English content | Stage 5 |
+| HNSW parameters; reranking approach | Stage 5–6, based on measurements |
+| Ownership and placement of the reusable citation/evidence-validation contract (retrieval is a candidate location) | Stage 6 |
+| Historical citation lifecycle after deletion | Stage 4–6 |
+| Non-persistent chat RAG execution contract for evaluations, reusing the real RAG pipeline | Stage 8 |
+| MCP minimum scenario (client or server side); MCP server transport, credential issuance and authentication | Stage 7 |
+| Multi-agent topology for the comparative experiment | Stage 7 |
+| Security Lab placement in the UI | UI implementation |
+| Hosting providers and object storage provider | Stage 10 (verification) |
+
+ADR topics planned in the [Project Brief](PROJECT_BRIEF.md#canonical-documentation) record these decisions as they are made.
