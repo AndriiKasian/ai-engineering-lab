@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Task 1.2.2 (typed application settings accepted; TB-001 baseline run recorded as `Aborted` — time limit); Task 1.2.3: TB-002 definition approved and frozen, pending documentation Git checkpoint |
-| Version | 1.7 |
+| Status | Approved through Stage 1, Task 1.2.2 (typed application settings accepted; TB-001 baseline run recorded as `Aborted` — time limit); Task 1.2.3 (health endpoint accepted; TB-002 baseline run recorded as `Invalid` — acceptance tooling defect) |
+| Version | 1.8 |
 | Last updated | 2026-12-02 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,16 +15,16 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 completed and Git-verified (`6a6f82d`); Task 1.2.2 — typed application settings completed (TB-001 baseline run `Aborted` — time limit; implementation accepted and integrated as `db60507`); Task 1.2.3 — Health Endpoint & Response Schema (TB-002) in progress (definition approved and frozen, pending documentation Git checkpoint; not executed) |
+| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 completed and Git-verified (`6a6f82d`); Task 1.2.2 — typed application settings completed (TB-001 baseline run `Aborted` — time limit; implementation accepted and integrated as `db60507`); Task 1.2.3 — Health Endpoint & Response Schema completed (TB-002 baseline run `Invalid` — acceptance tooling defect; implementation accepted and integrated as `ab2e24e`); next: Task 1.2.4 — Integration Verification & Documentation |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
-| Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) and typed, validated application settings with fail-fast startup (Task 1.2.2) in `apps/api`; no endpoints, database or frontend code |
-| Track B measurements | One baseline run: TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 not frozen and not executed |
+| Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`; no business endpoints, database or frontend code |
+| Track B measurements | Two baseline runs, neither eligible for strict comparison. TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
 | Blockers | None |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
 ## Latest verified Git checkpoint
 
-Verified after the Task 1.2.2 commits, before TB-002 preparation began:
+Verified after the Task 1.2.2 commits, before TB-002 preparation began (updated with later commits below):
 
 | Item | Value |
 |---|---|
@@ -37,6 +37,8 @@ Verified after the Task 1.2.2 commits, before TB-002 preparation began:
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
+
+Since then (checked 2026-12-03): `4a6ce2e` (`docs(benchmarks): freeze TB-002 benchmark definition and run tooling`) is on `origin/main`; `ab2e24e` (`feat(api): add application health endpoint`) is committed on local `main` and not yet pushed. This section is updated once the push is verified.
 
 ## Stage progress
 
@@ -105,7 +107,7 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
 |---|---|---|---|---:|---|---|
 | 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
-| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 committed and pushed (`6a6f82d`); Task 1.2.2 completed (TB-001 definition `ca78df7`; implementation `db60507` on `main`); Task 1.2.3 (TB-002) in progress — definition frozen | Tasks 1.2.1 and 1.2.2 accepted; TB-001 run `Aborted` — time limit; TB-002 definition approved and frozen | 3 | Not recorded | TB-001, TB-002 |
+| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 committed and pushed (`6a6f82d`); Task 1.2.2 completed (TB-001 definition `ca78df7`; implementation `db60507` on `main`); Task 1.2.3 completed (TB-002 definition `4a6ce2e`; implementation `ab2e24e` on `main`); Task 1.2.4 — Integration Verification & Documentation next | Tasks 1.2.1–1.2.3 accepted; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
 | 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
@@ -230,7 +232,7 @@ Not yet available at this starting state, so `Not run` in a result record: contr
 | Owner and approval | Developer, 2026-12-02 |
 | Expiry or review condition | Completion of Block 1.2; later benchmark tasks need their own approval |
 
-Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). Steps (1)–(3) are done: definition `ca78df7`, benchmark implementation `ba109aa`, integrated into `main` by cherry-pick as `db60507`. TB-002 is not frozen and not executed.
+Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). Steps (1)–(3) are done: definition `ca78df7`, benchmark implementation `ba109aa`, integrated into `main` by cherry-pick as `db60507`. Steps (4)–(5) are done: definition and tooling `4a6ce2e`, benchmark implementation `503089e`, integrated into `main` by cherry-pick as `ab2e24e`. Step (6) is Task 1.2.4.
 
 #### Task 1.2.2 — Typed application settings (TB-001)
 
@@ -253,12 +255,23 @@ Observed process bottleneck (observation, not a measured saving): the agent's ex
 
 #### Task 1.2.3 — Health Endpoint & Response Schema (TB-002)
 
-In progress. The TB-002 definition and run tooling are approved by the architect and **frozen** (2026-12-03), pending the documentation Git checkpoint. Preparation only: no endpoint, implementation tests or reference solution were written, no benchmark worktree was created and nothing was executed or measured.
+**Completed.** The health endpoint is accepted and integrated; the TB-002 baseline run is recorded as **`Invalid` — acceptance tooling defect** ([TB-002 result](benchmarks/results/TB-002-R001.md)). The two outcomes are distinct: the implementation passed independent review, while the frozen benchmark tooling produced two false failures.
 
-- **Definition:** [TB-002 definition](benchmarks/tasks/TB-002.md), version 1, **Frozen** on 2026-12-03; prompt SHA-256 `be5c442cf4d364c3035452424b959fca53050aa6dd4c200340cd86e574f27e17` (acceptance script and tool checksums in the definition header). Configuration A (Baseline); implementation starting commit `0bf9319`; one repetition; 30 minutes for the complete measured lifecycle including review, corrections and acceptance; two correction iterations; no token or cost budget; all eight rubric criteria applicable (maximum 16); 13 acceptance criteria.
-- **Contract (approved):** unauthenticated `GET /health` at the root path returning `200` and exactly `{"status": "ok"}`, explicit Pydantic response model with `status` required and restricted to `ok` in OpenAPI, served with documentation enabled or disabled, no configuration or dependency information and no readiness checks; router and response model in a new package `apps/api/app/api/`, registered in `create_app()`.
-- **Operational changes from TB-001 (approved):** prompt submitted as the session's command-line argument and verified character by character against the frozen prompt (a mismatch stops the run as `Invalid`); start and deadline recorded automatically with terminal warnings and an explicit stop instruction — the developer stops the agent, the monitor does not; inspection in a separate session; one command per completion claim for snapshot, gates and acceptance checks with a consolidated summary; reusable usage extraction per window, including post-limit continuations. Tooling in [`docs/benchmarks/tools/`](benchmarks/tools/README.md) (standard library only, run outside the measured session); the usage extractor reproduces the recorded TB-001 figures and the prompt verifier detects the recorded TB-001 prompt deviation.
-- **Pre-freeze verification:** a synthetic, non-task prompt submitted as the command-line argument of an interactive session in a scratch directory arrived in the transcript identical to the file (except the final newline removed by the shell); the monitor matched it live, warned and announced a short synthetic deadline, and reported deliberately altered prompts as mismatches. Findings built into the runbook: accept folder trust in the inspection session; never launch from a shell that inherits a Claude Code session's environment (transcript saving was off in that case).
+| Item | Value |
+|---|---|
+| Definition | [TB-002](benchmarks/tasks/TB-002.md), version 1, frozen 2026-12-03; definition and tooling commit `4a6ce2e`; implementation starting commit `0bf9319` |
+| Implementation | Package `apps/api/app/api/` with the health router and `HealthResponse` model (a new router per `create_app()` call), registration in `main_api.py`, 20 new unit test cases; worktree commit `503089e`, cherry-picked into `main` as `ab2e24e` (4 files, 248 insertions, 1 deletion; not yet pushed when this record was written) |
+| Benchmark run | A-R001, configuration A, Claude Code 2.1.334, `claude-opus-5-5`, effort `medium`, permission mode `auto`; prompt verified `MATCH` at start |
+| Official outcome | `Invalid` — frozen acceptance checks 5 and 8b assumed a flat route list and misread FastAPI 0.165's `_IncludedRouter` wrapper; 10 of 12 checks passed; gates 7/7 (101 tests: 81 existing, 20 new) |
+| Supplemental diagnostic | After termination, not official: exactly one `GET /health` route per application, distinct route objects across three applications, no unexpected endpoints |
+| Process | First completion claim after 1 min 25.9 s; evidence collected 37 s later in 6 s; no correction iterations or interventions; terminated at 20 min 39.3 s, before the 30-minute deadline; independent quality rubric 16/16 |
+| Tokens | 11 requests, 729,011 tokens (mostly cache reads); estimated USD 0.68130 at the recorded Opus 5.5 rates — `Partial accounting` (one auxiliary summary without usage; whole-session `/cost` $0.71 including Haiku 5.5 usage not present in the transcript, unexplained) |
+| Comparative eligibility | Not eligible for strict comparison; exploratory historical evidence; no immediate replay authorized. Correcting the acceptance tooling requires a new task version |
+| Effort | Planned: Block 1.2 total 3 h. Actual project effort: Not recorded. Active developer time: Not recorded |
+
+The definition, prompt-submission procedure and tooling from the freeze are recorded in the [TB-002 definition](benchmarks/tasks/TB-002.md); the TB-001 process problems did not recur (exact prompt delivered and verified, evidence consolidated, no overrun). Configuration differences from TB-001 are recorded in the result for context only and do not demonstrate optimization or causality.
+
+Lessons learned (details in the [TB-002 result](benchmarks/results/TB-002-R001.md#lessons-learned)): future acceptance tooling must be validated before freezing, with the locked framework version, against a known-good implementation that uses the real integration mechanism (for TB-002, `include_router`, not a directly registered route) and against deliberately failing cases. The health tests' route inspection helper relies on FastAPI's internal `original_router` attribute — a framework-upgrade maintenance consideration, not a current blocker. The monitor's duplicate candidate events are a recorded tooling limitation; the frozen monitor is not changed.
 
 #### Remaining verification and deferred items
 
@@ -320,15 +333,15 @@ None. The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions a
 | 2026-12-02 | **TB-001 / A-R001 outcome** (Task 1.2.2 closure). Official benchmark outcome `Aborted` — time limit; the post-limit correction is a protocol deviation recorded separately as an engineering continuation and never counted as `Success`; the accepted implementation is integrated as project code. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
 | 2026-12-02 | **TB-001 / A-R001 comparative eligibility** (architect decision). The received prompt differed from the frozen prompt by 10 characters; the precedence requirement was implemented correctly and its criteria passed, but semantic equivalence cannot be established conclusively. Technical implementation accepted; recorded outcome `Aborted` — time limit; protocol compliance deviated; historical evidence and metrics retained unchanged; not eligible for strict comparison; exploratory comparison allowed with explicit limitations; no immediate rerun. A separately identified controlled TB-001 baseline run from `6a6f82d` may be authorized in Stage 11 if a strictly comparable baseline is needed; this run is preserved regardless. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
 | 2026-12-03 | **TB-002 definition approved and frozen** (architect review). Package `app/api/` for process-level HTTP endpoints; 30 minutes for the complete measured lifecycle including review, corrections and acceptance, two correction iterations; exact frozen prompt as the command-line argument with inspection in a separate session; tooling tracked in `docs/benchmarks/tools/` and run from a private copy; all eight rubric criteria (maximum 16); a prompt-integrity mismatch stops the run as `Invalid`, evidence retained, separately identified replacement run permitted. | [TB-002 definition](benchmarks/tasks/TB-002.md) |
+| 2026-12-03 | **TB-002 / A-R001 classification** (Task 1.2.3 closure). Application implementation accepted; official benchmark outcome `Invalid` — acceptance tooling defect (frozen checks 5 and 8b misread FastAPI 0.165's `_IncludedRouter` wrapper; the defect is in the measurement tooling, not the implementation). Frozen check results preserved, not retroactively passed; the post-termination diagnostic is recorded separately and is not an official acceptance event. Not eligible for strict comparison; exploratory historical evidence; no immediate replay authorized. | [TB-002 result](benchmarks/results/TB-002-R001.md) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Documentation Git checkpoint: commit the frozen [TB-002 definition](benchmarks/tasks/TB-002.md), `TB-002.acceptance.sh`, `docs/benchmarks/tools/` and this status update; push and verify.
-2. Execute TB-002 (configuration A) with the definition's [runbook](benchmarks/tasks/TB-002.md#runbook): worktree at `0bf9319`, inspection session, monitor, measured session, consolidated evidence; then the result record.
-3. Block 1.2 integration and verification after TB-002.
+1. Push and verify the integrated health endpoint (`ab2e24e`) and the documentation update for Task 1.2.3.
+2. Task 1.2.4 — Integration Verification & Documentation: full gate run on `main`, review of the combined bootstrap, settings and health code, and the Block 1.2 closure record.
 
-Block 1.2 remains in progress. Track B: one baseline run recorded ([TB-001 result](benchmarks/results/TB-001-R001.md)); no comparisons yet.
+Block 1.2 remains in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
 
 ## Change log
 
@@ -357,3 +370,4 @@ Block 1.2 remains in progress. Track B: one baseline run recorded ([TB-001 resul
 | 2026-12-02 | 1.5 | Architect decision on TB-001 / A-R001: protocol compliance deviated, evidence retained, not eligible for strict comparison, exploratory comparison allowed with explicit limitations, no immediate rerun; prompt-fidelity open question resolved; Task 1.2.2 remains completed; Task 1.2.3 next. |
 | 2026-12-02 | 1.6 | Task 1.2.2 pushed and Git-verified (`0bf9319`); Task 1.2.3 started: TB-002 definition drafted (version 1, not frozen) with health endpoint contract, package placement proposal, 13 acceptance criteria, proposed 30-minute limit and an execution procedure with prompt verification, deadline monitoring, consolidated evidence and usage extraction tooling; no endpoint implemented, nothing executed or measured; actual effort not recorded. |
 | 2026-12-03 | 1.7 | TB-002 definition approved and frozen with prompt, acceptance-script and tool checksums after pre-freeze verification (CLI prompt rehearsal, live monitor, altered-prompt detection, short deadline window, evidence and usage tooling); runbook added; pending documentation Git checkpoint; nothing executed or measured; actual effort not recorded. |
+| 2026-12-03 | 1.8 | TB-002 executed (A-R001): prompt verified, first completion claim after 1.4 min, no corrections; official outcome `Invalid` — acceptance tooling defect; health endpoint accepted and integrated (`503089e` → `ab2e24e`); sanitized result recorded with partial token accounting; configuration record and lessons learned added (acceptance-tooling validation before freezing, `original_router` upgrade consideration, monitor duplicate candidates); Task 1.2.3 completed; Block 1.2 in progress; next Task 1.2.4 — Integration Verification & Documentation; actual effort and active developer time not recorded. |
