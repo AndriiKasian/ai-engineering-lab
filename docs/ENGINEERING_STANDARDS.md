@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.2 |
+| Version | 1.3 |
 | Last updated | 2026-12-03 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -321,3 +321,24 @@ A block is done when all of the following are true:
 8. **Git synchronization verified** (clean working tree, local/remote divergence 0/0) and recorded as the new checkpoint.
 
 Commit messages use a conventional prefix (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`) and describe one concern. Private data, secrets and local artifacts are never committed.
+
+### 8.1 Terminal and session isolation
+
+Permanent operational policy (adopted after TB-003, 2026-12-03). It keeps the main checkout on `main` and keeps the primary Claude Code session out of measured benchmark work.
+
+| Role | Lifetime | Location and purpose |
+|---|---|---|
+| **Terminal A** — primary shell | Permanent | Main repository on branch `main`: integration, Git operations, benchmark preparation, evidence collection and post-processing |
+| **Main Claude Code** — primary session | Permanent | Main repository on branch `main`: implementation and documentation outside measured runs |
+| **Terminal B** — benchmark Claude Code session | Temporary | The benchmark worktree only: the isolated measured session |
+| **Terminal C** — benchmark monitor | Temporary | The run monitor (`run_monitor.py`) |
+| **Terminal D** — benchmark shell | Temporary, optional | Ad hoc commands in the benchmark worktree, for example inspecting its Docker resources |
+
+Rules:
+
+- Terminal A and Main Claude Code are never switched to a benchmark worktree or to another branch.
+- From Terminal A, worktree operations use `git -C "$W"` or a scoped subshell such as `(cd "$W/apps/api" && uv run --locked pytest)`, never a persistent directory change.
+- Every command handed over for execution names the terminal it is meant for.
+- Main Claude Code does not participate in measured benchmark implementation: it does not run, prompt, edit or correct the measured session's work. It may prepare definitions and tooling before a run and document results after it.
+- Temporary terminals (B, C and D) are closed after the benchmark run and evidence collection are complete.
+- Shells that start benchmark sessions or the monitor do not inherit a Claude Code session environment ([benchmark run tooling](benchmarks/tools/README.md)).

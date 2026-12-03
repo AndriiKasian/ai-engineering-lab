@@ -37,18 +37,41 @@ stopping or resetting one cannot affect the other's database. Two checkouts with
 For that reason the project name has no default: the directory-based Compose default would
 be `infra` in every checkout. Compose commands fail with an error until it is set.
 
-Choose a name derived from the checkout, for example `aiel-main` for the main checkout and
-`aiel-<worktree-directory>` for a worktree (lowercase letters, digits, `-` and `_`, starting
-with a letter or digit). To run several checkouts' stacks at the same time, also give each a
-different `POSTGRES_PORT`.
+Isolation is a convention, not something Docker enforces. It holds only while every
+checkout has a unique `COMPOSE_PROJECT_NAME`, commands run from that checkout's repository
+root with `-f infra/compose.yaml`, no `-p`/`--project-name` option is passed and no
+`COMPOSE_*` or `POSTGRES_*` variable exported in the shell overrides `infra/.env`. Compose
+does not warn when two checkouts use the same name.
 
-A `COMPOSE_PROJECT_NAME` exported in the shell overrides `infra/.env`; do not export it
-globally. To see which project and volume the commands in this checkout will act on:
+Choose a name derived from the checkout, for example `aiel-main` for the main checkout and
+`aiel-` followed by the worktree directory name for a worktree (lowercase letters, digits,
+`-` and `_`, starting with a letter or digit). To run several checkouts' stacks at the same
+time, also give each a different `POSTGRES_PORT`.
+
+### Check which project the commands act on
+
+Variables exported in the shell take precedence over `infra/.env`, for
+`COMPOSE_PROJECT_NAME` as for the `POSTGRES_*` values, so do not export them globally. List
+the names (never the values) of any that are set in the current shell; normally there are
+none:
 
 ```sh
-docker compose -f infra/compose.yaml config --format json | grep -m 1 '"name"'
-docker volume ls --filter label=com.docker.compose.project=<COMPOSE_PROJECT_NAME>
+env | cut -d= -f1 | grep -E '^(COMPOSE_|POSTGRES_)' || echo "none set in this shell"
 ```
+
+Show the resolved project name and the volumes that belong to it. The configuration is
+parsed as JSON and only the project name is printed; requires `python3`:
+
+```sh
+project=$(docker compose -f infra/compose.yaml config --format json \
+  | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["name"])') \
+  && echo "Compose project: $project" \
+  && docker volume ls --filter "label=com.docker.compose.project=$project"
+```
+
+The volume list is empty until the stack has been started once. Do not print the plain
+output of `docker compose config`: it contains the resolved values, including
+`POSTGRES_PASSWORD`.
 
 ## Configure
 
@@ -135,16 +158,27 @@ kept, and the next `up` reuses it without re-running initialization.
 
 ## Reset (delete data)
 
-First confirm that the project name is the one of this checkout (see
-[Project isolation](#project-isolation)), then:
+`down -v` removes this project's container and network and deletes its data volume with all
+data in it. Volumes of other project names are not touched, but a checkout that shares the
+project name shares the volume and loses its data too. The image is kept.
+
+Run the reset only for the project you expect. The guarded form below resolves the project
+name as in [Check which project the commands act on](#check-which-project-the-commands-act-on)
+and refuses to run unless it equals `expected`; set `expected` to this checkout's
+`COMPOSE_PROJECT_NAME` first:
 
 ```sh
-docker compose -f infra/compose.yaml down -v
+expected=aiel-main
+project=$(docker compose -f infra/compose.yaml config --format json \
+  | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["name"])')
+if [ -n "$project" ] && [ "$project" = "$expected" ]; then
+  docker compose -f infra/compose.yaml down -v
+else
+  echo "Reset not run: resolved project '${project:-unresolved}' is not '$expected'" >&2
+fi
 ```
 
-This deletes this project's volume and all data in it; other projects' volumes are not
-touched. The next `up` initializes an empty volume again
-and recreates the `vector` extension.
+The next `up` initializes an empty volume again and recreates the `vector` extension.
 
 ## Credential handling
 

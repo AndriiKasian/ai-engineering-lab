@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4 |
-| Version | 1.3 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2 |
+| Version | 1.4 |
 | Last updated | 2026-12-03 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). Task 1.2.1 added the first backend dependencies to `apps/api` — FastAPI, Uvicorn, Pydantic and pydantic-settings, plus the development tools Ruff, mypy, pytest, pytest-asyncio and httpx — with exact versions in `apps/api/uv.lock`. The pnpm workspace declares no dependencies. All other rows record selections, not installed versions. An installed version means installed and locked: verified functionality is limited to what has been tested (as of Block 1.2: the FastAPI application factory, typed pydantic-settings configuration with fail-fast validation, the `GET /health` endpoint and its response schema, OpenAPI generation, serving with Uvicorn in production and development configurations, and the quality-gate tools); behavior used by later features is verified when that feature is implemented. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
+**Implementation state:** Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). Task 1.2.1 added the first backend dependencies to `apps/api` — FastAPI, Uvicorn, Pydantic and pydantic-settings, plus the development tools Ruff, mypy, pytest, pytest-asyncio and httpx — with exact versions in `apps/api/uv.lock`. The pnpm workspace declares no dependencies. All other rows record selections, not installed versions. An installed version means installed and locked: verified functionality is limited to what has been tested (as of Block 1.2: the FastAPI application factory, typed pydantic-settings configuration with fail-fast validation, the `GET /health` endpoint and its response schema, OpenAPI generation, serving with Uvicorn in production and development configurations, and the quality-gate tools); behavior used by later features is verified when that feature is implemented. Task 1.3.2 added the local database infrastructure (`infra/compose.yaml`): PostgreSQL 18.7 with pgvector 0.8.7 from a digest-pinned image, verified locally only — not yet application database access, roles, migrations or production deployment. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
 
 ## Decision status legend
 
@@ -77,8 +77,8 @@ General rules:
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
-| PostgreSQL | System of record, job queue, usage and evaluation results | One operational database for all needs | Approved | 1 | Version verified at implementation |
-| pgvector | Vector storage, exact cosine search, HNSW index | Keeps vectors next to relational data and authorization filters | Approved | 5 | Dedicated vector database not part of the approved stack |
+| PostgreSQL | System of record, job queue, usage and evaluation results | One operational database for all needs | Approved | 1 | **18.7** locally (Task 1.3.2), image `pgvector/pgvector:0.8.7-pg18-trixie` pinned by multi-architecture index digest (`linux/amd64`, `linux/arm64`; arm64 verified natively, amd64 under emulation before the freeze). Loopback-only port, named volume, required per-checkout project name, health check; only the bootstrap superuser exists besides the predefined `pg_*` roles. Application access (Task 1.3.3), runtime and migration roles, migrations and the managed production version are not yet verified |
+| pgvector | Vector storage, exact cosine search, HNSW index | Keeps vectors next to relational data and authorization filters | Approved | 5 | **0.8.7** in the local image; extension created on first initialization (superuser-only: not a trusted extension); a read-only SQL verification checks an exact L2 and cosine nearest neighbor on synthetic vectors (Task 1.3.2). Use over the async psycopg driver, schema, indexes (HNSW) and retrieval are not yet verified. Dedicated vector database not part of the approved stack |
 | PostgreSQL full-text search | Lexical retrieval and input to hybrid fusion | Hybrid retrieval without another service | Approved | 5 | Does not by itself guarantee exact identifier matching; configuration for Russian + English content deferred to Stage 5 |
 | Object storage — local adapter | Original files in development | Simple local setup | Approved | 4 | — |
 | Object storage — managed | Original files in deployment | Durable storage outside the database | Candidate | 10 | Provider pending verification; AWS S3 is a natural option given the IAM/S3 practice requirement |
@@ -175,7 +175,7 @@ General rules:
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
-| Docker + Docker Compose | Local web/API/worker/PostgreSQL+pgvector/storage environment | Reproducible local stack | Approved | 1 | — |
+| Docker + Docker Compose | Local web/API/worker/PostgreSQL+pgvector/storage environment | Reproducible local stack | Approved | 1 | `infra/compose.yaml` holds the `postgres` service only (Task 1.3.2); verified with Docker 29.8.2 and Compose 5.5.1 on macOS ARM64. API, worker, web and storage services are added with their stages |
 | GitHub Actions | CI/CD | Integrated with the repository | Approved | 1 | — |
 | Vercel | Frontend hosting | Simple static/SPA hosting | Candidate | 10 | Pending verification |
 | Render | API and worker hosting | Supports long-running web and worker services | Candidate | 10 | Streaming and worker support pending verification |

@@ -11,3 +11,16 @@ Small, standard-library scripts used by the developer during a benchmark run, in
 Each task definition records the SHA-256 of the versions it uses; a run uses the copies extracted from its definition commit. Changing a script after a task is frozen requires a new task version for that task.
 
 Desktop notifications (`run_monitor.py --notify`) are optional; terminal output is sufficient. Run the scripts from a shell that is not inside a Claude Code session: a child session that inherits `CLAUDE_CODE_*` variables may not save its transcript.
+
+## Terminal roles
+
+Benchmark runs follow the permanent terminal and session isolation policy in [Engineering Standards §8.1](../../ENGINEERING_STANDARDS.md#81-terminal-and-session-isolation), which applies from TB-003's closure onwards; it does not change frozen task definitions or scripts.
+
+| Terminal | Use in a run |
+|---|---|
+| A — primary shell (permanent, main repository on `main`) | Preparation (worktree creation, private tooling copies, checksums, image pre-pulls), `evidence.sh` at each completion claim, post-processing and integration. Worktree commands use `git -C "$W"` or a scoped subshell, never `cd "$W"` in the shell itself |
+| B — benchmark Claude Code session (temporary) | Inspection session and measured session, started inside the worktree |
+| C — benchmark monitor (temporary) | `run_monitor.py` |
+| D — benchmark shell (temporary, optional) | Ad hoc inspection inside the worktree (for example its Docker resources) |
+
+Main Claude Code (the permanent primary session in the main repository) never participates in the measured implementation. Each runbook command states its terminal. Close terminals B, C and D once the run and its evidence collection are complete.
