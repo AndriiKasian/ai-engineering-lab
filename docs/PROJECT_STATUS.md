@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Task 1.2.2 (typed application settings accepted; TB-001 baseline run recorded as `Aborted` — time limit); Task 1.2.3 (health endpoint accepted; TB-002 baseline run recorded as `Invalid` — acceptance tooling defect) |
-| Version | 1.8 |
-| Last updated | 2026-12-02 |
+| Status | Approved through Stage 1, Task 1.2.3 (typed application settings accepted, TB-001 baseline run `Aborted` — time limit; health endpoint accepted, TB-002 baseline run `Invalid` — acceptance tooling defect); Block 1.2 completed by Task 1.2.4 integration verification (pending review and Git checkpoint) |
+| Version | 1.9 |
+| Last updated | 2026-12-03 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
 Only verified work is recorded as completed. Planned work is labeled as planned. Actual effort is recorded only when measured.
@@ -15,30 +15,31 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.2 — Python & FastAPI Foundation (in progress); Task 1.2.1 completed and Git-verified (`6a6f82d`); Task 1.2.2 — typed application settings completed (TB-001 baseline run `Aborted` — time limit; implementation accepted and integrated as `db60507`); Task 1.2.3 — Health Endpoint & Response Schema completed (TB-002 baseline run `Invalid` — acceptance tooling defect; implementation accepted and integrated as `ab2e24e`); next: Task 1.2.4 — Integration Verification & Documentation |
+| Current block | Next: Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (planned, not started) |
+| Last completed block | Block 1.2 — Python & FastAPI Foundation: Tasks 1.2.1–1.2.3 accepted and integrated (`6a6f82d`, `db60507`, `ab2e24e`); Task 1.2.4 — Integration Verification & Documentation completed at `ec1f609` (7/7 gates, 101 tests, real Uvicorn startup verified); documentation pending Git checkpoint |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
-| Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`; no business endpoints, database or frontend code |
+| Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); no business endpoints, database or frontend code |
 | Track B measurements | Two baseline runs, neither eligible for strict comparison. TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
 | Blockers | None |
 | Next milestone | M1 — AI application foundation (48 h cumulative, end of Stage 3) |
 
 ## Latest verified Git checkpoint
 
-Verified after the Task 1.2.2 commits, before TB-002 preparation began (updated with later commits below):
+Verified at the start of Task 1.2.4 (2026-12-03), before its documentation changes:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `0bf9319` — `docs(benchmarks): record TB-001 baseline results` |
-| Previous verified commits | `db60507` — `feat(api): implement typed application settings`; `ca78df7` — `docs(benchmarks): freeze TB-001 benchmark definition`; `6a6f82d` — `feat(api): establish FastAPI application foundation`; `25c1dbf` — `chore: establish monorepo and runtime foundation`; `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `ec1f609` — `docs(benchmarks): record TB-002 baseline results` |
+| Previous verified commits | `ab2e24e` — `feat(api): add application health endpoint`; `4a6ce2e` — `docs(benchmarks): freeze TB-002 benchmark definition and run tooling`; `0bf9319` — `docs(benchmarks): record TB-001 baseline results`; `db60507` — `feat(api): implement typed application settings`; `ca78df7` — `docs(benchmarks): freeze TB-001 benchmark definition`; `6a6f82d` — `feat(api): establish FastAPI application foundation`; `25c1dbf` — `chore: establish monorepo and runtime foundation`; `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
 
-Since then (checked 2026-12-03): `4a6ce2e` (`docs(benchmarks): freeze TB-002 benchmark definition and run tooling`) is on `origin/main`; `ab2e24e` (`feat(api): add application health endpoint`) is committed on local `main` and not yet pushed. This section is updated once the push is verified.
+`main` and `origin/main` both at `ec1f609`; working tree clean. The Task 1.2.4 documentation changes are not yet committed.
 
 ## Stage progress
 
@@ -107,7 +108,7 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
 |---|---|---|---|---:|---|---|
 | 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
-| 1.2 | Python & FastAPI Foundation | In progress — Task 1.2.1 committed and pushed (`6a6f82d`); Task 1.2.2 completed (TB-001 definition `ca78df7`; implementation `db60507` on `main`); Task 1.2.3 completed (TB-002 definition `4a6ce2e`; implementation `ab2e24e` on `main`); Task 1.2.4 — Integration Verification & Documentation next | Tasks 1.2.1–1.2.3 accepted; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
+| 1.2 | Python & FastAPI Foundation | Completed — Tasks 1.2.1 (`6a6f82d`), 1.2.2 (`db60507`) and 1.2.3 (`ab2e24e`) committed and pushed; Task 1.2.4 integration verification passed at `ec1f609`; documentation pending Git checkpoint | Tasks 1.2.1–1.2.3 accepted; Task 1.2.4 pending review; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
 | 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
@@ -230,9 +231,9 @@ Not yet available at this starting state, so `Not run` in a result record: contr
 | Rationale | Each benchmark task needs its own explicitly recorded, published starting commit and a frozen definition |
 | Compensating control | Every intermediate commit is reviewed, passes the available gates and is Git-verified; Block 1.2 still ends with an integrated verification |
 | Owner and approval | Developer, 2026-12-02 |
-| Expiry or review condition | Completion of Block 1.2; later benchmark tasks need their own approval |
+| Expiry or review condition | Completion of Block 1.2 (reached with Task 1.2.4; the exception has expired); later benchmark tasks need their own approval |
 
-Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). Steps (1)–(3) are done: definition `ca78df7`, benchmark implementation `ba109aa`, integrated into `main` by cherry-pick as `db60507`. Steps (4)–(5) are done: definition and tooling `4a6ce2e`, benchmark implementation `503089e`, integrated into `main` by cherry-pick as `ab2e24e`. Step (6) is Task 1.2.4.
+Sequence: (1) Task 1.2.1 committed as the bootstrap checkpoint; (2) TB-001 frozen against that checkpoint and executed in a fresh session; (3) accepted TB-001 implementation reviewed and committed; (4) TB-002 frozen against the resulting checkpoint and executed in a fresh session; (5) accepted TB-002 implementation reviewed and committed; (6) Block 1.2 integration and verification. Step (2) splits into a documentation-only definition commit and a run whose implementation starting state remains the Task 1.2.1 commit (see Task 1.2.2). Steps (1)–(3) are done: definition `ca78df7`, benchmark implementation `ba109aa`, integrated into `main` by cherry-pick as `db60507`. Steps (4)–(5) are done: definition and tooling `4a6ce2e`, benchmark implementation `503089e`, integrated into `main` by cherry-pick as `ab2e24e`. Step (6) is done: Task 1.2.4.
 
 #### Task 1.2.2 — Typed application settings (TB-001)
 
@@ -273,11 +274,35 @@ The definition, prompt-submission procedure and tooling from the freeze are reco
 
 Lessons learned (details in the [TB-002 result](benchmarks/results/TB-002-R001.md#lessons-learned)): future acceptance tooling must be validated before freezing, with the locked framework version, against a known-good implementation that uses the real integration mechanism (for TB-002, `include_router`, not a directly registered route) and against deliberately failing cases. The health tests' route inspection helper relies on FastAPI's internal `original_router` attribute — a framework-upgrade maintenance consideration, not a current blocker. The monitor's duplicate candidate events are a recorded tooling limitation; the frozen monitor is not changed.
 
+#### Task 1.2.4 — Integration Verification & Documentation
+
+**Completed** (2026-12-03, pending review). Final verification of Block 1.2 at `ec1f609`, not a benchmark. No application code, tests, dependencies or benchmark material changed; no defect found.
+
+| Check | Result |
+|---|---|
+| Quality gates (from `apps/api`, without an inherited `VIRTUAL_ENV`) | 7 of 7 passed: `uv lock --check`, `uv sync --locked`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy` (10 source files), `uv run --locked pytest` (101 passed), `git diff --check` |
+| Locked versions | Installed versions match the [Task 1.2.1](#task-121--backend-bootstrap) record; CPython 3.13.18 |
+| Integration | `create_app()` loads `Settings`, applies the documentation switch and registers a new health router per application (covered by the test suite and the runtime checks below) |
+| Production defaults (real Uvicorn, `--factory app.main_api:create_app`, no `AIEL_*` variables, no `.env`) | Startup complete; `GET /health` → 200, body exactly `{"status":"ok"}`; `/docs`, `/redoc`, `/openapi.json` → 404 |
+| Development, documentation enabled (`AIEL_ENVIRONMENT=development`, `AIEL_API_DOCS_ENABLED=true`) | `/health` as above; `/docs`, `/redoc` → 200 HTML; `/openapi.json` → 200 with the `/health` path and the `HealthResponse` schema |
+| Development, documentation not enabled | `/health` as above; documentation routes → 404 |
+| Invalid production settings (`AIEL_API_DOCS_ENABLED=true`; separately `AIEL_DEBUG=true`) | Uvicorn exits with status 1 and a `ValidationError` naming the violated rule; no application startup |
+| Internal OpenAPI generation (production defaults, served OpenAPI off) | `app.openapi()` contains `/health` with a 200 response referencing `HealthResponse` (`status`: string, const `ok`, required; no additional properties) |
+| Documented run command | `uv run --locked uvicorn --factory app.main_api:create_app` serves `/health` as above |
+
+Configuration was isolated: environment variables per process only, no `apps/api/.env` present or created, servers bound to `127.0.0.1` on temporary ports and stopped afterwards (no remaining processes or listeners); temporary output stayed outside the repository.
+
+Documentation reconciled: this file; [Tech Stack](TECH_STACK.md) implementation state and Uvicorn and Pydantic rows; the root `README.md` status (it still said no application code exists); [Architecture](ARCHITECTURE.md) implementation state and the approved `app/api/` package in the conceptual backend structure (§4.8). The applicability note in [Engineering Standards](ENGINEERING_STANDARDS.md) and the control-status note in [Security](SECURITY.md) no longer say that no application code exists; all security control statuses remain Planned. TB-001 and TB-002 outcomes are unchanged.
+
+Not available at this stage, so not run: contract drift check (Block 1.5), Import Linter, dependency audit, secret scanning and CI (Block 1.6).
+
 #### Remaining verification and deferred items
 
 - pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
 - API documentation endpoints (`/docs`, `/redoc`, `/openapi.json`) are now off by default and forbidden in production by the settings (Task 1.2.2); deployment-specific configuration remains for Stage 10.
 - Uvicorn reload and production server options, logging configuration and error envelope are deferred to the work that needs them.
+- Settings validation errors include the rejected input values in their message (observed in Task 1.2.4; harmless for the current non-secret settings). Secret settings such as database credentials (Block 1.3) need error output that does not reveal them ([Security](SECURITY.md)).
+- The health tests' route inspection helper relies on FastAPI's internal `original_router` attribute; recheck on a FastAPI upgrade ([TB-002 lessons learned](benchmarks/results/TB-002-R001.md#lessons-learned)).
 - Import Linter and dependency-cruiser verification, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
 - No frontend packages were installed; frontend toolchain compatibility is verified from registry metadata only. Runtime behavior of future libraries beyond import is not verified.
 - Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.3, 1.6 and Stage 10).
@@ -338,10 +363,10 @@ None. The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions a
 
 ## Next implementation action
 
-1. Push and verify the integrated health endpoint (`ab2e24e`) and the documentation update for Task 1.2.3.
-2. Task 1.2.4 — Integration Verification & Documentation: full gate run on `main`, review of the combined bootstrap, settings and health code, and the Block 1.2 closure record.
+1. Review, commit and push the Task 1.2.4 documentation (Block 1.2 closure).
+2. Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (planned, not started).
 
-Block 1.2 remains in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
+Block 1.2 is completed; Stage 1 remains in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
 
 ## Change log
 
@@ -371,3 +396,4 @@ Block 1.2 remains in progress. Track B: two baseline runs recorded ([TB-001 resu
 | 2026-12-02 | 1.6 | Task 1.2.2 pushed and Git-verified (`0bf9319`); Task 1.2.3 started: TB-002 definition drafted (version 1, not frozen) with health endpoint contract, package placement proposal, 13 acceptance criteria, proposed 30-minute limit and an execution procedure with prompt verification, deadline monitoring, consolidated evidence and usage extraction tooling; no endpoint implemented, nothing executed or measured; actual effort not recorded. |
 | 2026-12-03 | 1.7 | TB-002 definition approved and frozen with prompt, acceptance-script and tool checksums after pre-freeze verification (CLI prompt rehearsal, live monitor, altered-prompt detection, short deadline window, evidence and usage tooling); runbook added; pending documentation Git checkpoint; nothing executed or measured; actual effort not recorded. |
 | 2026-12-03 | 1.8 | TB-002 executed (A-R001): prompt verified, first completion claim after 1.4 min, no corrections; official outcome `Invalid` — acceptance tooling defect; health endpoint accepted and integrated (`503089e` → `ab2e24e`); sanitized result recorded with partial token accounting; configuration record and lessons learned added (acceptance-tooling validation before freezing, `original_router` upgrade consideration, monitor duplicate candidates); Task 1.2.3 completed; Block 1.2 in progress; next Task 1.2.4 — Integration Verification & Documentation; actual effort and active developer time not recorded. |
+| 2026-12-03 | 1.9 | Task 1.2.4 — Integration Verification & Documentation at `ec1f609`: 7/7 gates (101 tests), real Uvicorn startup verified for production defaults, development with documentation, invalid production settings and internal OpenAPI generation; no defect, no code change; Tech Stack, Architecture, Security and Engineering Standards status notes, README and status reconciled; Block 1.2 completed (pending review and Git checkpoint); Block 1.2 Git exception expired; next Block 1.3 — PostgreSQL, SQLAlchemy & Alembic; TB-001 and TB-002 outcomes unchanged; actual effort not recorded. |

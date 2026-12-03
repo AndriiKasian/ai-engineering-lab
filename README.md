@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete; the approved documentation baseline covers requirements, architecture, standards, the threat model and the benchmark protocol. **Application implementation has not started and no application code exists yet**; everything below describes planned capabilities.
+> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint and tests) is implemented and verified. No business features, database, authentication or frontend exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 

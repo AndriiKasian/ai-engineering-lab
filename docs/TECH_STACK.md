@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1 |
-| Version | 1.1 |
-| Last updated | 2026-12-02 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4 |
+| Version | 1.2 |
+| Last updated | 2026-12-03 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). Task 1.2.1 added the first backend dependencies to `apps/api` — FastAPI, Uvicorn, Pydantic and pydantic-settings, plus the development tools Ruff, mypy, pytest, pytest-asyncio and httpx — with exact versions in `apps/api/uv.lock`. The pnpm workspace declares no dependencies. All other rows record selections, not installed versions. An installed version means installed and locked: verified functionality is limited to what has been tested (so far the FastAPI application factory, OpenAPI generation and the quality-gate tools); behavior used by later features is verified when that feature is implemented. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
+**Implementation state:** Block 1.1 pinned the runtimes and package managers (Node.js, pnpm, uv, Python). Task 1.2.1 added the first backend dependencies to `apps/api` — FastAPI, Uvicorn, Pydantic and pydantic-settings, plus the development tools Ruff, mypy, pytest, pytest-asyncio and httpx — with exact versions in `apps/api/uv.lock`. The pnpm workspace declares no dependencies. All other rows record selections, not installed versions. An installed version means installed and locked: verified functionality is limited to what has been tested (as of Block 1.2: the FastAPI application factory, typed pydantic-settings configuration with fail-fast validation, the `GET /health` endpoint and its response schema, OpenAPI generation, serving with Uvicorn in production and development configurations, and the quality-gate tools); behavior used by later features is verified when that feature is implemented. Compatibility evidence is recorded in [Project Status](PROJECT_STATUS.md#compatibility-findings).
 
 ## Decision status legend
 
@@ -63,8 +63,8 @@ General rules:
 |---|---|---|---|---|---|
 | Python 3.13 | Backend language | Primary learning priority; AI ecosystem | Approved | 1 | uv-managed CPython 3.13.x only; `requires-python = ">=3.13,<3.14"`; latest 3.13.x patch via uv (Block 1.1). Compatibility evidence: approved package set resolves and imports on 3.13 ([Project Status](PROJECT_STATUS.md#compatibility-findings)); runtime behavior verified per stage. 3.12 fallback not needed. CI and Docker patch policies deferred to their implementation |
 | FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | 0.165.0 (Starlette 1.10.0); plain `fastapi`, without the `[standard]` extras. Locked in Task 1.2.1 |
-| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (typed application settings in `apps/api/app/config/`, TB-001); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
-| Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | 0.55.0; plain `uvicorn`, without the `[standard]` extras. Locked in Task 1.2.1 |
+| Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (typed application settings in `apps/api/app/config/`, TB-001; `HealthResponse` schema in `apps/api/app/api/`, TB-002); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
+| Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | 0.55.0; plain `uvicorn`, without the `[standard]` extras. Locked in Task 1.2.1; serves the application factory (`--factory app.main_api:create_app`), verified in Task 1.2.4. Reload and production server options deferred |
 | SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Sync vs async mode deferred ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
 | psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | — |
 | Alembic | Migrations | Standard with SQLAlchemy | Approved | 1 | — |

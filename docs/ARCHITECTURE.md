@@ -4,12 +4,12 @@
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
 | Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review) |
-| Version | 1.1 |
-| Last updated | 2026-12-02 |
+| Version | 1.2 |
+| Last updated | 2026-12-03 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** nothing described here is implemented or deployed yet. All components are planned and are built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md).
+**Implementation state:** only the backend foundation of Stage 1, Block 1.2 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`) and the process-level `GET /health` endpoint (`app/api/`). Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
 
 ### Decision labels
 
@@ -337,6 +337,7 @@ apps/api/
 │   ├── main_worker.py           # worker composition root
 │   ├── main_mcp.py              # MCP server composition root (P1)
 │   ├── config/                  # settings
+│   ├── api/                     # process-level HTTP endpoints outside domain modules, e.g. /health (approved with TB-002)
 │   ├── modules/
 │   │   ├── identity/
 │   │   │   ├── __init__.py      # public interface

@@ -4,11 +4,11 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.0 |
-| Last updated | 2026-12-02 |
+| Version | 1.1 |
+| Last updated | 2026-12-03 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
-**Applicability:** no application code exists yet. Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
+**Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
 
 **Wording:** **must** = required and enforced by a gate or review; **should** = expected unless a recorded reason exists.
 

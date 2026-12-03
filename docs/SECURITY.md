@@ -4,11 +4,11 @@
 |---|---|
 | Purpose | Canonical source for the threat model, security controls, verification strategy, residual risks and security lifecycle |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.0 |
-| Last updated | 2026-12-02 |
+| Version | 1.1 |
+| Last updated | 2026-12-03 |
 | Related | [Architecture](ARCHITECTURE.md) · [Engineering Standards](ENGINEERING_STANDARDS.md) · [Project Brief §10](PROJECT_BRIEF.md#10-security-requirements-high-level) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
-**Control status:** no application code exists. Approval of this document approves the threat model and required controls; it does not implement them. **Every control in this document is Planned.** A control becomes *Implemented* only when it exists in code, and *Verified* only when its listed test or check has actually run and passed. Status changes are recorded in this document and in [Project Status](PROJECT_STATUS.md).
+**Control status:** only the Stage 1 backend foundation exists (application factory, typed settings, `GET /health`); no control in this document has been implemented or verified as a control yet. Approval of this document approves the threat model and required controls; it does not implement them. **Every control in this document is Planned.** A control becomes *Implemented* only when it exists in code, and *Verified* only when its listed test or check has actually run and passed. Status changes are recorded in this document and in [Project Status](PROJECT_STATUS.md).
 
 Security requirements are defined in the [Project Brief](PROJECT_BRIEF.md#10-security-requirements-high-level); architecture and trust boundaries in [Architecture](ARCHITECTURE.md#23-principal-trust-boundaries); coding-level rules in [Engineering Standards](ENGINEERING_STANDARDS.md). This document does not repeat them in full.
 
