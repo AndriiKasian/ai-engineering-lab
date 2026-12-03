@@ -15,6 +15,7 @@ import app as app_package
 from app.config import Settings
 from app.main_api import create_app
 
+SOURCE_PACKAGE = Path(app_package.__file__).resolve().parent
 DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
@@ -137,10 +138,9 @@ def test_factory_raises_on_invalid_configuration(
         create_app()
 
 
-@pytest.mark.parametrize("source", ["environment", "dotenv"])
-def test_uvicorn_factory_exits_non_zero_on_invalid_configuration(
-    tmp_path: Path, source: str
-) -> None:
+def _run_isolated_uvicorn(
+    tmp_path: Path, environment: dict[str, str], dotenv: str | bytes | None
+) -> subprocess.CompletedProcess[str]:
     """Run the real ``uvicorn --factory`` CLI in a fully isolated child process.
 
     The in-process ``.env`` redirect from ``tests/unit/conftest.py`` does not reach
@@ -150,22 +150,20 @@ def test_uvicorn_factory_exits_non_zero_on_invalid_configuration(
     ``apps/api/.env`` is never on the lookup path. The child gets a minimal
     environment, so nothing is inherited from the developer's shell.
     """
-    source_package = Path(app_package.__file__).resolve().parent
     shutil.copytree(
-        source_package,
+        SOURCE_PACKAGE,
         tmp_path / "app",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     env = {"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"}
-    if source == "environment":
-        env["AIEL_ENVIRONMENT"] = "staging"
-    else:
-        # Only the copy's own .env can make the child fail here: this proves the
-        # child resolved its .env inside tmp_path, not at apps/api/.env.
-        (tmp_path / ".env").write_text("AIEL_ENVIRONMENT=staging\n", encoding="utf-8")
+    env.update(environment)
+    if isinstance(dotenv, bytes):
+        (tmp_path / ".env").write_bytes(dotenv)
+    elif dotenv is not None:
+        (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
 
     # Fixed argv without a shell; only test-controlled paths are interpolated.
-    result = subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603
         [
             sys.executable,
             "-m",
@@ -185,9 +183,75 @@ def test_uvicorn_factory_exits_non_zero_on_invalid_configuration(
         check=False,
     )
 
+
+@pytest.mark.parametrize("source", ["environment", "dotenv"])
+def test_uvicorn_factory_exits_non_zero_on_invalid_configuration(
+    tmp_path: Path, source: str
+) -> None:
+    if source == "environment":
+        result = _run_isolated_uvicorn(tmp_path, {"AIEL_ENVIRONMENT": "staging"}, None)
+    else:
+        # Only the copy's own .env can make the child fail here: this proves the
+        # child resolved its .env inside tmp_path, not at apps/api/.env.
+        result = _run_isolated_uvicorn(tmp_path, {}, "AIEL_ENVIRONMENT=staging\n")
+
     assert result.returncode != 0
     assert "AIEL_ENVIRONMENT" in result.stderr
-    assert "staging" in result.stderr
+    # Rejected values are not echoed (secret-safe error rendering).
+    assert "staging" not in result.stderr
     # The traceback proves the child imported the isolated copy, not apps/api/app.
     assert str(tmp_path / "app" / "main_api.py") in result.stderr
-    assert str(source_package / "main_api.py") not in result.stderr
+    assert str(SOURCE_PACKAGE / "main_api.py") not in result.stderr
+
+
+SYNTHETIC_MARKER = "Synthetic-Secret-7f3a9c"
+
+
+@pytest.mark.parametrize(
+    ("environment", "dotenv", "variable"),
+    [
+        # Invalid secret value itself, from the environment and from .env.
+        (
+            {"AIEL_DATABASE_URL": f"postgresql://u:{SYNTHETIC_MARKER}@localhost/aiel"},
+            None,
+            "AIEL_DATABASE_URL",
+        ),
+        (
+            {},
+            f"AIEL_DATABASE_URL=postgres://u:{SYNTHETIC_MARKER}@localhost/aiel\n",
+            "AIEL_DATABASE_URL",
+        ),
+        # Valid secret next to a model-level production rule violation.
+        (
+            {
+                "AIEL_DATABASE_URL": (
+                    f"postgresql+psycopg://u:{SYNTHETIC_MARKER}@localhost/aiel"
+                ),
+                "AIEL_DEBUG": "true",
+            },
+            None,
+            "AIEL_DEBUG",
+        ),
+        # Settings-source failure before validation: undecodable .env file.
+        (
+            {},
+            (
+                f"AIEL_DATABASE_URL=postgresql+psycopg://u:{SYNTHETIC_MARKER}@h/aiel\n"
+            ).encode()
+            + b"\xff\n",
+            "UnicodeDecodeError",
+        ),
+    ],
+)
+def test_uvicorn_startup_failure_does_not_disclose_secrets(
+    tmp_path: Path,
+    environment: dict[str, str],
+    dotenv: str | bytes | None,
+    variable: str,
+) -> None:
+    result = _run_isolated_uvicorn(tmp_path, environment, dotenv)
+
+    assert result.returncode != 0
+    assert variable in result.stderr
+    assert SYNTHETIC_MARKER not in result.stderr
+    assert SYNTHETIC_MARKER not in result.stdout

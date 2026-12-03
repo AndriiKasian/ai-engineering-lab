@@ -15,6 +15,7 @@ DEFAULTS = {
     "environment": "production",
     "debug": False,
     "api_docs_enabled": False,
+    "database_url": None,
 }
 
 
@@ -49,6 +50,7 @@ def test_environment_variables_are_loaded(monkeypatch: pytest.MonkeyPatch) -> No
         "environment": "development",
         "debug": True,
         "api_docs_enabled": True,
+        "database_url": None,
     }
 
 

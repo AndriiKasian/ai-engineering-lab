@@ -11,7 +11,7 @@ Run locally with the application factory:
 from fastapi import FastAPI
 
 from app.api import create_health_router
-from app.config import Settings
+from app.config import Settings, load_settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,10 +19,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     Without explicit ``settings`` the configuration is loaded from the environment
     and ``apps/api/.env``. Invalid configuration raises
-    ``pydantic.ValidationError`` before any application is created (fail fast).
+    ``pydantic.ValidationError``, and an unreadable settings source raises
+    ``pydantic_settings.SettingsError``, before any application is created (fail
+    fast); neither error contains configuration values.
     """
     if settings is None:
-        settings = Settings()
+        settings = load_settings()
 
     docs_enabled = settings.api_docs_enabled
     application = FastAPI(

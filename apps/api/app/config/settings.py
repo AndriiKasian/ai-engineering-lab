@@ -10,17 +10,44 @@ Sources, highest precedence first:
 
 Invalid configuration raises ``pydantic.ValidationError`` on construction, so the
 composition root fails fast before an application is built.
+
+Secrets (currently only ``AIEL_DATABASE_URL``) are ``SecretStr`` values, masked in
+``repr`` and serialization. ``SecretStr`` does not protect diagnostics, so:
+
+- validation errors are rebuilt from scratch (``_safe_error_details``): every input
+  is replaced by a placeholder, no validation context or exception object is kept,
+  and messages come only from fixed tables in this module (unknown error types get a
+  generic message); the rebuilt error is raised outside the ``except`` block, so it
+  carries neither a cause nor a context;
+- failures while reading the settings sources, before validation (for example an
+  undecodable ``.env`` file, whose exception holds the file content), are reported
+  by ``load_settings`` with the exception type only;
+- the opt-in ``PYDANTIC_SETTINGS_DEBUG`` source dump logs variable names only.
+
+Rejected values of every setting are hidden, not only secrets. This does not protect
+against inspection of traceback locals or process memory.
 """
 
+import logging
 import re
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import (
+    Field,
+    ModelWrapValidatorHandler,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails, PydanticCustomError
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    SettingsError,
 )
 
 Environment = Literal["development", "test", "production"]
@@ -32,6 +59,76 @@ _VERSION_PATTERN = re.compile(
     r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?",
     re.ASCII,
 )
+
+# SQLAlchemy dialect and driver for psycopg 3 (sync and asyncio); see ADR-0005.
+DATABASE_URL_SCHEME = "postgresql+psycopg"
+
+_HIDDEN_INPUT = "[hidden]"
+
+# Error types raised by this module, with their only permitted messages.
+_RULE_MESSAGES: dict[str, str] = {
+    "app_name_blank": "AIEL_APP_NAME must not be empty or whitespace-only",
+    "app_version_format": (
+        "AIEL_APP_VERSION must be MAJOR.MINOR.PATCH with an optional "
+        "'-' pre-release or '+' build suffix of [0-9A-Za-z.-] characters"
+    ),
+    "database_url_format": (
+        f"AIEL_DATABASE_URL must be a {DATABASE_URL_SCHEME}://"
+        "[user[:password]@]host[:port]/database URL without whitespace, "
+        "control characters or a fragment"
+    ),
+    "production_debug": (
+        "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
+    ),
+    "production_api_docs": (
+        "AIEL_API_DOCS_ENABLED must be false when AIEL_ENVIRONMENT is production"
+    ),
+}
+
+# Fixed messages for the built-in Pydantic error types these settings can produce.
+# The original message is never copied: a validator may raise a custom error that
+# reuses a built-in type name with an arbitrary message. ``Environment`` is the only
+# ``Literal`` setting, so ``literal_error`` lists its allowed values (kept in sync
+# with ``Environment`` by a test).
+_BUILTIN_MESSAGES: dict[str, str] = {
+    "literal_error": "Input should be 'development', 'test' or 'production'",
+    "bool_parsing": "Input should be a valid boolean, unable to interpret input",
+    "bool_type": "Input should be a valid boolean",
+    "string_type": "Input should be a valid string",
+    "missing": "Field required",
+}
+
+_UNKNOWN_ERROR_TYPE = "invalid_setting"
+_UNKNOWN_ERROR_MESSAGE = "Invalid value"
+
+
+def _rule_error(error_type: str) -> PydanticCustomError:
+    return PydanticCustomError(error_type, _RULE_MESSAGES[error_type])
+
+
+def _safe_error_details(error: ValidationError) -> list[InitErrorDetails]:
+    """Build new error details that keep only type, location and a safe message."""
+    details: list[InitErrorDetails] = []
+    for detail in error.errors(include_url=False, include_context=False):
+        error_type = detail["type"]
+        if error_type in _RULE_MESSAGES:
+            safe_type = _rule_error(error_type)
+        elif error_type in _BUILTIN_MESSAGES:
+            safe_type = PydanticCustomError(error_type, _BUILTIN_MESSAGES[error_type])
+        else:
+            # Includes ``value_error`` and ``assertion_error``: their messages come
+            # from arbitrary exceptions and may quote the value.
+            safe_type = PydanticCustomError(_UNKNOWN_ERROR_TYPE, _UNKNOWN_ERROR_MESSAGE)
+        details.append(
+            InitErrorDetails(type=safe_type, loc=detail["loc"], input=_HIDDEN_INPUT)
+        )
+    return details
+
+
+def _sanitized_validation_error(
+    title: str, details: list[InitErrorDetails]
+) -> ValidationError:
+    return ValidationError.from_exception_data(title, details, hide_input=True)
 
 
 class Settings(BaseSettings):
@@ -47,6 +144,8 @@ class Settings(BaseSettings):
         validate_by_name=True,
         validate_by_alias=True,
         frozen=True,
+        # Defense in depth: also omit inputs from the standard error rendering.
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(
@@ -59,6 +158,11 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, validation_alias="AIEL_DEBUG")
     api_docs_enabled: bool = Field(
         default=False, validation_alias="AIEL_API_DOCS_ENABLED"
+    )
+    # Secret: may contain credentials. Optional here; a process that needs the
+    # database requires it at its own composition root (ADR-0005).
+    database_url: SecretStr | None = Field(
+        default=None, validation_alias="AIEL_DATABASE_URL"
     )
 
     @classmethod
@@ -73,33 +177,124 @@ class Settings(BaseSettings):
         """Explicit values, then environment, then ``.env``; no secrets directory."""
         return init_settings, env_settings, dotenv_settings
 
+    @classmethod
+    def _settings_log_debug(cls, states: dict[str, dict[str, Any]]) -> None:
+        """Replace pydantic-settings' opt-in source dump with variable names only.
+
+        ``PYDANTIC_SETTINGS_DEBUG`` would otherwise log every raw source value,
+        secrets included. This overrides a private hook; a regression test checks
+        that the debug output stays free of values after upgrades.
+        """
+        lines = [f"Resolving settings for {cls.__name__!r} (names only):"]
+        lines.extend(f"  {name}: {sorted(state)}" for name, state in states.items())
+        logging.getLogger("pydantic_settings").debug("\n".join(lines))
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _validate_without_disclosure(
+        cls, data: Any, handler: ModelWrapValidatorHandler[Self]
+    ) -> Self:
+        """Run all validation here so that every error is rebuilt without inputs.
+
+        Cross-field rules are checked inside this validator rather than in an
+        ``after`` model validator: when settings are constructed through
+        ``Settings()``, Pydantic runs ``after`` model validators outside this
+        wrapper, and their errors would carry every input, secrets included.
+        """
+        details: list[InitErrorDetails] | None = None
+        try:
+            settings = handler(data)
+        except ValidationError as error:
+            details = _safe_error_details(error)
+        if details is not None:
+            # Raised outside the ``except`` block, so the sanitized error has no
+            # ``__context__`` referring to the original error and its inputs.
+            raise _sanitized_validation_error(cls.__name__, details)
+        violation = settings._production_rule_violation()
+        if violation is not None:
+            raise _sanitized_validation_error(
+                cls.__name__,
+                [
+                    InitErrorDetails(
+                        type=_rule_error(violation), loc=(), input=_HIDDEN_INPUT
+                    )
+                ],
+            )
+        return settings
+
     @field_validator("app_name")
     @classmethod
     def _app_name_not_blank(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("AIEL_APP_NAME must not be empty or whitespace-only")
+            raise _rule_error("app_name_blank")
         return value
 
     @field_validator("app_version")
     @classmethod
     def _app_version_format(cls, value: str) -> str:
         if _VERSION_PATTERN.fullmatch(value) is None:
-            raise ValueError(
-                "AIEL_APP_VERSION must be MAJOR.MINOR.PATCH with an optional "
-                "'-' pre-release or '+' build suffix of [0-9A-Za-z.-] characters"
-            )
+            raise _rule_error("app_version_format")
         return value
 
-    @model_validator(mode="after")
-    def _production_rules(self) -> Self:
+    @field_validator("database_url")
+    @classmethod
+    def _database_url_format(cls, value: SecretStr | None) -> SecretStr | None:
+        """Check the URL shape only; dialect compatibility is verified with the engine.
+
+        Raw whitespace and control characters are rejected before parsing because
+        ``urlsplit`` silently removes some of them. Parser exceptions, which may
+        quote the value, are replaced by the fixed rule error.
+        """
+        if value is None:
+            return None
+        url = value.get_secret_value()
+        if (
+            not url.startswith(f"{DATABASE_URL_SCHEME}://")  # exact, lowercase
+            or "#" in url
+            or any(char.isspace() or not char.isprintable() for char in url)
+        ):
+            raise _rule_error("database_url_format")
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+        except ValueError:
+            parsed = False
+        else:
+            parsed = True
+        if not parsed:
+            raise _rule_error("database_url_format")
+        database = parts.path.removeprefix("/")
+        if not parts.hostname or not database or "/" in database or port == 0:
+            raise _rule_error("database_url_format")
+        return value
+
+    def _production_rule_violation(self) -> str | None:
+        """Return the error type of the first violated production rule, if any."""
         if self.environment == "production":
             if self.debug:
-                raise ValueError(
-                    "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
-                )
+                return "production_debug"
             if self.api_docs_enabled:
-                raise ValueError(
-                    "AIEL_API_DOCS_ENABLED must be false when AIEL_ENVIRONMENT "
-                    "is production"
-                )
-        return self
+                return "production_api_docs"
+        return None
+
+
+def load_settings() -> Settings:
+    """Load settings for a process composition root, with safe diagnostics.
+
+    Validation errors are already sanitized by ``Settings``. Any other failure
+    happens while the sources are read (for example an unreadable or undecodable
+    ``.env`` file) and its exception may hold raw configuration content, so it is
+    replaced by a ``SettingsError`` naming only the exception type, raised outside
+    the ``except`` block without a cause or context.
+    """
+    failure: str | None = None
+    try:
+        return Settings()
+    except ValidationError:
+        raise
+    except Exception as error:
+        failure = type(error).__name__
+    raise SettingsError(
+        "Could not read the settings sources (environment and "
+        f"{ENV_FILE_PATH.name} file): {failure}"
+    )

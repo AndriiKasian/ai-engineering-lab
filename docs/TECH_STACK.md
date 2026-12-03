@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
 | Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4 |
-| Version | 1.2 |
+| Version | 1.3 |
 | Last updated | 2026-12-03 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -65,9 +65,9 @@ General rules:
 | FastAPI | HTTP API, SSE, OpenAPI generation, dependency injection | Typed, async-capable, OpenAPI-native | Approved | 1 | 0.165.0 (Starlette 1.10.0); plain `fastapi`, without the `[standard]` extras. Locked in Task 1.2.1 |
 | Pydantic + pydantic-settings | Schemas, validation, configuration | Native to FastAPI; typed settings | Approved | 1 | Pydantic 2.14.4, pydantic-settings 2.16.3 (typed application settings in `apps/api/app/config/`, TB-001; `HealthResponse` schema in `apps/api/app/api/`, TB-002); mypy Pydantic plugin enabled. Locked in Task 1.2.1 |
 | Uvicorn | ASGI server | Standard FastAPI server | Approved | 1 | 0.55.0; plain `uvicorn`, without the `[standard]` extras. Locked in Task 1.2.1; serves the application factory (`--factory app.main_api:create_app`), verified in Task 1.2.4. Reload and production server options deferred |
-| SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Sync vs async mode deferred ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
-| psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | — |
-| Alembic | Migrations | Standard with SQLAlchemy | Approved | 1 | — |
+| SQLAlchemy 2 | ORM and SQL construction | Mature; explicit sessions and transactions | Approved | 1 | Asynchronous access (`sqlalchemy.ext.asyncio`, asyncio extra) with psycopg 3 ([ADR-0005](adr/0005-async-database-access.md), accepted). Not installed yet (Block 1.3) |
+| psycopg 3 | PostgreSQL driver | Modern driver with sync and async support | Approved | 1 | Async runtime and synchronous Alembic use the same driver ([ADR-0005](adr/0005-async-database-access.md)). `AIEL_DATABASE_URL` requires the exact scheme `postgresql+psycopg` (Task 1.3.1; shape validated, dialect compatibility verified in Task 1.3.3). Not installed yet |
+| Alembic | Migrations | Standard with SQLAlchemy | Approved | 1 | Runs separately from the application processes; a synchronous engine is acceptable; separate migration credentials (`AIEL_MIGRATION_DATABASE_URL`, Task 1.3.4) without fallback to runtime credentials ([ADR-0005](adr/0005-async-database-access.md)). Not installed yet |
 | httpx | Outbound HTTP (identity provider keys, external services) | Sync/async client; testable | Approved | 2 | From Stage 1 also a development dependency for ASGI application tests: 0.29.0. Locked in Task 1.2.1 |
 | Tenacity | Bounded retries with backoff | Explicit, testable retry policies | Approved | 3 | Provider SDK built-in retries configured deliberately to avoid double retries |
 | Universal queue framework (for example Celery) | Background jobs | Replaced by durable PostgreSQL-backed jobs | Out of scope | — | See [Architecture §8](ARCHITECTURE.md#8-background-processing) |

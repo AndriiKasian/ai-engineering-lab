@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.1 |
+| Version | 1.2 |
 | Last updated | 2026-12-03 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -107,7 +107,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 ### 3.4 Async I/O, timeouts and cancellation
 
-- The database access mode (sync or async) is decided in Stage 1 ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)); these rules apply in either mode.
+- Runtime database access is asynchronous ([ADR-0005](adr/0005-async-database-access.md)): one engine per process, owned by its composition root and used only within that process's event loop; one `AsyncSession` per request, job or unit of work, never shared between concurrent tasks; relationships are loaded explicitly. Migrations run separately and may use a synchronous engine.
 - Async code must not block the event loop. CPU-bound or blocking work (for example PDF parsing) runs in the worker or in an explicit thread/process executor.
 - **Every outbound call has an explicit timeout.** No unbounded waits on providers, storage, the identity provider or MCP servers.
 - Cancellation must propagate: cancellation exceptions are never swallowed, and long operations check cancellation at safe points.
@@ -123,6 +123,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 - Configuration is loaded and validated at startup through `pydantic-settings`; missing or invalid configuration fails fast.
 - Secrets come only from the environment or the hosting platform's secret store. They never appear in code, fixtures, logs, error messages, frontend bundles or public Git.
+- Secret settings are typed as `SecretStr`. `SecretStr` alone does not protect diagnostics: configuration errors never echo rejected values (of any setting), carry no validation context or original exception, and settings-source failures are reported by exception type only. Every secret setting has negative tests with synthetic markers, including real process startup. This does not cover traceback-local or process-memory inspection.
 - `.env.example` (and other templates) contain placeholders only; real `.env` files are git-ignored.
 - Frontend build-time variables are public by definition and must never contain secrets.
 

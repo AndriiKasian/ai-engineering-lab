@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Task 1.2.3 (typed application settings accepted, TB-001 baseline run `Aborted` — time limit; health endpoint accepted, TB-002 baseline run `Invalid` — acceptance tooling defect); Block 1.2 completed by Task 1.2.4 integration verification (pending review and Git checkpoint) |
-| Version | 1.9 |
+| Status | Approved through Stage 1, Block 1.2 (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect); Block 1.3 in progress: Task 1.3.1 completed (ADR-0005 accepted) |
+| Version | 1.10 |
 | Last updated | 2026-12-03 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,8 +15,8 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Next: Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (planned, not started) |
-| Last completed block | Block 1.2 — Python & FastAPI Foundation: Tasks 1.2.1–1.2.3 accepted and integrated (`6a6f82d`, `db60507`, `ab2e24e`); Task 1.2.4 — Integration Verification & Documentation completed at `ec1f609` (7/7 gates, 101 tests, real Uvicorn startup verified); documentation pending Git checkpoint |
+| Current block | Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (in progress): Task 1.3.1 — Database Architecture & Secure Configuration completed, not yet committed (ADR-0005 accepted; secret-safe database setting); next: Task 1.3.2 |
+| Last completed block | Block 1.2 — Python & FastAPI Foundation: Tasks 1.2.1–1.2.3 accepted and integrated (`6a6f82d`, `db60507`, `ab2e24e`); Task 1.2.4 — Integration Verification & Documentation completed at `ec1f609` (7/7 gates, 101 tests, real Uvicorn startup verified); committed and pushed as `d452650` |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); no business endpoints, database or frontend code |
 | Track B measurements | Two baseline runs, neither eligible for strict comparison. TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
@@ -25,21 +25,21 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at the start of Task 1.2.4 (2026-12-03), before its documentation changes:
+Verified at the start of Task 1.3.1 (2026-12-03), before its changes:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `ec1f609` — `docs(benchmarks): record TB-002 baseline results` |
-| Previous verified commits | `ab2e24e` — `feat(api): add application health endpoint`; `4a6ce2e` — `docs(benchmarks): freeze TB-002 benchmark definition and run tooling`; `0bf9319` — `docs(benchmarks): record TB-001 baseline results`; `db60507` — `feat(api): implement typed application settings`; `ca78df7` — `docs(benchmarks): freeze TB-001 benchmark definition`; `6a6f82d` — `feat(api): establish FastAPI application foundation`; `25c1dbf` — `chore: establish monorepo and runtime foundation`; `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `d452650` — `docs: finalize Python and FastAPI foundation` |
+| Previous verified commits | `ec1f609` — `docs(benchmarks): record TB-002 baseline results`; `ab2e24e` — `feat(api): add application health endpoint`; `4a6ce2e` — `docs(benchmarks): freeze TB-002 benchmark definition and run tooling`; `0bf9319` — `docs(benchmarks): record TB-001 baseline results`; `db60507` — `feat(api): implement typed application settings`; `ca78df7` — `docs(benchmarks): freeze TB-001 benchmark definition`; `6a6f82d` — `feat(api): establish FastAPI application foundation`; `25c1dbf` — `chore: establish monorepo and runtime foundation`; `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
 
-`main` and `origin/main` both at `ec1f609`; working tree clean. The Task 1.2.4 documentation changes are not yet committed.
+`main` and `origin/main` both at `d452650`; working tree clean. The Task 1.3.1 changes are not yet committed.
 
 ## Stage progress
 
@@ -108,8 +108,8 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | Block | Name | Work status | Review status | Planned h | Actual h | Track B candidate |
 |---|---|---|---|---:|---|---|
 | 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
-| 1.2 | Python & FastAPI Foundation | Completed — Tasks 1.2.1 (`6a6f82d`), 1.2.2 (`db60507`) and 1.2.3 (`ab2e24e`) committed and pushed; Task 1.2.4 integration verification passed at `ec1f609`; documentation pending Git checkpoint | Tasks 1.2.1–1.2.3 accepted; Task 1.2.4 pending review; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
-| 1.3 | PostgreSQL, SQLAlchemy & Alembic | Planned | — | 3 | — | TB-003 |
+| 1.2 | Python & FastAPI Foundation | Completed — Tasks 1.2.1 (`6a6f82d`), 1.2.2 (`db60507`) and 1.2.3 (`ab2e24e`) committed and pushed; Task 1.2.4 integration verification passed at `ec1f609`; closure committed as `d452650` | Tasks 1.2.1–1.2.4 accepted; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
+| 1.3 | PostgreSQL, SQLAlchemy & Alembic | In progress — Task 1.3.1 (database architecture and secure configuration) completed, not yet committed | Task 1.3.1 accepted after architecture and security review; ADR-0005 accepted | 3 | Not recorded | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
 | 1.6 | Architecture Enforcement, Testing & CI | Planned | — | 3 | — | — |
@@ -276,7 +276,7 @@ Lessons learned (details in the [TB-002 result](benchmarks/results/TB-002-R001.m
 
 #### Task 1.2.4 — Integration Verification & Documentation
 
-**Completed** (2026-12-03, pending review). Final verification of Block 1.2 at `ec1f609`, not a benchmark. No application code, tests, dependencies or benchmark material changed; no defect found.
+**Completed** (2026-12-03; committed as `d452650`). Final verification of Block 1.2 at `ec1f609`, not a benchmark. No application code, tests, dependencies or benchmark material changed; no defect found.
 
 | Check | Result |
 |---|---|
@@ -296,14 +296,33 @@ Documentation reconciled: this file; [Tech Stack](TECH_STACK.md) implementation 
 
 Not available at this stage, so not run: contract drift check (Block 1.5), Import Linter, dependency audit, secret scanning and CI (Block 1.6).
 
+#### Task 1.3.1 — Database Architecture & Secure Configuration
+
+**Completed** (2026-12-03, after independent architecture and security review; not yet committed). No database dependency installed; no engine, session, migration, model, Docker Compose service or endpoint created.
+
+| Item | State |
+|---|---|
+| Architecture decision | [ADR-0005](adr/0005-async-database-access.md) **Accepted**: asynchronous SQLAlchemy 2 with psycopg 3; one `AsyncEngine` and session factory owned by each process's composition root and used within its event loop; one `AsyncSession` per request, job or unit of work; explicit short transactions owned by the use case; Alembic separate with a synchronous engine and separate migration credentials. No conflict with ADR-0001 to ADR-0004 |
+| Review decisions | Single optional `AIEL_DATABASE_URL` for now; exact `postgresql+psycopg://` scheme, no automatic rewriting; database configuration required at the consuming process boundary once database infrastructure exists, not by environment alone; `AIEL_MIGRATION_DATABASE_URL` in Task 1.3.4 with no silent fallback to runtime credentials; all rejected configuration values hidden; Security T10 stays `Planned` |
+| Database setting | `AIEL_DATABASE_URL` (`database_url: SecretStr \| None`, default unset). Shape check only: exact lowercase scheme, host, single database name, valid non-zero port; no raw whitespace or control characters and no `#` anywhere (checked before parsing, because `urlsplit` silently drops some characters); IPv6 hosts, percent-encoded credentials and query parameters accepted |
+| Validation errors | Rebuilt from scratch inside one wrap model validator (production rules included, because `after` model validators run outside it through `Settings()`): input replaced by `[hidden]`, no validation context or exception objects, messages only from fixed tables (module rule messages; fixed messages for the built-in types the settings can produce, including the allowed environment values; the original message is never copied, even for those types); any other type, including `value_error` and `assertion_error`, becomes `invalid_setting` / "Invalid value" with its location kept. The sanitized error is raised outside the `except` block, so it has no `__context__` (a direct test guards this, since Pydantic rebuilds errors raised in validators) |
+| Settings-source failures | Sources are read before validation; for example an undecodable `.env` raises `UnicodeDecodeError`, whose `repr` holds the file content. New `load_settings()` (used by `create_app()`) re-raises sanitized validation errors and replaces any other failure by a `pydantic_settings.SettingsError` naming only the exception type, without cause or context. The opt-in `PYDANTIC_SETTINGS_DEBUG` dump, which logs raw source values, is overridden to log variable names only (private hook, guarded by a test). python-dotenv parse warnings contain line numbers only (tested) |
+| Behavior change | Startup and validation errors name the variable and rule but never the rejected value; custom rule errors now have specific types (for example `database_url_format`, `production_debug`). Precedence, fail-fast behavior, `/health` and OpenAPI unchanged |
+| Tests | 176 passed (101 at Block 1.2 closure): `tests/unit/test_settings_secrets.py` 71 tests, including custom errors that reuse built-in type names with a secret in the message; 6 real Uvicorn child-process tests, including an undecodable `.env` with a synthetic secret. A mutation check confirmed the tests fail when untrusted messages are kept, the error is raised inside `except`, source failures are not wrapped, or the whitespace check is removed |
+| Security T10 evidence | Control status stays `Planned` ([Security](SECURITY.md)). Verified evidence only: settings diagnostics (validation errors, settings-source failures, settings debug logging, Uvicorn startup output) do not contain synthetic secrets. Not covered: traceback locals, process memory, Gitleaks, log redaction, database errors |
+| Template | `apps/api/.env.example`: commented-out `AIEL_DATABASE_URL` with a placeholder password |
+| Effort | Planned: Block 1.3 total 3 h. Actual: Not recorded |
+
+Pending verification (later Block 1.3 tasks and Stage 5): pgvector over the async psycopg driver; SQLAlchemy URL parsing and dialect compatibility of `AIEL_DATABASE_URL` (Task 1.3.3); sanitization of engine-creation, URL-parsing and connection errors; enforcement of separate runtime and migration roles.
+
 #### Remaining verification and deferred items
 
 - pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
 - API documentation endpoints (`/docs`, `/redoc`, `/openapi.json`) are now off by default and forbidden in production by the settings (Task 1.2.2); deployment-specific configuration remains for Stage 10.
 - Uvicorn reload and production server options, logging configuration and error envelope are deferred to the work that needs them.
-- Settings validation errors include the rejected input values in their message (observed in Task 1.2.4; harmless for the current non-secret settings). Secret settings such as database credentials (Block 1.3) need error output that does not reveal them ([Security](SECURITY.md)).
+- Settings validation errors included the rejected input values (observed in Task 1.2.4). Addressed in [Task 1.3.1](#task-131--database-architecture--secure-configuration); engine-creation, URL-parsing and connection errors in later Block 1.3 tasks must meet the same standard.
 - The health tests' route inspection helper relies on FastAPI's internal `original_router` attribute; recheck on a FastAPI upgrade ([TB-002 lessons learned](benchmarks/results/TB-002-R001.md#lessons-learned)).
-- Import Linter and dependency-cruiser verification, script names, audit blocking policy, migration checks and the sync vs async database decision remain for later Stage 1 blocks.
+- Import Linter and dependency-cruiser verification, script names, audit blocking policy, and migration checks remain for later Stage 1 blocks; the sync vs async database decision is resolved ([ADR-0005](adr/0005-async-database-access.md)).
 - No frontend packages were installed; frontend toolchain compatibility is verified from registry metadata only. Runtime behavior of future libraries beyond import is not verified.
 - Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.3, 1.6 and Stage 10).
 
@@ -358,15 +377,16 @@ None. The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions a
 | 2026-12-02 | **TB-001 / A-R001 outcome** (Task 1.2.2 closure). Official benchmark outcome `Aborted` — time limit; the post-limit correction is a protocol deviation recorded separately as an engineering continuation and never counted as `Success`; the accepted implementation is integrated as project code. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
 | 2026-12-02 | **TB-001 / A-R001 comparative eligibility** (architect decision). The received prompt differed from the frozen prompt by 10 characters; the precedence requirement was implemented correctly and its criteria passed, but semantic equivalence cannot be established conclusively. Technical implementation accepted; recorded outcome `Aborted` — time limit; protocol compliance deviated; historical evidence and metrics retained unchanged; not eligible for strict comparison; exploratory comparison allowed with explicit limitations; no immediate rerun. A separately identified controlled TB-001 baseline run from `6a6f82d` may be authorized in Stage 11 if a strictly comparable baseline is needed; this run is preserved regardless. | [TB-001 result](benchmarks/results/TB-001-R001.md) |
 | 2026-12-03 | **TB-002 definition approved and frozen** (architect review). Package `app/api/` for process-level HTTP endpoints; 30 minutes for the complete measured lifecycle including review, corrections and acceptance, two correction iterations; exact frozen prompt as the command-line argument with inspection in a separate session; tooling tracked in `docs/benchmarks/tools/` and run from a private copy; all eight rubric criteria (maximum 16); a prompt-integrity mismatch stops the run as `Invalid`, evidence retained, separately identified replacement run permitted. | [TB-002 definition](benchmarks/tasks/TB-002.md) |
+| 2026-12-03 | **Database access and configuration** (Task 1.3.1 review). [ADR-0005](adr/0005-async-database-access.md) accepted: async SQLAlchemy 2 with psycopg 3, engine per process composition root, separate synchronous Alembic engine. Single optional `AIEL_DATABASE_URL` with the exact `postgresql+psycopg://` scheme (no rewriting); required at the consuming process boundary once database infrastructure exists; `AIEL_MIGRATION_DATABASE_URL` in Task 1.3.4 without fallback to runtime credentials; all rejected configuration values hidden; Security T10 stays `Planned`. | [ADR-0005](adr/0005-async-database-access.md), [Task 1.3.1](#task-131--database-architecture--secure-configuration) |
 | 2026-12-03 | **TB-002 / A-R001 classification** (Task 1.2.3 closure). Application implementation accepted; official benchmark outcome `Invalid` — acceptance tooling defect (frozen checks 5 and 8b misread FastAPI 0.165's `_IncludedRouter` wrapper; the defect is in the measurement tooling, not the implementation). Frozen check results preserved, not retroactively passed; the post-termination diagnostic is recorded separately and is not an official acceptance event. Not eligible for strict comparison; exploratory historical evidence; no immediate replay authorized. | [TB-002 result](benchmarks/results/TB-002-R001.md) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Review, commit and push the Task 1.2.4 documentation (Block 1.2 closure).
-2. Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (planned, not started).
+1. Commit Task 1.3.1 (database architecture and secure configuration).
+2. Task 1.3.2 (not started).
 
-Block 1.2 is completed; Stage 1 remains in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
+Block 1.2 is completed; Block 1.3 and Stage 1 are in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
 
 ## Change log
 
@@ -397,3 +417,4 @@ Block 1.2 is completed; Stage 1 remains in progress. Track B: two baseline runs 
 | 2026-12-03 | 1.7 | TB-002 definition approved and frozen with prompt, acceptance-script and tool checksums after pre-freeze verification (CLI prompt rehearsal, live monitor, altered-prompt detection, short deadline window, evidence and usage tooling); runbook added; pending documentation Git checkpoint; nothing executed or measured; actual effort not recorded. |
 | 2026-12-03 | 1.8 | TB-002 executed (A-R001): prompt verified, first completion claim after 1.4 min, no corrections; official outcome `Invalid` — acceptance tooling defect; health endpoint accepted and integrated (`503089e` → `ab2e24e`); sanitized result recorded with partial token accounting; configuration record and lessons learned added (acceptance-tooling validation before freezing, `original_router` upgrade consideration, monitor duplicate candidates); Task 1.2.3 completed; Block 1.2 in progress; next Task 1.2.4 — Integration Verification & Documentation; actual effort and active developer time not recorded. |
 | 2026-12-03 | 1.9 | Task 1.2.4 — Integration Verification & Documentation at `ec1f609`: 7/7 gates (101 tests), real Uvicorn startup verified for production defaults, development with documentation, invalid production settings and internal OpenAPI generation; no defect, no code change; Tech Stack, Architecture, Security and Engineering Standards status notes, README and status reconciled; Block 1.2 completed (pending review and Git checkpoint); Block 1.2 Git exception expired; next Block 1.3 — PostgreSQL, SQLAlchemy & Alembic; TB-001 and TB-002 outcomes unchanged; actual effort not recorded. |
+| 2026-12-03 | 1.10 | Block 1.2 closure committed and pushed (`d452650`); Block 1.3 started. Task 1.3.1 completed after independent architecture and security review: ADR-0005 accepted (async SQLAlchemy 2 with psycopg 3; separate synchronous Alembic engine and migration credentials); secret `AIEL_DATABASE_URL` with shape validation (no raw whitespace, control characters or fragment); validation errors rebuilt with allowlisted messages, no inputs, contexts or exception chain; settings-source failures and the settings debug dump sanitized; 176 tests including real Uvicorn startup; Architecture, Engineering Standards, Tech Stack and ADR index updated; T10 stays Planned; no database dependency, engine, migration or endpoint; actual effort not recorded. |

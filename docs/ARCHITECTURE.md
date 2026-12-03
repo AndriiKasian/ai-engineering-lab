@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
 | Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review) |
-| Version | 1.2 |
+| Version | 1.3 |
 | Last updated | 2026-12-03 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -317,6 +317,7 @@ flowchart TB
 - **Accepted:** each process (API, worker, MCP server) has its own composition root that builds configuration, infrastructure adapters and module services.
 - FastAPI's dependency injection is used at the HTTP edge (request-scoped session, authenticated principal, services). No separate DI container framework is required.
 - Tests replace adapters (LLM, embeddings, storage, identity) at the composition root.
+- **Accepted — database access ([ADR-0005](adr/0005-async-database-access.md)):** asynchronous SQLAlchemy 2 with psycopg 3. Each process's composition root owns one `AsyncEngine` and session factory, used within that process's event loop and disposed at shutdown; an independent `AsyncSession` per request, job or unit of work. Transaction ownership is unchanged ([§4.7](#47-transaction-ownership)). Migrations run separately with their own credentials; the runtime role has no migration privileges.
 
 ### 4.7 Transaction ownership
 
@@ -897,7 +898,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 |---|---|
 | Python 3.12 vs 3.13 | Stage 1 (compatibility check) |
 | Exact library versions and model IDs | Implementing stage |
-| Sync vs async database access (SQLAlchemy/psycopg mode) | Stage 1 ADR |
+| Sync vs async database access (SQLAlchemy/psycopg mode) | **Decided:** asynchronous ([ADR-0005](adr/0005-async-database-access.md), accepted in Task 1.3.1) |
 | Exact backend and frontend package names; form of module public interfaces | Stage 1 |
 | `corepack pnpm audit` behavior, coverage, severity policy and CI integration | Stage 1 |
 | Database schema, constraints and indexes | Before migrations in each stage |
