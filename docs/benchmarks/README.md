@@ -5,7 +5,7 @@
 | Purpose | Index for Track B — AI Coding Automation & Agentic Engineering: baseline, protocol, templates and results |
 | Status | Approved (Stage 0, Block 0.4) |
 | Version | 1.0 |
-| Last updated | 2026-12-03 (TB-002 result recorded) |
+| Last updated | 2026-12-03 (TB-003 definition proposed for freeze) |
 | Related | [Project Brief §2](../PROJECT_BRIEF.md#2-engineering-tracks) · [Implementation Roadmap §8](../IMPLEMENTATION_ROADMAP.md#8-cross-cutting-tracks-and-concerns) · [Learning Roadmap §3](../LEARNING_ROADMAP.md#3-competencies-and-required-depth) · [Engineering Standards §7.2](../ENGINEERING_STANDARDS.md#72-deterministic-gates-vs-ai-assisted-review) |
 
 **Measurement status:** two baseline runs recorded — [TB-001 / A-R001](results/TB-001-R001.md), `Aborted` (time limit), protocol deviated; [TB-002 / A-R001](results/TB-002-R001.md), `Invalid` (acceptance tooling defect). Both are retained as historical evidence and neither is eligible for strict comparison. No optimized results and no comparisons exist yet.
@@ -38,6 +38,7 @@ Track B measures whether controlled Claude Code automation actually improves dev
 |---|---|---|---|
 | TB-001 — Typed backend application configuration | [TB-001](tasks/TB-001.md) (version 1, frozen) | [A-R001](results/TB-001-R001.md) — configuration A, 2026-12-02 | `Aborted` — time limit; protocol deviated; not eligible for strict comparison (exploratory only); implementation accepted after a post-limit continuation (outside the benchmark) |
 | TB-002 — Health endpoint and response schema | [TB-002](tasks/TB-002.md) (version 1, frozen) | [A-R001](results/TB-002-R001.md) — configuration A, 2026-12-02 | `Invalid` — acceptance tooling defect; not eligible for strict comparison (exploratory only); implementation accepted after independent review; [lessons learned](results/TB-002-R001.md#lessons-learned) on validating acceptance tooling before freezing |
+| TB-003 — PostgreSQL + pgvector + Docker Compose | [TB-003](tasks/TB-003.md) (version 1, proposed for freeze — pending review) | None | Not executed |
 
 ## Where artifacts belong
 

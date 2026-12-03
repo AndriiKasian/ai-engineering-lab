@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Block 1.2 (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect); Block 1.3 in progress: Task 1.3.1 completed (ADR-0005 accepted) |
-| Version | 1.10 |
+| Status | Approved through Stage 1, Block 1.2 (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect); Block 1.3 in progress: Task 1.3.1 completed (ADR-0005 accepted); TB-003 definition proposed for freeze |
+| Version | 1.11 |
 | Last updated | 2026-12-03 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,7 +15,7 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (in progress): Task 1.3.1 — Database Architecture & Secure Configuration completed, not yet committed (ADR-0005 accepted; secret-safe database setting); next: Task 1.3.2 |
+| Current block | Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (in progress): Task 1.3.1 — Database Architecture & Secure Configuration completed and committed (`d9582ff`; ADR-0005 accepted; secret-safe database setting); next: Task 1.3.2, measured as TB-003 (definition proposed for freeze, pending review) |
 | Last completed block | Block 1.2 — Python & FastAPI Foundation: Tasks 1.2.1–1.2.3 accepted and integrated (`6a6f82d`, `db60507`, `ab2e24e`); Task 1.2.4 — Integration Verification & Documentation completed at `ec1f609` (7/7 gates, 101 tests, real Uvicorn startup verified); committed and pushed as `d452650` |
 | Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1) typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); no business endpoints, database or frontend code |
@@ -39,7 +39,7 @@ Verified at the start of Task 1.3.1 (2026-12-03), before its changes:
 | Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
 | Private planning material | Excluded from Git by the `/.local/` ignore rule |
 
-`main` and `origin/main` both at `d452650`; working tree clean. The Task 1.3.1 changes are not yet committed.
+`main` and `origin/main` both at `d9582ff` (Task 1.3.1). TB-003 preparation (definition and acceptance script) is not yet committed.
 
 ## Stage progress
 
@@ -109,7 +109,7 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 |---|---|---|---|---:|---|---|
 | 1.1 | Environment & Monorepo Foundation | Completed — committed and pushed (`25c1dbf`) | Approved | 1.5 | Not recorded | — |
 | 1.2 | Python & FastAPI Foundation | Completed — Tasks 1.2.1 (`6a6f82d`), 1.2.2 (`db60507`) and 1.2.3 (`ab2e24e`) committed and pushed; Task 1.2.4 integration verification passed at `ec1f609`; closure committed as `d452650` | Tasks 1.2.1–1.2.4 accepted; TB-001 run `Aborted` — time limit; TB-002 run `Invalid` — acceptance tooling defect | 3 | Not recorded | TB-001, TB-002 |
-| 1.3 | PostgreSQL, SQLAlchemy & Alembic | In progress — Task 1.3.1 (database architecture and secure configuration) completed, not yet committed | Task 1.3.1 accepted after architecture and security review; ADR-0005 accepted | 3 | Not recorded | TB-003 |
+| 1.3 | PostgreSQL, SQLAlchemy & Alembic | In progress — Task 1.3.1 (database architecture and secure configuration) committed (`d9582ff`); Task 1.3.2 prepared as TB-003, not started | Task 1.3.1 accepted after architecture and security review; ADR-0005 accepted | 3 | Not recorded | TB-003 |
 | 1.4 | React Application Foundation | Planned | — | 2 | — | TB-004 |
 | 1.5 | OpenAPI & Type-Safe API Integration | Planned | — | 2 | — | TB-005 |
 | 1.6 | Architecture Enforcement, Testing & CI | Planned | — | 3 | — | — |
@@ -166,13 +166,13 @@ Observations: a separate global `pnpm` 12.8.1 is on `PATH` and shadows Corepack'
 
 #### Track B — approved candidate baseline tasks
 
-A formal benchmark run starts only after its [task definition](benchmarks/TASK_TEMPLATE.md), starting commit, effective configuration, acceptance criteria, measurement boundaries and applicable quality gates are frozen, in a fresh Claude Code session. TB-001 is frozen and executed (see Task 1.2.2); the other candidates are not frozen and not executed. A required gate that is not executed is never reported as passed. This long-running implementation session is not used as a benchmark. Candidate tasks are drawn from planned Stage 1 work (block mapping above):
+A formal benchmark run starts only after its [task definition](benchmarks/TASK_TEMPLATE.md), starting commit, effective configuration, acceptance criteria, measurement boundaries and applicable quality gates are frozen, in a fresh Claude Code session. TB-001 and TB-002 are frozen and executed; TB-003 is defined and proposed for freeze ([definition](benchmarks/tasks/TB-003.md), not executed); TB-004 and TB-005 are not frozen and not executed. A required gate that is not executed is never reported as passed. This long-running implementation session is not used as a benchmark. Candidate tasks are drawn from planned Stage 1 work (block mapping above):
 
 | ID (proposed) | Objective | Scope / complexity | Acceptance criteria (summary) | Deterministic gates | Comparison strategy |
 |---|---|---|---|---|---|
 | TB-001 | Typed application settings for the API with validation and fail-fast startup | Backend, 2–3 files, small | Settings load from environment and `.env`; safe defaults; invalid values fail fast; production forbids debug and API documentation; no secrets in defaults; tests (exact criteria in the [TB-001 definition](benchmarks/tasks/TB-001.md)) | Ruff, mypy, pytest | Identical replay in an isolated worktree from the same starting commit for later configurations |
 | TB-002 | `/health` endpoint with structured response and tests | Backend, small | `/health` is accessible without authentication and returns the defined structured response; tests. Application-wide authentication and authorization enforcement belong to Stage 2 and are not required here | Ruff, mypy, pytest, contract regeneration once available | Identical replay; or equivalent `/version`-style endpoint |
-| TB-003 | PostgreSQL + pgvector service in Docker Compose with health check and an integration test confirming the extension | Infra + backend test, small–medium | Service starts healthy; test verifies connection and `vector` extension; no credentials committed | Docker Compose config validation, pytest integration | Identical replay from the same commit |
+| TB-003 | PostgreSQL + pgvector service in Docker Compose with health check and an integration test confirming the extension | Infra + backend test, small–medium | Service starts healthy; test verifies connection and `vector` extension; no credentials committed. The [TB-003 definition](benchmarks/tasks/TB-003.md) verifies with `psql` in the container instead of pytest, because psycopg is out of scope for Task 1.3.2 | Docker Compose config validation, pytest integration (definition: the seven gates plus Compose acceptance checks) | Identical replay from the same commit |
 | TB-004 | React application shell route with loading, empty and error states and a component test | Frontend, small | States render; boundary rules respected; test passes | ESLint, TypeScript check, Vitest, build | Identical replay; or equivalent second route |
 | TB-005 | Contract generation script (OpenAPI → TypeScript) with drift check | Cross-cutting, small–medium | Script regenerates committed artifacts; drift check fails on mismatch | Script exit codes, TypeScript check | Identical replay |
 
@@ -298,7 +298,7 @@ Not available at this stage, so not run: contract drift check (Block 1.5), Impor
 
 #### Task 1.3.1 — Database Architecture & Secure Configuration
 
-**Completed** (2026-12-03, after independent architecture and security review; not yet committed). No database dependency installed; no engine, session, migration, model, Docker Compose service or endpoint created.
+**Completed** (2026-12-03, after independent architecture and security review; committed and pushed as `d9582ff`). No database dependency installed; no engine, session, migration, model, Docker Compose service or endpoint created.
 
 | Item | State |
 |---|---|
@@ -383,8 +383,8 @@ None. The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions a
 
 ## Next implementation action
 
-1. Commit Task 1.3.1 (database architecture and secure configuration).
-2. Task 1.3.2 (not started).
+1. Review and approve the [TB-003 definition](benchmarks/tasks/TB-003.md) (Task 1.3.2 — PostgreSQL + pgvector + Docker Compose); commit it as the definition checkpoint.
+2. Execute TB-003 (A-R001) from `d9582ff` (not started).
 
 Block 1.2 is completed; Block 1.3 and Stage 1 are in progress. Track B: two baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md)); neither is eligible for strict comparison; no comparisons yet.
 
@@ -418,3 +418,4 @@ Block 1.2 is completed; Block 1.3 and Stage 1 are in progress. Track B: two base
 | 2026-12-03 | 1.8 | TB-002 executed (A-R001): prompt verified, first completion claim after 1.4 min, no corrections; official outcome `Invalid` — acceptance tooling defect; health endpoint accepted and integrated (`503089e` → `ab2e24e`); sanitized result recorded with partial token accounting; configuration record and lessons learned added (acceptance-tooling validation before freezing, `original_router` upgrade consideration, monitor duplicate candidates); Task 1.2.3 completed; Block 1.2 in progress; next Task 1.2.4 — Integration Verification & Documentation; actual effort and active developer time not recorded. |
 | 2026-12-03 | 1.9 | Task 1.2.4 — Integration Verification & Documentation at `ec1f609`: 7/7 gates (101 tests), real Uvicorn startup verified for production defaults, development with documentation, invalid production settings and internal OpenAPI generation; no defect, no code change; Tech Stack, Architecture, Security and Engineering Standards status notes, README and status reconciled; Block 1.2 completed (pending review and Git checkpoint); Block 1.2 Git exception expired; next Block 1.3 — PostgreSQL, SQLAlchemy & Alembic; TB-001 and TB-002 outcomes unchanged; actual effort not recorded. |
 | 2026-12-03 | 1.10 | Block 1.2 closure committed and pushed (`d452650`); Block 1.3 started. Task 1.3.1 completed after independent architecture and security review: ADR-0005 accepted (async SQLAlchemy 2 with psycopg 3; separate synchronous Alembic engine and migration credentials); secret `AIEL_DATABASE_URL` with shape validation (no raw whitespace, control characters or fragment); validation errors rebuilt with allowlisted messages, no inputs, contexts or exception chain; settings-source failures and the settings debug dump sanitized; 176 tests including real Uvicorn startup; Architecture, Engineering Standards, Tech Stack and ADR index updated; T10 stays Planned; no database dependency, engine, migration or endpoint; actual effort not recorded. |
+| 2026-12-03 | 1.11 | Task 1.3.1 committed and pushed (`d9582ff`). Task 1.3.2 prepared as TB-003 (version 1, proposed for freeze, pending review): image `pgvector/pgvector:0.8.7-pg18-trixie` pinned by multi-architecture digest (PostgreSQL 18.7, pgvector 0.8.7; arm64 native and amd64 emulated runs verified); infrastructure contract, acceptance criteria, 40-minute limit and prompt; acceptance script validated in disposable infrastructure against the starting state, a scratch known-good (12/12, gates 7/7, 21 s) 17 deliberately failing variants and a health-check race control; existing run tooling reused unchanged; no infrastructure implemented, no benchmark executed. |
