@@ -63,13 +63,13 @@ Collections and versioned documents; durable ingestion; LLM-only and RAG chat wi
 - Feature-based frontend (`app` / `features` / `shared`) with the dependency constraints in [§5.2](#52-dependency-rules-approved).
 - Generated **OpenAPI → TypeScript** contracts with CI drift checks; separately typed **SSE** events.
 - **Managed identity provider** plus the application's own resource authorization.
-- Small **LLM Gateway** and separate **embedding provider contract**; no universal model-routing framework.
+- Small **LLM Gateway** and separate **embedding provider contract**; a project-owned **Model Registry** and **Model Router** keep model selection policy separate from provider execution ([§9.5](#95-model-selection-and-routing)); no universal (third-party) model-routing framework.
 - **MCP isolated** from the core RAG pipeline.
 - **Local Docker Compose** and a managed deployment for the portfolio.
 
 ### 1.5 Explicitly excluded complexity
 
-Microservices; Kubernetes; Nx/Turborepo; Next.js; Redux; a universal queue framework; a universal model-routing framework; a distributed multi-agent platform; a dedicated vector database alongside PostgreSQL; enterprise multi-tenancy and billing; mandatory full AWS redeployment; OCR and complex multimodal processing; mandatory four-layer boilerplate for trivial modules.
+Microservices; Kubernetes; Nx/Turborepo; Next.js; Redux; a universal queue framework; a universal (third-party) model-routing framework or routing service; a distributed multi-agent platform; a dedicated vector database alongside PostgreSQL; enterprise multi-tenancy and billing; mandatory full AWS redeployment; OCR and complex multimodal processing; mandatory four-layer boilerplate for trivial modules.
 
 ## 2. System context and container architecture
 
@@ -210,7 +210,7 @@ The backend is one deployable codebase organized into domain-oriented modules pl
 | Shared infrastructure | Responsibility |
 |---|---|
 | **Database** | Engine and session management, unit-of-work/transaction helpers, migrations integration |
-| **LLM** | LLM Gateway and embedding provider contract with provider adapters; captures provider usage and normalized invocation information |
+| **LLM** | LLM Gateway and embedding provider contract with provider adapters; Model Registry and Model Router ([§9.5](#95-model-selection-and-routing)); captures provider usage and normalized invocation information |
 | **Storage** | Object storage port with local and managed adapters |
 | **MCP** | MCP client adapter and MCP server wiring; credentials, allowlists and validation |
 | **Telemetry** | Structured logging, tracing, metrics; records usage, latency, estimated cost and operational events; durable, restricted security audit recording; redaction. Owns no business policy |
@@ -600,7 +600,7 @@ Component responsibilities restate approved requirements; the **Location** colum
 
 | Component | Location | Responsibility | Boundary |
 |---|---|---|---|
-| LLM Gateway | Shared infrastructure (`llm`) | Messages, structured outputs, tool calls, streaming, model configuration, timeouts, bounded retries, budgets; normalized errors and usage (model, input/output tokens, latency, success, estimated cost) | Only component that imports provider SDKs for completions |
+| LLM Gateway | Shared infrastructure (`llm`) | Messages, structured outputs, tool calls, streaming, model configuration, timeouts, bounded retries of the same model, budgets; revalidation of the selected model and mandatory execution policies, atomic budget reservation and usage reconciliation before and after each provider invocation ([§9.5](#95-model-selection-and-routing)); normalized errors and usage (model, input/output tokens, latency, success, estimated cost) | Only component that imports provider SDKs for completions; never switches model or provider on its own; enforces authorization and quota through their owners' contracts, does not own them |
 | Embedding provider contract | Shared infrastructure (`llm`) | Batch embedding with model and dimension metadata | Separate from the LLM Gateway contract |
 | Prompt and context management | conversations, research | Versioned prompt templates; token-budgeted context assembly; history management | Retrieved text is inserted as clearly delimited, untrusted data |
 | Ingestion pipeline | ingestion | Validation, extraction, normalization, structure-aware token chunking with overlap, batch embedding | Runs only in the worker |
@@ -610,6 +610,8 @@ Component responsibilities restate approved requirements; the **Location** colum
 | Agent research workflow | research | Tool registry, bounded loop, explicit state, checkpoints, human approval, observable tool events | Read-only tools; limits on iterations, tool calls, time, tokens and cost |
 | MCP integration | Shared infrastructure (`mcp`) + MCP server entry point | MCP client adapter for restricted external tools; MCP server exposing authorized knowledge to Claude Code | Isolated from the core RAG pipeline |
 | Evaluations and observability | evaluations, telemetry | Dataset runs, metrics, judges, dashboards; traces and usage | Paid runs separate from CI; evaluations do not create user conversations |
+| Model Registry | Shared infrastructure (`llm`) ([ADR-0006](adr/0006-model-registry-and-routing.md)) | Provider-independent model identifiers, capabilities, context limits, data-handling classification, versioned pricing | No provider calls; no selection decisions |
+| Model Router | Shared infrastructure (`llm`) ([ADR-0006](adr/0006-model-registry-and-routing.md)) | Manual selection and authorized automatic routing; model eligibility and remaining-budget evaluation; bounded escalation decisions with recorded reason | No execution, retry or silent fallback; a decision does not authorize spending; task profiles come from the calling use case |
 
 **Accepted — no model-driven tools in ordinary chat.** The LLM-only and chat RAG flows do not expose model-driven tool invocation. Application-controlled operations — retrieval, embedding generation and other internal pipeline steps — remain allowed. Model-driven tool execution exists only in the bounded Agent Research workflow. A tool request unexpectedly generated by the model in ordinary chat is never executed; it is handled as an anomaly.
 
@@ -644,6 +646,38 @@ Each step is measured before the next optimization is kept.
   - server-side authorization on every request, with no access to other users' data.
 - **Deferred to Stage 7:** transport, credential issuance and authentication mechanism for the MCP server.
 - **Minimum (P0):** at least one verified restricted integration; which side (client or server) implements the minimum scenario is **Deferred** to Stage 7.
+
+### 9.5 Model selection and routing
+
+The scope and constraints are **Approved** ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing), 2026-12-05). The component design is **Accepted** in [ADR-0006](adr/0006-model-registry-and-routing.md) (2026-12-05); concrete mechanisms are designed in the stage that implements them (Stage 3 baseline, [§13](#13-deferred-decisions)).
+
+```mermaid
+flowchart LR
+    uc["Use case<br/>(conversations, research, evaluations)"]
+    router["Model Router<br/>selection mode, policy checks,<br/>decision + reason"]
+    registry[("Model Registry<br/>capabilities, limits,<br/>versioned pricing")]
+    gateway["LLM Gateway<br/>revalidate, reserve budget, execute,<br/>retry same model, reconcile usage"]
+    providers[["OpenAI / Anthropic adapters"]]
+    telemetry["Telemetry<br/>requested vs actual model, reason,<br/>tokens, estimated cost, latency"]
+
+    uc -- "task profile + selection mode" --> router
+    router --> registry
+    router -- "decision or typed refusal" --> uc
+    uc -- "decided call" --> gateway
+    gateway --> registry
+    gateway --> providers
+    gateway --> telemetry
+```
+
+- **Responsibilities:** the Model Registry describes models; the Model Router decides which registered model a call uses (or refuses); the LLM Gateway executes a decided call with one provider adapter and never changes the model. Domain modules supply task profiles and own task-level choices (for example which RAG or agent step needs which capability).
+- **Selection modes:** a manual selection is executed as selected or refused, never replaced, and is subject to the same mandatory policy enforcement as automatic routing. Automatic routing applies only under an explicitly selected or authorized policy.
+- **Distinct behaviors:** *routing* chooses the model before a call; *escalation* is a new, bounded and separately accounted routing decision after an unsatisfactory result within the same policy; *retry* repeats the same model after a transient technical failure and is bounded and accounted; *technical fallback* to another model or provider happens only when explicitly configured and authorized, requires a new routing decision and policy enforcement, and follows the no-silent-fallback constraint ([§11.2](#112-principal-failure-scenarios)). The gateway never switches models or providers on its own.
+- **Mandatory policy enforcement:** the router evaluates model eligibility (allowed models, provider and data-handling policies, capabilities, context limits) and remaining budget when selecting; the gateway revalidates the selected model and the mandatory execution policies immediately before each provider invocation. Authorization and quota policy stay owned by Identity and the owning modules ([§11.3](#113-usage-quotas-and-security-audit)); the gateway enforces them through those contracts. Every paid invocation requires an atomic budget reservation and later reconciliation; a routing decision alone does not authorize spending, and concurrent requests cannot bypass budget admission.
+- **LLM-based classifier:** a classifier is itself a model invocation: it runs through the gateway with an explicitly configured, authorized classifier model, never invokes automatic routing recursively, is subject to the same authorization, data-handling, capability and budget constraints, and is accounted. Its output is schema-validated, restricted to allowlisted candidates and cannot override deterministic policy enforcement.
+- **Provider data handling:** both providers' retention, training and data-handling policies are verified before private project data is sent to either; routing, classification, escalation, retry and fallback never bypass the resulting restrictions.
+- **Bounds and accounting:** routing decisions, escalation steps and agent iterations are bounded. Every model call — including routing classification, validation, retries and escalation — is accounted with requested and actual model, routing reason, tokens, estimated cost and latency, and reserved against the budget ([§11.3](#113-usage-quotas-and-security-audit)).
+- **Evidence:** model-reported confidence is not evidence of answer quality. LLM-based and evaluation-driven routing are comparative experiments; strategies are compared on measured quality, task success, latency, tokens, cost and reliability, and kept only where measurements justify them. Advanced adaptive routing is P1.
+- **Agents:** multi-model orchestration assigns models to tasks of the bounded research workflow; it does not make additional multi-agent architectures mandatory ([§9.3](#93-agent-research-boundaries)).
 
 ## 10. Critical data flows
 
@@ -815,6 +849,9 @@ Detailed threat model and controls: [Security](SECURITY.md).
 | Worker crash or stall mid-job | Lease expires; job is reclaimed (at-least-once); idempotent steps prevent duplicate effects; fencing prevents the stale worker from committing |
 | Storage written, database write failed | Orphaned object removed by cleanup after a grace period and a reference recheck |
 | Budget or quota exhausted mid-run | Controlled stop; partial state persisted; clear terminal event |
+| No registered model satisfies the routing policy, or a manual selection violates it | Typed refusal before any provider call; never a silent substitution of another model; the refusal and its reason are recorded |
+| Budget reservation refused for a decided call | Typed refusal before the provider call; a routing decision alone never authorizes spending |
+| Escalation limit reached | The bounded policy stops; the last result is returned or the run fails explicitly; all escalation calls remain accounted |
 | Client disconnects during streaming | Authoritative run state is persisted server-side; the run continues or stops according to the disconnect policy (deferred); the client reconciles through the run-status API |
 | Concurrent costly requests near a quota limit | Atomic budget reservation rejects requests that would exceed the limit; reservations are reconciled against actual usage |
 | Invalid or hallucinated citation IDs | Rejected by citation validation; answer flagged or abstains |
@@ -826,7 +863,8 @@ Accepted responsibility separation:
 
 | Responsibility | Owner |
 |---|---|
-| Capture provider usage and normalized invocation information | LLM Gateway (shared `llm`) |
+| Capture provider usage and normalized invocation information, including requested and actual model and routing reason | LLM Gateway (shared `llm`) |
+| Routing decisions and their reasons | Model Router (shared `llm`), recorded through telemetry |
 | Record usage, latency, estimated cost and operational events | Shared telemetry |
 | Authorization and quota decisions | Identity and application policies of the owning modules |
 | Business policy | Never telemetry |
@@ -834,6 +872,7 @@ Accepted responsibility separation:
 - Concurrent costly operations require atomic admission and budget reservation (or an equivalent concurrency-safe mechanism), followed by reconciliation against actual provider-reported usage. Reservation bounds admission against estimated cost; it does not guarantee an exact upper bound on external billing, because estimates, in-flight work and delayed provider accounting can differ from final charges.
 - Significant security events (for example authorization failures, quota abuse, tool denials, deletions) are written to controlled, durable, restricted-access audit persistence — not only to ordinary operational logs.
 - No new backend module is introduced for these responsibilities.
+- Every paid model invocation — including routing classification, retries, escalation and an authorized fallback — is admitted through this reservation by the LLM Gateway, which enforces the Identity and module quota contracts rather than owning them ([§9.5](#95-model-selection-and-routing)).
 - **Deferred:** reservation and reconciliation mechanism (Stage 2–3), audit persistence schema and access model (Stage 2 and Stage 9).
 
 ### 11.4 Observability
@@ -928,6 +967,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Non-persistent chat RAG execution contract for evaluations, reusing the real RAG pipeline | Stage 8 |
 | MCP minimum scenario (client or server side); MCP server transport, credential issuance and authentication | Stage 7 |
 | Multi-agent topology for the comparative experiment | Stage 7 |
+| Model Registry storage and pricing-update procedure; routing policy representation and authorization; task-profile contract; escalation triggers and limits ([§9.5](#95-model-selection-and-routing), [ADR-0006](adr/0006-model-registry-and-routing.md)) | Stage 3 (baseline), Stages 6–8 (extensions) |
 | Production TLS policy and managed connection pooler compatibility of the database connection ([§4.6](#46-composition-and-dependency-injection)) | Stage 10 |
 | Security Lab placement in the UI | UI implementation |
 | Hosting providers and object storage provider | Stage 10 (verification) |

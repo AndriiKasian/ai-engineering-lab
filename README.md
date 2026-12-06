@@ -10,6 +10,7 @@ An AI Knowledge & Research Assistant built as an applied AI engineering portfoli
 - **Documents** — secure upload (PDF, Markdown, TXT), versioning, durable ingestion and indexing.
 - **Agent Research** — bounded, read-only research runs with an observable tool trace; a single-agent workflow compared against a multi-agent variant.
 - **Evaluations** — reproducible retrieval, answer, citation and groundedness measurements, provider comparisons and security experiments.
+- **Model selection and routing** — a provider-independent model registry, manual model selection and policy-bounded automatic routing with token and cost accounting, compared across models by measured quality, latency and cost.
 - **Access** — an authenticated private workspace and an isolated, bounded public demo on sanitized or synthetic data.
 
 ## Engineering tracks

@@ -28,8 +28,9 @@ ADRs record **why** a significant architectural decision was made, which alterna
 | [ADR-0003](0003-llm-gateway-native-sdks-first.md) | Provider-independent LLM Gateway with native SDKs before orchestration frameworks | Accepted | Approved |
 | [ADR-0004](0004-generated-api-contracts.md) | Generated OpenAPI-to-TypeScript contracts with CI drift enforcement | Accepted | Approved |
 | [ADR-0005](0005-async-database-access.md) | Asynchronous database access with SQLAlchemy 2 and psycopg 3 | Accepted | Approved |
+| [ADR-0006](0006-model-registry-and-routing.md) | Project-owned Model Registry and Model Router in front of the LLM Gateway | Accepted | Approved |
 
-The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision.
+The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision. ADR-0006 separates model selection policy from provider execution for the Automatic Model Routing scope; it was accepted with clarifications (mandatory policy enforcement, budget reservation, LLM-based classifier, fallback and escalation, provider data handling) on 2026-12-05.
 
 ## Expected future ADRs
 

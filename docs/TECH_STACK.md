@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3; model registry and routing scope and ADR-0006 recorded (2026-12-05) |
 | Version | 1.5 |
 | Last updated | 2026-12-05 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
@@ -89,9 +89,10 @@ General rules:
 |---|---|---|---|---|---|
 | Official OpenAI SDK | First LLM provider behind the LLM Gateway | Native SDK first, before frameworks | Approved | 3 | Model IDs pending verification |
 | OpenAI embeddings | First embedding provider behind the embedding contract | Same provider for the baseline | Approved | 5 | Model and dimensions pending verification |
-| Official Anthropic SDK | Second LLM provider behind the LLM Gateway | Required for provider comparison and completion | Approved | 8 | Model IDs pending verification |
+| Official Anthropic SDK | Second LLM provider behind the LLM Gateway | Required for routing across providers, provider comparison and completion | Approved | 3 | Adapter added immediately after the OpenAI adapter (moved from Stage 8, 2026-12-05); model IDs and data-handling settings pending verification |
 | tiktoken | Token counting for budgets and chunking | Accurate counts where the tokenizer is supported | Approved (where supported) | 3 | Other providers use estimates or provider-reported counts; measured vs estimated values are distinguished |
-| Universal model-routing framework | Cross-provider routing | Small gateway contract is sufficient | Out of scope | — | — |
+| Project-owned Model Registry and Model Router | Model metadata (identifiers, capabilities, context limits, versioned pricing), manual selection and policy-bounded automatic routing (P0, approved 2026-12-05) | Routing is a learning objective and must stay explainable, provider-independent and policy-enforced | Approved (scope and design, [ADR-0006](adr/0006-model-registry-and-routing.md)) | 3, 6–8 | Implemented in project code with no new dependency; model IDs and prices pending verification at implementation ([Architecture §9.5](ARCHITECTURE.md#95-model-selection-and-routing)) |
+| Universal model-routing framework or third-party routing service | Cross-provider routing delegated to an external framework or gateway | The project-owned router is sufficient and keeps policy enforcement in application code | Out of scope | — | Not the project-owned router above |
 
 ## 6. Document processing
 

@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
-| Status | Approved (Stage 0, Block 0.1) |
-| Version | 1.0 |
-| Last updated | 2026-12-02 |
-| Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) |
+| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05 |
+| Version | 1.1 |
+| Last updated | 2026-12-05 |
+| Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
 Requirements are defined in the [Project Brief](PROJECT_BRIEF.md); this document defines **when** and **in what order** they are delivered. Progress is recorded only in [Project Status](PROJECT_STATUS.md).
@@ -15,10 +15,36 @@ Requirements are defined in the [Project Brief](PROJECT_BRIEF.md); this document
 
 | Item | Value |
 |---|---|
-| Baseline effort | 220 hours (Stages −1 to 12) |
-| Reserve | 60 hours |
-| Planning scenario | 280 hours |
+| Baseline effort | 243.5 hours (Stages −1 to 12): the original 220-hour baseline plus 23.5 hours for Automatic Model Routing ([§1.1](#11-revision-2026-12-05-automatic-model-routing)) |
+| Reserve | 60 hours (unchanged) |
+| Planning scenario | 303.5 hours |
 | Nature | Planning estimates — not a hard cap and not hours that must be consumed |
+
+### 1.1 Revision 2026-12-05: Automatic Model Routing
+
+The developer approved Automatic Model Routing as mandatory P0 scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)). No other approved scope is reduced to keep the 220-hour baseline, and the reserve is not used to absorb new scope. The developer accepted the revised estimates on 2026-12-05 (baseline 243.5 hours, reserve 60 hours, planning scenario 303.5 hours) and, in the same review, moved the Anthropic adapter and baseline budget-aware routing into Stage 3 without changing the 243.5-hour baseline. The table shows the final allocation; "Moved" is approved hours re-placed between stages, not new hours.
+
+| Stage | Original h | Moved h | Already included (not re-counted) | Additional implementation h | Additional learning h | Additional total h | Revised h |
+|---|---:|---:|---|---:|---:|---:|---:|
+| 3 LLM Engineering | 14 | +2.0 | LLM Gateway, model configuration, usage capture (model, tokens, latency, success, estimated cost), budgets; **moved in from Stage 8:** Anthropic adapter (2.0 h of Stage 8's original hours) | 6.5 — Model Registry with versioned pricing; Model Router with manual selection, authorized rule-based routing and mandatory policy enforcement before every provider call; baseline budget-aware routing with atomic budget reservation and usage reconciliation (1.0 h moved from Stage 6's additional hours); requested vs actual model and routing reason in usage; tests | 1.5 — model selection and capabilities, routing strategies, token accounting and cost engineering (D) | 8.0 | 24.0 |
+| 6 RAG Engineering | 24 | — | Token budgets and context limits | 1.5 — extension of the Stage 3 routing and budget mechanisms to RAG workloads (retrieved context, context limits, embedding costs, per-step model choice); tests | 0.5 | 2.0 | 26.0 |
+| 7 Agents & MCP | 30 | — | Agent loop, limits and budgets; single- vs multi-agent comparison setup | 3.5 — per-task model selection in the research workflow; bounded escalation; multi-model agent orchestration within the single-agent-first policy; tests | 1.0 — escalation and orchestration trade-offs | 4.5 | 34.5 |
+| 8 Evaluations & Observability | 22 | −2.0 | Evaluation runner, OpenAI vs Anthropic and agent comparisons, cost and latency reporting (Anthropic adapter moved to Stage 3) | 5.5 — routing-strategy comparison harness; LLM-based routing experiment; evaluation-driven routing experiment; cost–quality analysis across models | 0.5 — cross-model evaluation design beyond the existing provider comparison | 6.0 | 26.0 |
+| 11 AI Coding Automation Benchmark | 12 | — | Benchmark protocol, baseline vs optimized comparison | 1.5 — Claude Code model selection and task allocation experiments under Track B | 0.5 | 2.0 | 14.0 |
+| 12 AI System Design & Interviews | 14 | — | Scale, reliability and cost trade-offs | — | 1.0 — consolidation of routing architecture into system design and interview material | 1.0 | 15.0 |
+| **Total** | **116** | **0** | | **18.5** | **5.0** | **23.5** | **139.5** |
+
+Allocation history: the first proposal (2026-12-05) placed the Anthropic adapter in Stage 8 and budget-aware routing in Stage 6, giving Stage 3 = 21, Stage 6 = 27 and Stage 8 = 28 hours (M1 at 55, M2 at 122 hours). The approved allocation above moves 2.0 original hours (Stage 8 → 3) and 1.0 additional hour (Stage 6 → 3); totals are unchanged.
+
+Assumptions:
+
+- Learning hours cover only competencies that are new or deepened ([Learning Roadmap §3](LEARNING_ROADMAP.md#3-competencies-and-required-depth)). The existing LLM competency already includes model selection and token/cost limits at D depth, so it is extended, not counted again; knowledge checks of the block protocol are part of the hours above, not separate.
+- Implementation hours include tests, security negative tests for routing policy (Security T30–T32) and documentation for the feature in its stage. The Stage 9 security review covers routing within its existing hours; Stages −1 to 2, 4, 5, 9 and 10 are unchanged.
+- The Anthropic adapter is delivered in Stage 3 immediately after the OpenAI adapter, so routing and multi-model orchestration span both providers from Stage 3. The 2.0 hours re-placed from Stage 8 are a planning allocation of Stage 8's original estimate, which did not itemize the adapter; an overrun is absorbed under [§4](#4-scope-change-and-reserve-usage-principles), not by cutting scope.
+- Atomic budget reservation and usage reconciliation refine the budgets already in Stage 3; their hours come from the re-placed 1.0 hour of budget-aware routing. Concrete mechanisms are designed in Stage 3.
+- Before private project data is sent to either provider, their retention, training and data-handling policies are verified ([Security](SECURITY.md)); this is part of the Stage 3 hours.
+- Advanced adaptive routing (P1) is not estimated and is added only with a demonstrated benefit.
+- Real-provider routing experiments are small and budgeted; their paid usage is outside these hours.
 
 ## 2. Capacity and delivery approach
 
@@ -29,7 +55,7 @@ The following update was approved after the Project Brief v2.0 baseline and supe
 - **Target development capacity:** 40–45 hours per week, subject to actual availability.
 - The approved project scope is preserved.
 - The B/P/D learning depth is preserved (see [Learning Roadmap](LEARNING_ROADMAP.md)).
-- The 220-hour baseline and 60-hour reserve remain planning estimates, not mandatory hours to consume.
+- The baseline (220 hours, revised to 243.5 hours with Automatic Model Routing) and the 60-hour reserve remain planning estimates, not mandatory hours to consume.
 - Scope is not reduced automatically when estimates are exceeded.
 
 ### Delivery approach
@@ -46,10 +72,10 @@ Forecasts are derived from planned hours and target capacity. They are **estimat
 
 | Scenario | Hours | At 45 h/week | At 40 h/week |
 |---|---:|---:|---:|
-| Baseline | 220 | ≈ 4.9 weeks | 5.5 weeks |
-| Baseline + reserve | 280 | ≈ 6.2 weeks | 7.0 weeks |
+| Baseline | 243.5 | ≈ 5.4 weeks | ≈ 6.1 weeks |
+| Baseline + reserve | 303.5 | ≈ 6.7 weeks | ≈ 7.6 weeks |
 
-The original forecast of 8.8–11.2 weeks at 25 hours/week is superseded by the capacity update.
+Before the 2026-12-05 revision the forecast was 4.9–5.5 weeks (baseline, 220 h) and 6.2–7.0 weeks (with reserve, 280 h). The original forecast of 8.8–11.2 weeks at 25 hours/week is superseded by the capacity update.
 
 ### Forecasting assumptions
 
@@ -84,27 +110,29 @@ The approved sequence is linear: each stage builds on the outputs of the previou
 | 0 | Documentation & Governance | 5 | 6 | |
 | 1 | Application Foundation | 16 | 22 | |
 | 2 | Identity & Access | 12 | 34 | |
-| 3 | LLM Engineering | 14 | 48 | **M1** |
-| 4 | Document Ingestion | 20 | 68 | |
-| 5 | Embeddings & Vector Search | 20 | 88 | |
-| 6 | RAG Engineering | 24 | 112 | **M2** |
-| 7 | Agents & MCP | 30 | 142 | |
-| 8 | Evaluations & Observability | 22 | 164 | **M3** |
-| 9 | Security & Reliability | 16 | 180 | |
-| 10 | Deployment & Portfolio | 14 | 194 | **M4** |
-| 11 | AI Coding Automation Benchmark | 12 | 206 | Track B completion |
-| 12 | AI System Design & Interviews | 14 | 220 | **M5** |
-| — | Reserve | 60 | 280 | |
+| 3 | LLM Engineering | 24 | 58 | **M1** |
+| 4 | Document Ingestion | 20 | 78 | |
+| 5 | Embeddings & Vector Search | 20 | 98 | |
+| 6 | RAG Engineering | 26 | 124 | **M2** |
+| 7 | Agents & MCP | 34.5 | 158.5 | |
+| 8 | Evaluations & Observability | 26 | 184.5 | **M3** |
+| 9 | Security & Reliability | 16 | 200.5 | |
+| 10 | Deployment & Portfolio | 14 | 214.5 | **M4** |
+| 11 | AI Coding Automation Benchmark | 14 | 228.5 | Track B completion |
+| 12 | AI System Design & Interviews | 15 | 243.5 | **M5** |
+| — | Reserve | 60 | 303.5 | |
+
+Stages 3, 6, 7, 8, 11 and 12 include the Automatic Model Routing additions of [§1.1](#11-revision-2026-12-05-automatic-model-routing).
 
 ## 6. Milestones
 
 | Milestone | Cumulative hours | Reached at end of | Meaning |
 |---|---:|---|---|
-| M1 | 48 | Stage 3 | AI application foundation |
-| M2 | 112 | Stage 6 | RAG platform |
-| M3 | 164 | Stage 8 | Agents and evaluations |
-| M4 | 194 | Stage 10 | Portfolio release |
-| M5 | 220 | Stage 12 | Completion |
+| M1 | 58 | Stage 3 | AI application foundation with both providers, including model registry, manual selection, rule-based and baseline budget-aware routing, mandatory policy enforcement and token/cost accounting |
+| M2 | 124 | Stage 6 | RAG platform |
+| M3 | 184.5 | Stage 8 | Agents and evaluations, including measured routing and cross-model comparisons |
+| M4 | 214.5 | Stage 10 | Portfolio release |
+| M5 | 243.5 | Stage 12 | Completion |
 
 ## 7. Stages
 
@@ -156,15 +184,15 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Brief reference:** [§5.8](PROJECT_BRIEF.md#58-identity-and-access).
 - **Depends on:** Stage 1.
 
-### Stage 3 — LLM Engineering (14 h, cumulative 48 h) — M1
+### Stage 3 — LLM Engineering (24 h, cumulative 58 h) — M1
 
-- **Objective:** a working LLM-only assistant built on a provider-isolating gateway.
-- **Deliverables:** SDK and LLM Gateway; prompts; structured outputs; persistence; SSE; usage; error handling; LLM-only Workspace.
-- **Acceptance:** M1 — AI application foundation.
-- **Brief reference:** [§5.3](PROJECT_BRIEF.md#53-conversations-and-llm), [§5.9](PROJECT_BRIEF.md#59-api-and-streaming).
+- **Objective:** a working LLM-only assistant built on a provider-isolating gateway with policy-bounded model selection.
+- **Deliverables:** LLM Gateway contract; OpenAI adapter, then the Anthropic adapter (after verifying both providers' retention, training and data-handling policies); provider-independent Model Registry (identifiers, capabilities, context limits, versioned pricing); Model Router with manual selection, automatic rule-based routing and baseline budget-aware routing; mandatory policy enforcement before every provider call (allowed models, provider and data handling, capabilities, context limits, authorization and quota through their owners' contracts, budget), including for manual selection; atomic budget reservation and usage reconciliation for every paid invocation; token and cost accounting for every call (requested and actual model, routing reason, tokens, estimated cost, latency); prompts; structured outputs; persistence; SSE; error handling; LLM-only Workspace.
+- **Acceptance:** M1 — AI application foundation with both providers; manual selection is executed as selected or refused, never replaced; automatic routing runs only under an explicitly selected or authorized policy; concurrent requests cannot exceed the budget; routing policy negative tests pass.
+- **Brief reference:** [§5.3](PROJECT_BRIEF.md#53-conversations-and-llm), [§5.9](PROJECT_BRIEF.md#59-api-and-streaming), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 2.
 
-### Stage 4 — Document Ingestion (20 h, cumulative 68 h)
+### Stage 4 — Document Ingestion (20 h, cumulative 78 h)
 
 - **Objective:** secure, durable, versioned document ingestion.
 - **Deliverables:** collections; schema; secure upload and storage; PDF/Markdown/TXT parsing; normalization and chunking; durable jobs and worker; versioning; Documents UI; tests.
@@ -172,7 +200,7 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Brief reference:** [§5.1](PROJECT_BRIEF.md#51-knowledge-sources-and-documents), [§5.2](PROJECT_BRIEF.md#52-ingestion).
 - **Depends on:** Stage 3.
 
-### Stage 5 — Embeddings & Vector Search (20 h, cumulative 88 h)
+### Stage 5 — Embeddings & Vector Search (20 h, cumulative 98 h)
 
 - **Objective:** indexed documents with a measured retrieval baseline.
 - **Deliverables:** embedding provider and batching; pgvector exact cosine search; filters; HNSW; full-text search and RRF; retrieval baseline and experiments.
@@ -180,32 +208,32 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Brief reference:** [§5.4](PROJECT_BRIEF.md#54-retrieval-and-rag).
 - **Depends on:** Stage 4.
 
-### Stage 6 — RAG Engineering (24 h, cumulative 112 h) — M2
+### Stage 6 — RAG Engineering (26 h, cumulative 124 h) — M2
 
 - **Objective:** grounded, cited, access-controlled answers.
-- **Deliverables:** RAG baseline; context builder; citations; token budgets; hybrid search, reranking and query rewriting; abstention; access control; RAG UI and source viewer; tests.
+- **Deliverables:** RAG baseline; context builder; citations; token budgets; hybrid search, reranking and query rewriting; abstention; access control; extension of the Stage 3 routing and budget mechanisms to RAG workloads (retrieved context, context limits, embedding costs); RAG UI and source viewer; tests.
 - **Acceptance:** M2 — RAG platform.
-- **Brief reference:** [§5.4](PROJECT_BRIEF.md#54-retrieval-and-rag).
+- **Brief reference:** [§5.4](PROJECT_BRIEF.md#54-retrieval-and-rag), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 5.
 
-### Stage 7 — Agents & MCP (30 h, cumulative 142 h)
+### Stage 7 — Agents & MCP (34.5 h, cumulative 158.5 h)
 
 - **Objective:** bounded agentic research and a verified MCP integration.
-- **Deliverables:** native tools, loop, state and limits; LangChain/LangGraph; research agent and trace; checkpoints and human-in-the-loop; MCP client/server; multi-agent comparison setup; UI and tests.
-- **Acceptance:** bounded single-agent research workflow with traces; at least one verified restricted MCP integration; single-agent vs multi-agent comparison set up on equivalent research tasks with documented criteria.
-- **Scope note:** single-agent workflow and the comparative experiment are P0; additional production multi-agent capabilities are P1 and added only where evidence justifies them; a distributed multi-agent platform is out of scope (see [Project Brief §5.5](PROJECT_BRIEF.md#55-agent-research)).
-- **Brief reference:** [§5.5](PROJECT_BRIEF.md#55-agent-research), [§5.6](PROJECT_BRIEF.md#56-mcp).
+- **Deliverables:** native tools, loop, state and limits; LangChain/LangGraph; research agent and trace; checkpoints and human-in-the-loop; model selection for individual agent tasks; bounded model escalation; multi-model agent orchestration; MCP client/server; multi-agent comparison setup; UI and tests.
+- **Acceptance:** bounded single-agent research workflow with traces, per-task model decisions and bounded escalation recorded and accounted; at least one verified restricted MCP integration; single-agent vs multi-agent comparison set up on equivalent research tasks with documented criteria.
+- **Scope note:** single-agent workflow and the comparative experiment are P0; additional production multi-agent capabilities are P1 and added only where evidence justifies them; a distributed multi-agent platform is out of scope (see [Project Brief §5.5](PROJECT_BRIEF.md#55-agent-research)). Multi-model orchestration uses different models for tasks of the bounded workflow; it does not make additional multi-agent architectures mandatory ([§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)).
+- **Brief reference:** [§5.5](PROJECT_BRIEF.md#55-agent-research), [§5.6](PROJECT_BRIEF.md#56-mcp), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 6.
 
-### Stage 8 — Evaluations & Observability (22 h, cumulative 164 h) — M3
+### Stage 8 — Evaluations & Observability (26 h, cumulative 184.5 h) — M3
 
 - **Objective:** reproducible, measured quality comparisons with real observability.
-- **Deliverables:** dataset and runner; retrieval, answer and citation metrics; LLM judge; Ragas; Anthropic provider; model and agent comparisons; Langfuse/OpenTelemetry; dashboard and regression.
-- **Acceptance:** M3 — agents and evaluations, including measured single-agent vs multi-agent results (quality, task success, latency, tokens, estimated cost, reliability, orchestration complexity); a negative result is valid evidence.
-- **Brief reference:** [§5.7](PROJECT_BRIEF.md#57-evaluations), [§5.10](PROJECT_BRIEF.md#510-usage-and-observability).
+- **Deliverables:** dataset and runner; retrieval, answer and citation metrics; LLM judge; Ragas; provider and model comparisons (OpenAI vs Anthropic) and agent comparisons; cross-model evaluation; comparative routing experiments (rule-based vs LLM-based vs evaluation-driven routing); cost–quality optimization; Langfuse/OpenTelemetry; dashboard and regression.
+- **Acceptance:** M3 — agents and evaluations, including measured single-agent vs multi-agent results (quality, task success, latency, tokens, estimated cost, reliability, orchestration complexity) and measured routing-strategy comparisons on the same criteria; a negative result is valid evidence.
+- **Brief reference:** [§5.7](PROJECT_BRIEF.md#57-evaluations), [§5.10](PROJECT_BRIEF.md#510-usage-and-observability), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 7.
 
-### Stage 9 — Security & Reliability (16 h, cumulative 180 h)
+### Stage 9 — Security & Reliability (16 h, cumulative 200.5 h)
 
 - **Objective:** a reviewed and tested security posture with documented residual risks.
 - **Deliverables:** threat model review; web/API/LLM audit; auth, upload, scans and quotas; injection, leakage, poisoning, tool and MCP tests; Security Lab and report.
@@ -213,7 +241,7 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Brief reference:** [§10](PROJECT_BRIEF.md#10-security-requirements-high-level).
 - **Depends on:** Stage 8.
 
-### Stage 10 — Deployment & Portfolio (14 h, cumulative 194 h) — M4
+### Stage 10 — Deployment & Portfolio (14 h, cumulative 214.5 h) — M4
 
 - **Objective:** a safely deployed system and portfolio release.
 - **Deliverables:** Docker; managed database, storage, API, worker and web; CI/CD; isolated demo; health checks and monitoring; IAM/S3 practice; polish; portfolio-ready README and screenshots.
@@ -221,18 +249,18 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Brief reference:** [§8](PROJECT_BRIEF.md#8-public-portfolio-and-demo-requirements).
 - **Depends on:** Stage 9.
 
-### Stage 11 — AI Coding Automation Benchmark (12 h, cumulative 206 h)
+### Stage 11 — AI Coding Automation Benchmark (14 h, cumulative 228.5 h)
 
 - **Objective:** a measured comparison of baseline and optimized Claude Code workflows.
-- **Deliverables:** final comparable baseline and optimized experiments; quality gates; report.
+- **Deliverables:** final comparable baseline and optimized experiments; Claude Code model selection and task allocation experiments; quality gates; report.
 - **Acceptance:** Track B completion.
 - **Brief reference:** [§2](PROJECT_BRIEF.md#2-engineering-tracks).
 - **Depends on:** Stage 10 and Track B evidence accumulated since Stage 0.
 
-### Stage 12 — AI System Design & Interviews (14 h, cumulative 220 h) — M5
+### Stage 12 — AI System Design & Interviews (15 h, cumulative 243.5 h) — M5
 
 - **Objective:** independent, defensible understanding of the whole system.
-- **Deliverables:** ML fundamentals; RAG, agent and security design; scale, reliability and cost; trade-offs; interview simulation and English presentation.
+- **Deliverables:** ML fundamentals; RAG, agent and security design; model routing architecture; scale, reliability and cost; trade-offs; interview simulation and English presentation.
 - **Acceptance:** M5 — completion (see [completion criteria](PROJECT_BRIEF.md#14-success-and-completion-criteria)).
 - **Depends on:** Stage 11.
 
@@ -241,6 +269,7 @@ Every stage additionally requires: all required checks actually run and passing,
 | Concern | Start | Integration across stages |
 |---|---|---|
 | **Track A** — AI & LLM Systems | Stage 1 | Stages 3–8 build the AI capabilities; Stages 9–10 harden and deploy them; Stage 12 consolidates design understanding |
+| **Model selection and routing** | Stage 3 | Gateway contract, OpenAI and Anthropic adapters, registry, manual selection, rule-based and baseline budget-aware routing, mandatory policy enforcement, atomic budget reservation and accounting in Stage 3; RAG-specific extension of routing and budgets in Stage 6; agent task selection, bounded escalation and multi-model orchestration in Stage 7; comparative routing experiments and cross-model evaluation in Stage 8; Claude Code model experiments in Stage 11; consolidation in Stage 12 |
 | **Track B** — AI Coding Automation | Stage 0 | Baseline `CLAUDE.md` in Stage 0; measured task data recorded throughout; rules, skills, hooks, subagents, MCP and headless/CI review added incrementally when justified; final benchmark in Stage 11 |
 | **Security** | Stage 0 | Initial threat model in Stage 0; updated whenever trust boundaries change (auth, uploads, LLM, retrieval, agents, MCP, deployment); consolidated review in Stage 9 |
 | **Evaluations** | Early | Instrumentation from the first LLM features; retrieval experiments from Stage 5; full evaluation stage in Stage 8 |

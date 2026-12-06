@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
-| Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2) |
-| Version | 1.0 |
-| Last updated | 2026-12-02 (§11 and documentation table updated in Block 0.2; document references updated in Blocks 0.3–0.5) |
+| Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2; Automatic Model Routing scope approved 2026-12-05) |
+| Version | 1.1 |
+| Last updated | 2026-12-05 (Automatic Model Routing added as P0 and clarified on acceptance: §5.11, §11, §12, §13, §14, §15) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
 | Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
@@ -37,6 +37,7 @@ Both tracks start early, run throughout implementation and produce artifacts and
 - Record tokens (where available), estimated cost, time, human interventions, correction iterations, quality-gate pass rate and task success.
 - Incrementally add concise modular rules, focused skills (backend, API contract, review, security), deterministic hooks, one or two specialized subagents where justified, MCP and controlled headless/CI review.
 - Compare equivalent tasks under a documented model, configuration and criteria; account for variability and small sample sizes.
+- Experiment with Claude Code model selection and task allocation (which model and effort for which task) under the same measurement protocol (P0, approved 2026-12-05; Stage 11).
 - Keep only automation that proves useful. Do not report fabricated savings. No unbounded autonomous loops.
 - Proven practices are intended to transfer to future projects.
 
@@ -94,6 +95,7 @@ The **Security Lab** may be a subsection of Evaluations rather than a fifth navi
 - A separate embedding provider contract.
 - OpenAI is the first provider; Anthropic is the second. Both are required for completion.
 - Capture model, input/output tokens, latency, success and estimated cost; distinguish measured from estimated values.
+- Model selection and routing are defined in [§5.11](#511-model-selection-and-routing).
 
 ### 5.4 Retrieval and RAG
 
@@ -163,6 +165,43 @@ The **Security Lab** may be a subsection of Evaluations rather than a fifth navi
 - Instrument early and redact sensitive data.
 - Ragas, Langfuse and OpenTelemetry are added after a minimal baseline, where useful.
 
+### 5.11 Model selection and routing
+
+Approved by the developer on 2026-12-05 as a mandatory **P0** part of both the implementation and the learning program.
+
+**P0 capabilities:**
+
+- **Model Registry:** provider-independent model identifiers, capabilities, context limits and versioned pricing information.
+- **Manual Model Selection.**
+- **Automatic Model Routing**, with **rule-based routing** as the baseline.
+- **LLM-based routing** as a bounded comparative experiment.
+- **Model escalation** in a bounded scenario.
+- **Token accounting and cost tracking** for every model call.
+- **Budget-aware routing.**
+- **Cross-model evaluation.**
+- **Evaluation-driven routing** as a comparative experiment.
+- **Multi-model agent orchestration.**
+
+**P1:** advanced adaptive routing, only where a measured benefit is demonstrated.
+
+**Constraints:**
+
+- Model selection policy is separate from provider-specific execution adapters; OpenAI and Anthropic are supported without hardcoding the architecture to either provider.
+- Routing, escalation, retry and technical fallback are distinct behaviors.
+- Automatic routing is an explicitly selected or authorized policy, never a silent override of a manually selected model. No silent provider or model fallback ([Architecture §11.2](ARCHITECTURE.md#112-principal-failure-scenarios)).
+- Allowed models, provider and data-handling policies, capabilities, context limits, authorization and budget constraints are enforced before every provider invocation; direct or manual model selection does not bypass this enforcement. Authorization and quota policy stay owned by Identity and the owning application modules.
+- Every paid invocation requires an atomic budget reservation and later reconciliation with actual usage; a routing decision alone does not authorize spending, and concurrent requests cannot bypass budget admission.
+- Technical fallback (only when explicitly configured and authorized) and escalation each require a new bounded, accounted routing decision; the LLM Gateway never switches model or provider on its own. Retry repeats the same model and is bounded and accounted.
+- An LLM-based routing classifier is itself a model invocation: it runs through the LLM Gateway with an explicitly configured and authorized classifier model, never invokes automatic routing recursively, is subject to the same constraints and accounting, and returns schema-validated output restricted to allowlisted candidates that cannot override deterministic policy enforcement.
+- The retention, training and data-handling policies of both providers are verified before private project data is sent to either; routing, classification, escalation and fallback never bypass these restrictions.
+- Routing, escalation and agent iterations are bounded.
+- All model calls are accounted, including classification, validation, retries and escalation. Each call records requested and actual model, routing reason, token usage, estimated cost and latency.
+- Model-reported confidence is not sufficient evidence of answer quality.
+- Strategies are compared using measured quality, task success, latency, token consumption, cost and reliability; no improvement is claimed without evidence.
+- The single-agent-first policy ([§5.5](#55-agent-research)) is preserved: multi-model orchestration does not make additional multi-agent architectures mandatory.
+
+Responsibilities of the Model Registry, Model Router and LLM Gateway: [Architecture §9.5](ARCHITECTURE.md#95-model-selection-and-routing) and [ADR-0006](adr/0006-model-registry-and-routing.md) (accepted); stage placement: [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md#5-stage-overview).
+
 ## 6. Data and datasets
 
 - **First real private dataset:** the project owner's own engineering documentation — plans, architecture documents, ADRs, specifications and AI coding reports. Representative questions: current checkpoint, decision rationale, next steps and cross-document comparisons.
@@ -222,10 +261,10 @@ This section is a concise summary of approved architectural constraints. Detaile
 - **Repository:** monorepo with `apps/web`, `apps/api`, `packages/api-contract`, `evaluations`, `infra`, `scripts`, `docs`, `.claude`, `.github/workflows`; folders created as needed; `corepack pnpm` for JavaScript, `uv` for Python.
 - **Contracts:** FastAPI/Pydantic → OpenAPI → generated TypeScript package; separately typed SSE events.
 - **Data:** PostgreSQL for relational data, pgvector and full-text search; object storage for original files.
-- **AI:** native provider SDKs first (OpenAI first, Anthropic second) behind a small LLM Gateway and a separate embedding contract; LangChain/LangGraph after the native baseline; MCP isolated from the core RAG pipeline.
+- **AI:** native provider SDKs first (OpenAI first, Anthropic second) behind a small LLM Gateway and a separate embedding contract; a project-owned Model Registry and Model Router keep model selection policy separate from provider execution ([§5.11](#511-model-selection-and-routing)); LangChain/LangGraph after the native baseline; MCP isolated from the core RAG pipeline.
 - **Stack baseline:** React/TypeScript/Vite frontend and Python/FastAPI backend; the complete approved library list, including optional and candidate technologies, is maintained in [Tech Stack](TECH_STACK.md).
 - **Deployment:** local Docker Compose; managed deployment for the portfolio with hosting providers as candidates.
-- **Not required or not used:** microservices, Kubernetes, Nx/Turborepo, Next.js, Redux, a universal queue framework, a universal model-routing framework, a distributed multi-agent platform.
+- **Not required or not used:** microservices, Kubernetes, Nx/Turborepo, Next.js, Redux, a universal queue framework, a universal (third-party) model-routing framework — the project-owned router of [§5.11](#511-model-selection-and-routing) is not such a framework — and a distributed multi-agent platform.
 
 ## 12. Scope and priorities
 
@@ -243,6 +282,9 @@ This section is a concise summary of approved architectural constraints. Detaile
 | Comparative single-agent vs multi-agent experiment | P0 — required for completion (see [§5.5](#55-agent-research)) |
 | Additional production multi-agent capabilities | P1 — only where justified by evidence |
 | Distributed multi-agent platform | Out of scope |
+| Model Registry, manual selection, automatic rule-based and budget-aware routing, bounded escalation, token and cost accounting, cross-model evaluation, multi-model agent orchestration | P0 (see [§5.11](#511-model-selection-and-routing)) |
+| LLM-based routing and evaluation-driven routing | P0 — bounded comparative experiments |
+| Advanced adaptive routing | P1 — only with a demonstrated benefit |
 | DOCX support | Planned extension |
 | AWS RDS/ECS/Fargate/CloudWatch/Bedrock | Awareness or justified extension |
 | Ragas, Langfuse, OpenTelemetry | Added after a minimal baseline, where useful |
@@ -283,8 +325,8 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/TECH_STACK.md`](TECH_STACK.md) | Approved |
 | [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Approved |
 | [`docs/SECURITY.md`](SECURITY.md) | Approved |
-| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0004 approved |
-| [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates; no benchmark executed yet |
+| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0006 approved |
+| [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates, run tooling; baseline tasks TB-001 to TB-003 frozen and executed once each with recorded results (see the [benchmark index](benchmarks/README.md)); no optimized runs or comparisons yet |
 | Root `README.md`, `CLAUDE.md` | [`README.md`](../README.md) approved for the current documentation stage (Block 0.5); portfolio README in Stage 10; [`CLAUDE.md`](../CLAUDE.md) approved as the minimal Track B baseline |
 
 Planned ADR topics: modular monolith, monorepo, frontend/backend boundaries, storage/jobs/versioning, LLM gateway, retrieval/RAG, agents/MCP, API/streaming, auth/security, evaluations/observability, testing, deployment and automation.
@@ -295,6 +337,7 @@ The project is complete when all of the following are demonstrated with real evi
 
 - Working private workflow and safe public demo workflow.
 - LLM Gateway with both providers (OpenAI and Anthropic).
+- Model Registry, manual model selection and policy-bounded automatic routing with token and cost accounting; bounded escalation; cross-model evaluation and measured comparison of routing strategies, including the LLM-based and evaluation-driven experiments (a negative result is valid evidence); multi-model agent orchestration within the bounded research workflow.
 - Document versioning and indexing.
 - Embeddings, hybrid search, reranking, RAG and validated citations.
 - Bounded LangGraph research workflow.
@@ -321,7 +364,7 @@ Additional conditions:
 | Category | Items |
 |---|---|
 | **Approved** | Everything in §1–§14 unless listed below |
-| **Resolved after baseline** | Multi-agent scope (2026-12-02) — see [§5.5](#55-agent-research). Architecture review decisions from Block 0.2 — see [Project Status](PROJECT_STATUS.md#resolved-decisions) and [Architecture](ARCHITECTURE.md) |
+| **Resolved after baseline** | Multi-agent scope (2026-12-02) — see [§5.5](#55-agent-research). Architecture review decisions from Block 0.2 — see [Project Status](PROJECT_STATUS.md#resolved-decisions) and [Architecture](ARCHITECTURE.md). Automatic Model Routing scope (2026-12-05) — see [§5.11](#511-model-selection-and-routing); revised effort estimates (243.5-hour baseline, 60-hour reserve) and stage placement approved, and the component design accepted in [ADR-0006](adr/0006-model-registry-and-routing.md), on 2026-12-05 ([Implementation Roadmap](IMPLEMENTATION_ROADMAP.md#1-planning-baseline)) |
 | **Candidates** | Supabase Auth (identity provider); Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage (portfolio hosting); Import Linter and dependency-cruiser (boundary enforcement); fetch-based SSE client or fetch-event-source |
 | **Pending verification at implementation** | Python 3.12 vs 3.13 (compatibility check); exact library versions and model IDs; hosting prices, streaming, worker and pgvector support; database schema and endpoint details |
 | **Implementation proposals (not separately approved)** | Security Lab placement; historical citation lifecycle after deletion (deletion itself follows the accepted logical-deletion and cleanup design in [Architecture §7.6](ARCHITECTURE.md#76-authorized-deletion-and-cleanup)) |

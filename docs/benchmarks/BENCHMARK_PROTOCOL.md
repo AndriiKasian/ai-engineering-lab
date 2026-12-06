@@ -192,7 +192,7 @@ A failed or partial task is never reported as a successful optimization because 
 - **Stage 0:** this protocol and the minimal `CLAUDE.md` establish Track B. No benchmark has been executed and no measurements exist; Stage 0 documentation work is not retroactively treated as baseline evidence.
 - **Early implementation (from Stage 1):** baseline measurements on several representative small tasks.
 - **Stages 1–10:** optimizations introduced incrementally after suitable baseline evidence exists, each measured before being kept.
-- **Stage 11:** consolidates the controlled comparison, quality gates and final report ([Implementation Roadmap — Stage 11](../IMPLEMENTATION_ROADMAP.md#stage-11--ai-coding-automation-benchmark-12-h-cumulative-206-h)).
+- **Stage 11:** consolidates the controlled comparison, quality gates and final report ([Implementation Roadmap — Stage 11](../IMPLEMENTATION_ROADMAP.md#stage-11--ai-coding-automation-benchmark-14-h-cumulative-2285-h)).
 - Approved Track B scope and effort estimates are unchanged.
 
 ## 9. Privacy and security
