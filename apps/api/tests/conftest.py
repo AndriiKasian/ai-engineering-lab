@@ -1,4 +1,4 @@
-"""Shared test fixtures."""
+"""Fixtures shared by the unit and integration test suites."""
 
 import os
 from pathlib import Path

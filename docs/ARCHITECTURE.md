@@ -4,12 +4,12 @@
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
 | Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review) |
-| Version | 1.3 |
-| Last updated | 2026-12-03 |
+| Version | 1.4 |
+| Last updated | 2026-12-05 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** only the backend foundation of Stage 1, Block 1.2 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`) and the process-level `GET /health` endpoint (`app/api/`). Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
+**Implementation state:** the backend foundation of Stage 1 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`), the process-level `GET /health` endpoint (`app/api/`) and, from Task 1.3.3, the shared database infrastructure (`app/infrastructure/database/`: async engine, pool, session factory, request-scoped session dependency and the HTTP database error boundary; [§4.6](#46-composition-and-dependency-injection)). There are no migrations, ORM models or tables yet. Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
 
 ### Decision labels
 
@@ -318,6 +318,18 @@ flowchart TB
 - FastAPI's dependency injection is used at the HTTP edge (request-scoped session, authenticated principal, services). No separate DI container framework is required.
 - Tests replace adapters (LLM, embeddings, storage, identity) at the composition root.
 - **Accepted — database access ([ADR-0005](adr/0005-async-database-access.md)):** asynchronous SQLAlchemy 2 with psycopg 3. Each process's composition root owns one `AsyncEngine` and session factory, used within that process's event loop and disposed at shutdown; an independent `AsyncSession` per request, job or unit of work. Transaction ownership is unchanged ([§4.7](#47-transaction-ownership)). Migrations run separately with their own credentials; the runtime role has no migration privileges.
+
+**Database infrastructure as implemented in Task 1.3.3** (`app/infrastructure/database/`; implementation details of ADR-0005, not new decisions):
+
+| Aspect | Implementation |
+|---|---|
+| Ownership and lifespan | `create_app()` registers a lifespan per application. At startup it calls `create_database()`, which validates the URL and creates the engine and an `async_sessionmaker(expire_on_commit=False)` **without connecting**; the resulting `Database` is stored on that application's state. Once the engine exists it is disposed on every exit path: shutdown, failure to register it, failure while running. If creating the session factory fails, the engine is disposed before the error is raised. No import-time engine and no module-level database state; each application instance has its own engine |
+| Startup requirement | `AIEL_DATABASE_URL` is required when the API server starts (lifespan), not when the application or its OpenAPI document is built. A reachable database is **not** required: connections are opened on first use, and `GET /health` never touches the database. There is no readiness endpoint, schema creation or migration at startup |
+| Pool and timeouts | `pool_size=5`, `max_overflow=5` (at most 10 connections per process), `pool_timeout=30` s, `pool_pre_ping=True`; connection timeout 10 s and server-side `statement_timeout` 30 s, passed as explicit connection parameters (a use case that needs longer uses `SET LOCAL statement_timeout` in its own transaction). SQL echo off; `hide_parameters=True` |
+| Sessions and transactions | The `DatabaseSession` dependency (`Depends(get_session, scope="function")`) gives each request a new `AsyncSession` and closes it when the endpoint returns, raises or is cancelled — before the response body is sent. The dependency never commits: the use case owns the transaction (`async with session.begin()`); anything uncommitted is rolled back on close. A streaming endpoint that needs the database while streaming manages its own session |
+| Configuration validation (two levels) | `Settings` validates the URL **shape** for every process ([Engineering Standards §3.6](ENGINEERING_STANDARDS.md#36-configuration-and-secrets)). The database infrastructure validates **runtime-specific requirements** when the engine is created: the URL must parse identically with SQLAlchemy's own parser and `urllib.parse` (no silent re-interpretation), must use the `postgresql+psycopg` dialect, must name the user and port explicitly, and its query must not set `host`, `hostaddr`, `port`, `user`, `password`, `passfile`, `dbname`, `service`, `connect_timeout` or `options`. The URL is never rewritten |
+| libpq environment and service files | Deployment configuration is trusted. The explicit connection target (host, port, user, database from the URL; `hostaddr` passed as empty so the driver connects to the resolved URL host, ignoring `PGHOSTADDR`) and the explicit timeouts take precedence over `PG*` environment variables and service files (verified with `PGHOSTADDR`, `PGSERVICE`/`PGSERVICEFILE`, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGOPTIONS`, `PGCONNECT_TIMEOUT`). Remaining supported settings, notably TLS (`PGSSLMODE`, certificates) and credentials when the URL has no password (`PGPASSWORD`, `PGPASSFILE`), may come from the environment or a service file. The production TLS policy and compatibility with a managed connection pooler (which may reject startup `options`) are verified during deployment (Stage 10) |
+| Errors | Configuration failures raise `DatabaseConfigurationError` with fixed messages and no exception chain. SQLAlchemy and psycopg exceptions raised while an HTTP request is handled are caught by a registered exception handler that logs class names, SQLSTATE and the invalidation flag only and returns a generic `500`; limitations and required future boundaries are listed in [Security §5](SECURITY.md#5-application-security) and [Engineering Standards §3.5](ENGINEERING_STANDARDS.md#35-retries-and-errors) |
 
 ### 4.7 Transaction ownership
 
@@ -916,6 +928,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Non-persistent chat RAG execution contract for evaluations, reusing the real RAG pipeline | Stage 8 |
 | MCP minimum scenario (client or server side); MCP server transport, credential issuance and authentication | Stage 7 |
 | Multi-agent topology for the comparative experiment | Stage 7 |
+| Production TLS policy and managed connection pooler compatibility of the database connection ([§4.6](#46-composition-and-dependency-injection)) | Stage 10 |
 | Security Lab placement in the UI | UI implementation |
 | Hosting providers and object storage provider | Stage 10 (verification) |
 

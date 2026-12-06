@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.3 |
-| Last updated | 2026-12-03 |
+| Version | 1.4 |
+| Last updated | 2026-12-05 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -107,7 +107,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 ### 3.4 Async I/O, timeouts and cancellation
 
-- Runtime database access is asynchronous ([ADR-0005](adr/0005-async-database-access.md)): one engine per process, owned by its composition root and used only within that process's event loop; one `AsyncSession` per request, job or unit of work, never shared between concurrent tasks; relationships are loaded explicitly. Migrations run separately and may use a synchronous engine.
+- Runtime database access is asynchronous ([ADR-0005](adr/0005-async-database-access.md)): one engine per process, owned by its composition root and used only within that process's event loop; one `AsyncSession` per request, job or unit of work, never shared between concurrent tasks; relationships are loaded explicitly. Migrations run separately and may use a synchronous engine. The engine sets a 10 s connection timeout and a 30 s server-side statement timeout; pool waits are bounded at 30 s ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)). A longer statement is set explicitly with `SET LOCAL statement_timeout` inside its own transaction.
 - Async code must not block the event loop. CPU-bound or blocking work (for example PDF parsing) runs in the worker or in an explicit thread/process executor.
 - **Every outbound call has an explicit timeout.** No unbounded waits on providers, storage, the identity provider or MCP servers.
 - Cancellation must propagate: cancellation exceptions are never swallowed, and long operations check cancellation at safe points.
@@ -118,6 +118,8 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 - Retries are bounded, use backoff with jitter, apply only to errors classified as transient, and only to idempotent operations. SDK built-in retries and Tenacity retries must not be stacked unintentionally.
 - Errors are normalized: domain/application errors carry a stable machine-readable code; the API layer maps them to HTTP. Stack traces, provider messages, SQL and internal identifiers are never returned to clients.
 - Failures are logged once, at the boundary that handles them, with a correlation ID.
+- **Database exceptions** (SQLAlchemy and psycopg) can quote the host, port, user name, database name, SQL text and values echoed by PostgreSQL; `hide_parameters` only stops SQLAlchemy from rendering bound parameters. They must never reach clients, logs or tracebacks unhandled. Implemented for HTTP requests (Task 1.3.3): a registered exception handler logs only exception class names, SQLSTATE and the connection-invalidated flag (`describe_database_error`), never the message, arguments, SQL or traceback, and returns a generic `500`; it runs after the request session has closed, never retries or commits, and leaves unrelated exceptions unchanged.
+- **Every other database execution context needs its own safe error boundary before it is introduced:** SSE and other streaming bodies (an exception after the response has started bypasses the HTTP handler), background tasks, worker jobs, the MCP server, scripts and lifespan work. Code must not wrap a database exception in another exception (as `__cause__`/`__context__` or in an `ExceptionGroup`) on a path that reaches logs, because the current boundary matches only the raised exception's own type. Explicitly enabling `sqlalchemy` or `psycopg` debug logging bypasses the boundary and is allowed only locally with synthetic data.
 
 ### 3.6 Configuration and secrets
 
@@ -125,6 +127,8 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 - Secrets come only from the environment or the hosting platform's secret store. They never appear in code, fixtures, logs, error messages, frontend bundles or public Git.
 - Secret settings are typed as `SecretStr`. `SecretStr` alone does not protect diagnostics: configuration errors never echo rejected values (of any setting), carry no validation context or original exception, and settings-source failures are reported by exception type only. Every secret setting has negative tests with synthetic markers, including real process startup. This does not cover traceback-local or process-memory inspection.
 - `.env.example` (and other templates) contain placeholders only; real `.env` files are git-ignored.
+- **Database configuration is validated at two levels.** `Settings` checks the shape of `AIEL_DATABASE_URL` for every process. The database infrastructure checks runtime-specific requirements when a process creates its engine: SQLAlchemy parser consistency, the `postgresql+psycopg` dialect, an explicit user name and port, and no query parameters that would override the connection target, credentials or timeouts. Both levels report fixed messages only. A process that uses the database requires the URL at its composition root when it starts serving, not when it is constructed.
+- Deployment configuration (process environment, `PG*` variables, libpq service and password files) is trusted. Explicit connection target and timeout parameters take precedence over it; TLS and credential settings may come from it ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)).
 - Frontend build-time variables are public by definition and must never contain secrets.
 
 ### 3.7 Logging and telemetry
@@ -216,7 +220,7 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 | Test type | Purpose | Boundaries | Runs | From stage |
 |---|---|---|---|---|
 | Backend unit | Domain rules, use cases, validation, error mapping | No network, no real database; provider and storage adapters replaced at the composition root | Every change, CI | 1 |
-| Backend integration | Repositories, migrations, transactions, job claiming, vector and full-text queries, authorization inside queries | Real PostgreSQL with pgvector (Docker); mocked LLM providers | Every change, CI | 1 |
+| Backend integration | Repositories, migrations, transactions, job claiming, vector and full-text queries, authorization inside queries | Real PostgreSQL with pgvector (Docker); mocked LLM providers | Every change touching database code, CI (CI from Block 1.6) | 1 |
 | Frontend unit/component | Hooks, state machines, rendering of states, safe rendering | Vitest + RTL; network mocked at the client boundary | Every change, CI | 1 |
 | End-to-end | Critical user flows across web and API | Playwright against the local stack with mocked providers | CI for critical flows | 1+ |
 | API contract | OpenAPI and generated TypeScript in sync; SSE event schemas | Regenerate and diff | Every change, CI | 1 |
@@ -225,6 +229,8 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 | Deterministic mocked-provider | LLM, embedding and agent flows with scripted provider responses, including failures and malformed output | No real provider calls | Every change, CI | 3+ |
 | Real-provider checks | Verify actual provider behavior, streaming and structured outputs | Small, bounded, budgeted | Manually or on an explicit trigger — never per commit | 3+ |
 | AI evaluations | Retrieval, answer, citation, groundedness and agent quality on versioned datasets | Paid, controlled workflow | Explicit runs with recorded configuration | 5–8 |
+
+**Running the backend suites (from Task 1.3.3).** `uv run --locked pytest` runs `tests/unit` only; unit tests need no database. The integration suite runs explicitly: `AIEL_TEST_DATABASE_URL=postgresql+psycopg://… uv run --locked pytest tests/integration`. Without the variable every integration test fails (it is never silently skipped). It runs against a **disposable** PostgreSQL only — a separate Compose project with a unique project name, an unused loopback port and synthetic credentials in a scratch env file — never against a development database, and the project is removed with `down -v` afterwards. Tests create objects only in their own `aiel_it_<random>` schema and drop it. Until a dedicated test role exists, the suite connects as the disposable instance's bootstrap superuser (it needs `CREATE SCHEMA` and `pg_terminate_backend`) under [Security exception SE-01](SECURITY.md#9-residual-risks-and-security-exceptions), which applies to isolated disposable integration tests only and is not an approved application role; least-privilege integration tests are added when the runtime and migration roles are introduced.
 
 No coverage percentage is mandated. Coverage reports may be produced as information; the gate is that critical scenarios below are tested.
 
@@ -266,7 +272,7 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 | Python types | Static type checking | mypy (Approved) | `uv run mypy` | Yes | 1 | Blocking |
 | TypeScript lint and format | Static analysis | ESLint, Prettier (Approved) | `corepack pnpm` scripts | Yes | 1 | Blocking |
 | TypeScript types | Type checking | TypeScript compiler (Approved) | `corepack pnpm` typecheck script | Yes | 1 | Blocking |
-| Backend unit and integration tests | Test suite | pytest, pytest-asyncio, PostgreSQL + pgvector container (Approved) | `uv run pytest` with local Docker Compose | Yes | 1 | Blocking |
+| Backend unit and integration tests | Test suite | pytest, pytest-asyncio, PostgreSQL + pgvector container (Approved) | `uv run --locked pytest` (unit); `AIEL_TEST_DATABASE_URL=… uv run --locked pytest tests/integration` against a disposable Compose project ([§6.1](#61-test-types)) | Yes | 1 | Blocking |
 | Frontend tests | Test suite | Vitest, RTL (Approved) | `corepack pnpm` test script | Yes | 1 | Blocking |
 | End-to-end critical flows | Browser tests | Playwright (Approved) | `corepack pnpm` E2E script | Yes | 1+ | Blocking for designated critical flows |
 | Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |

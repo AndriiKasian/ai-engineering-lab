@@ -1,9 +1,13 @@
 """Tests for the API composition root."""
 
 import os
+import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -138,12 +142,12 @@ def test_factory_raises_on_invalid_configuration(
         create_app()
 
 
-def _run_isolated_uvicorn(
+def _isolated_uvicorn_command(
     tmp_path: Path, environment: dict[str, str], dotenv: str | bytes | None
-) -> subprocess.CompletedProcess[str]:
-    """Run the real ``uvicorn --factory`` CLI in a fully isolated child process.
+) -> tuple[list[str], dict[str, str]]:
+    """Prepare the real ``uvicorn --factory`` CLI for a fully isolated child process.
 
-    The in-process ``.env`` redirect from ``tests/unit/conftest.py`` does not reach
+    The in-process ``.env`` redirect from ``tests/conftest.py`` does not reach
     a child interpreter, so the child instead runs a copy of the ``app`` package
     placed in ``tmp_path``. ``ENV_FILE_PATH`` is derived from the package location,
     so in the child it resolves to ``tmp_path / ".env"`` and the real
@@ -162,19 +166,30 @@ def _run_isolated_uvicorn(
     elif dotenv is not None:
         (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
 
+    command = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "--factory",
+        "app.main_api:create_app",
+        "--app-dir",
+        str(tmp_path),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "0",
+    ]
+    return command, env
+
+
+def _run_isolated_uvicorn(
+    tmp_path: Path, environment: dict[str, str], dotenv: str | bytes | None
+) -> subprocess.CompletedProcess[str]:
+    """Run isolated Uvicorn to completion (for startups that are expected to fail)."""
+    command, env = _isolated_uvicorn_command(tmp_path, environment, dotenv)
     # Fixed argv without a shell; only test-controlled paths are interpolated.
     return subprocess.run(  # noqa: S603
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "--factory",
-            "app.main_api:create_app",
-            "--app-dir",
-            str(tmp_path),
-            "--port",
-            "0",
-        ],
+        command,
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -255,3 +270,88 @@ def test_uvicorn_startup_failure_does_not_disclose_secrets(
     assert variable in result.stderr
     assert SYNTHETIC_MARKER not in result.stderr
     assert SYNTHETIC_MARKER not in result.stdout
+
+
+# --- database lifecycle at runtime startup ------------------------------------
+
+
+def _unused_loopback_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port: int = sock.getsockname()[1]
+    return port
+
+
+def test_uvicorn_startup_requires_database_url(tmp_path: Path) -> None:
+    result = _run_isolated_uvicorn(tmp_path, {}, None)
+
+    assert result.returncode != 0
+    assert "Application startup failed" in result.stderr
+    assert "DatabaseConfigurationError: AIEL_DATABASE_URL is required" in result.stderr
+
+
+def test_uvicorn_rejects_ambiguous_database_url_without_disclosure(
+    tmp_path: Path,
+) -> None:
+    # Valid for Settings; SQLAlchemy would move the marker into the host name.
+    url = f"postgresql+psycopg://u:x@{SYNTHETIC_MARKER}@localhost/aiel"
+
+    result = _run_isolated_uvicorn(tmp_path, {"AIEL_DATABASE_URL": url}, None)
+
+    assert result.returncode != 0
+    assert "Application startup failed" in result.stderr
+    assert "not parsed consistently" in result.stderr
+    assert SYNTHETIC_MARKER not in result.stderr
+    assert SYNTHETIC_MARKER not in result.stdout
+
+
+def test_uvicorn_starts_and_stops_while_the_database_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    """Startup needs the configuration, not a reachable database.
+
+    Nothing listens on the configured loopback port. The server serves
+    ``/health`` and shuts down cleanly (engine disposed in the lifespan) on
+    SIGINT. No database connection is attempted, so no error is logged.
+    """
+    port = _unused_loopback_port()
+    url = f"postgresql+psycopg://u:{SYNTHETIC_MARKER}@127.0.0.1:{port}/aiel"
+    command, env = _isolated_uvicorn_command(tmp_path, {"AIEL_DATABASE_URL": url}, None)
+    # Fixed argv without a shell; only test-controlled paths are interpolated.
+    process = subprocess.Popen(  # noqa: S603
+        command,
+        cwd=tmp_path,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    output: list[str] = []
+    try:
+        assert process.stdout is not None
+        bound: re.Match[str] | None = None
+        deadline = time.monotonic() + 30
+        while bound is None and time.monotonic() < deadline:
+            line = process.stdout.readline()
+            if not line:
+                break
+            output.append(line)
+            bound = re.search(r"Uvicorn running on http://127\.0\.0\.1:(\d+)", line)
+        assert bound is not None, "".join(output)
+        response = httpx.get(f"http://127.0.0.1:{bound.group(1)}/health", timeout=10)
+        process.send_signal(signal.SIGINT)
+        remaining, _ = process.communicate(timeout=30)
+        output.append(remaining)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+    log = "".join(output)
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert process.returncode == 0
+    assert "Application startup complete" in log
+    assert "Application shutdown complete" in log
+    assert "Traceback" not in log
+    assert SYNTHETIC_MARKER not in log

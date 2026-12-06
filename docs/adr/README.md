@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Index, conventions and template for Architecture Decision Records (ADRs) |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.1 |
-| Last updated | 2026-12-03 |
+| Version | 1.2 |
+| Last updated | 2026-12-05 |
 | Related | [Architecture](../ARCHITECTURE.md) · [Tech Stack](../TECH_STACK.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) |
 
 ADRs record **why** a significant architectural decision was made, which alternatives were considered and what consequences follow. The current design itself is described in [Architecture](../ARCHITECTURE.md); ADRs do not duplicate it.
@@ -29,7 +29,7 @@ ADRs record **why** a significant architectural decision was made, which alterna
 | [ADR-0004](0004-generated-api-contracts.md) | Generated OpenAPI-to-TypeScript contracts with CI drift enforcement | Accepted | Approved |
 | [ADR-0005](0005-async-database-access.md) | Asynchronous database access with SQLAlchemy 2 and psycopg 3 | Accepted | Approved |
 
-The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1).
+The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision.
 
 ## Expected future ADRs
 

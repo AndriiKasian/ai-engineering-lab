@@ -210,3 +210,11 @@ The approved policy ([ADR-0005](../docs/adr/0005-async-database-access.md),
 runtime and migration roles with least privilege; later tasks introduce those roles and the
 corresponding `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL` settings. Do not
 configure the application with the bootstrap superuser.
+
+Test-only exception (Task 1.3.3, accepted 2026-12-05 as [Security exception SE-01](../docs/SECURITY.md#9-residual-risks-and-security-exceptions)): the API integration suite
+(`apps/api/tests/integration`) connects as the bootstrap superuser of a **separate,
+disposable** Compose project with synthetic credentials, because it creates and drops its
+own schemas and terminates its own test connections. It is never run against this
+checkout's development database. The exception is not an approved application runtime
+role; once dedicated runtime and migration roles exist, least-privilege integration tests
+are added for them.

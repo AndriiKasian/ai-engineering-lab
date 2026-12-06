@@ -4,11 +4,11 @@
 |---|---|
 | Purpose | Canonical source for the threat model, security controls, verification strategy, residual risks and security lifecycle |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.1 |
-| Last updated | 2026-12-03 |
+| Version | 1.2 |
+| Last updated | 2026-12-05 |
 | Related | [Architecture](ARCHITECTURE.md) · [Engineering Standards](ENGINEERING_STANDARDS.md) · [Project Brief §10](PROJECT_BRIEF.md#10-security-requirements-high-level) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
-**Control status:** only the Stage 1 backend foundation exists (application factory, typed settings, `GET /health`); no control in this document has been implemented or verified as a control yet. Approval of this document approves the threat model and required controls; it does not implement them. **Every control in this document is Planned.** A control becomes *Implemented* only when it exists in code, and *Verified* only when its listed test or check has actually run and passed. Status changes are recorded in this document and in [Project Status](PROJECT_STATUS.md).
+**Control status:** only the Stage 1 backend foundation exists (application factory, typed settings, `GET /health`, the async database engine and sessions); no control in this document has been implemented or verified as a control yet. Narrow, verified building blocks are recorded in [§8.1](#81-verified-implementation-evidence-not-control-status) without changing any control status. Approval of this document approves the threat model and required controls; it does not implement them. **Every control in this document is Planned.** A control becomes *Implemented* only when it exists in code, and *Verified* only when its listed test or check has actually run and passed. Status changes are recorded in this document and in [Project Status](PROJECT_STATUS.md).
 
 Security requirements are defined in the [Project Brief](PROJECT_BRIEF.md#10-security-requirements-high-level); architecture and trust boundaries in [Architecture](ARCHITECTURE.md#23-principal-trust-boundaries); coding-level rules in [Engineering Standards](ENGINEERING_STANDARDS.md). This document does not repeat them in full.
 
@@ -88,7 +88,8 @@ Uses the approved boundaries TB1–TB7 from [Architecture §2.3](ARCHITECTURE.md
 | Secrets | Server-side only; environment or platform secret store; never in Git, fixtures, logs, errors or frontend bundles; Gitleaks in CI; rotation on suspected exposure | T10 |
 | Supply chain | Committed lockfiles (`uv.lock`, `pnpm-lock.yaml`); pinned package manager via Corepack; pip-audit and `corepack pnpm audit`; Dependabot; review of new dependencies (maintenance, scope, license) | T11 |
 | Rate limiting and resource abuse | Per-principal rate limits and quotas; request and upload size limits; timeouts on all outbound calls; concurrency-safe admission and budget reservation. For anonymous public demo access, per-session limits alone are insufficient: a demo-wide resource and cost budget with abuse protection is also required (mechanisms deferred to Stages 2–3 and 10; no new infrastructure dependency is assumed) | T12, T24, T26 |
-| Secure configuration and least privilege | Separate database roles for migrations and runtime once deployed; storage credentials limited to the project bucket/prefix; debug features off outside development; health endpoint reveals no internals | T13 |
+| Secure configuration and least privilege | Separate database roles for migrations and runtime once deployed; storage credentials limited to the project bucket/prefix; debug features off outside development; health endpoint reveals no internals. The database connection target and timeouts come from explicit configuration that the process environment cannot silently redirect; deployment configuration is trusted; the production TLS policy is set and verified at deployment | T13 |
+| Database error disclosure | Database exceptions never reach clients, logs or tracebacks unhandled; every database execution context (HTTP requests, streaming, background tasks, worker, MCP server, scripts) has a safe error boundary before it is introduced ([Engineering Standards §3.5](ENGINEERING_STANDARDS.md#35-retries-and-errors)) | T10, T28 |
 
 ## 6. AI security
 
@@ -166,6 +167,16 @@ Not every threat can be fully verified by an automated negative test; where that
 | T28 | TB1, TB3 | Sensitive content or tokens in logs, traces or external observability tools | Leakage to operators or third parties | Content excluded by default; central redaction; restricted trace access; provider data-handling verification for external observability services | AT: redaction; CC/MR: when Langfuse or OpenTelemetry exporters are added | 1, 8 | Medium | Debug sessions may capture content; must be time-limited and local |
 | T29 | — | Missing or tamperable audit trail | Undetected abuse | Durable, restricted audit persistence for significant events | IT: audit write and access; MR: access review | 2, 9 | Medium | Single-operator project; audit access reviewed manually |
 
+### 8.1 Verified implementation evidence (not control status)
+
+Narrow evidence produced by implemented code. It supports, but does not complete, the listed controls; their status stays **Planned**.
+
+| Related threats | Evidence | Verified by | Not covered |
+|---|---|---|---|
+| T10 | Settings diagnostics (validation errors, settings-source failures, settings debug logging, Uvicorn startup output) contain no synthetic secret (Task 1.3.1) | Unit and real Uvicorn tests with synthetic markers | Traceback locals, process memory, Gitleaks, log redaction |
+| T10, T28 | Database configuration errors use fixed messages without exception chains. SQLAlchemy and psycopg exceptions during HTTP requests are answered with a generic `500` and logged as class names, SQLSTATE and invalidation flag only, also with debug mode on; values echoed by PostgreSQL (a rejected value, a database name in a connection error) did not appear in responses or Uvicorn logs; a wrong password did not appear in error output (Task 1.3.3) | Unit tests, real Uvicorn processes with captured logs, integration tests against a disposable PostgreSQL 18.7, mutation checks | Exceptions after a response has started (SSE, streaming bodies, background tasks); database errors wrapped in other exceptions or in an `ExceptionGroup`; worker, MCP server, scripts and lifespan work; explicitly enabled `sqlalchemy`/`psycopg` debug logging; connection and statement errors outside HTTP, which can contain host, port, user name, database name and echoed values; traceback locals and process memory |
+| T13 | The database URL cannot redirect the connection through query parameters; `PGHOSTADDR`, `PGSERVICE`/`PGSERVICEFILE`, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGOPTIONS` and `PGCONNECT_TIMEOUT` did not change the connection target or timeouts; TLS settings from the environment are honored (Task 1.3.3) | Integration tests against a disposable instance | Least-privilege runtime and migration roles (not created yet); production TLS policy and managed pooler compatibility (Stage 10); TLS and credential settings from a trusted but misconfigured environment |
+
 ## 9. Residual risks and security exceptions
 
 Known limitations accepted with the controls above:
@@ -177,12 +188,13 @@ Known limitations accepted with the controls above:
 - **Anonymous demo abuse** can only be limited, not prevented; the demo-wide budget caps its cost impact.
 - **Identity provider, hosting platforms and Claude Code environments** are partly outside project control.
 - **Small evaluation samples** limit the strength of security and quality conclusions.
+- **Trusted deployment configuration.** The process environment and libpq service and password files are trusted for TLS and credential settings; a misconfigured environment can weaken TLS for the database connection.
 
 Security exceptions follow the [exception process](ENGINEERING_STANDARDS.md#73-exception-process) and are listed here:
 
 | ID | Rule | Scope | Rationale | Compensating control | Owner | Expiry / review |
 |---|---|---|---|---|---|---|
-| — | None recorded | — | — | — | — | — |
+| SE-01 | Least-privilege database roles ([T13](#8-threats-controls-and-verification), [ADR-0005](adr/0005-async-database-access.md)) | Only the API integration suite (`apps/api/tests/integration`) against an isolated, disposable PostgreSQL Compose project with synthetic credentials. **Not an approved application runtime or migration role** | The suite creates and drops its own schemas and terminates its own connections; dedicated runtime and migration roles do not exist yet | Disposable project removed with its volume after each run; never run against the development database; credentials synthetic and not committed ([`infra/README.md`](../infra/README.md#bootstrap-role-not-the-application-credential)) | Developer (accepted 2026-12-05) | When dedicated runtime and migration roles are introduced: add least-privilege integration tests for them and narrow or remove this exception |
 
 ## 10. Security lifecycle
 

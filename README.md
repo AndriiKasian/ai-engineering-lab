@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint and tests) is implemented and verified. No business features, database, authentication or frontend exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) and the asynchronous database engine, connection pool and session infrastructure are implemented and verified with unit and real-PostgreSQL integration tests. No migrations, database schema, business features, authentication or frontend exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
@@ -43,6 +43,20 @@ Details and decision status: [Architecture](docs/ARCHITECTURE.md) · [Tech Stack
 | [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Coding, testing, quality gates, Definition of Done |
 | [Security](docs/SECURITY.md) | Threat model and planned controls |
 | [Benchmarks](docs/benchmarks/README.md) | Track B baseline and benchmark protocol |
+
+## Local backend development
+
+Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is described in [`apps/api/.env.example`](apps/api/.env.example) (copy it to the git-ignored `apps/api/.env`); the local database stack in [`infra/README.md`](infra/README.md).
+
+| Purpose | Command |
+|---|---|
+| Install the locked environment | `uv sync --locked` |
+| Quality gates | `uv lock --check`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, and `git diff --check` from the repository root |
+| Serve the API | `uv run --locked uvicorn --factory app.main_api:create_app` |
+
+- **Startup requires `AIEL_DATABASE_URL`** (format `postgresql+psycopg://user:password@host:port/database`, with explicit user name and port). The database itself does not need to be reachable: connections are opened on first use, and `GET /health` never touches the database. Building the application or its OpenAPI document does not need the setting.
+- **Unit tests** (`uv run --locked pytest`) need no database; the default run covers `tests/unit` only.
+- **Integration tests** run explicitly against a disposable PostgreSQL with synthetic credentials, never against a development database: start a separate Compose project with a unique project name, an unused loopback port and a scratch env file, then run `AIEL_TEST_DATABASE_URL=postgresql+psycopg://… uv run --locked pytest tests/integration`, and remove the project with `docker compose -p <name> … down -v`. Details: [`apps/api/tests/integration/conftest.py`](apps/api/tests/integration/conftest.py) and [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 
 ## Development approach
 
