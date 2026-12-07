@@ -1,0 +1,7 @@
+/* Global stylesheet: infrastructure imports only (Task 1.4.3 prerequisites).
+   The approved design tokens and theme (UI Design Specification §3) are added
+   by the application shell implementation, not here. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
