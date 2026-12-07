@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review) |
-| Version | 1.4 |
-| Last updated | 2026-12-05 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.2 |
+| Version | 1.5 |
+| Last updated | 2026-12-07 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -424,6 +424,8 @@ apps/web/src/
     ├── lib/            # utilities
     └── config/
 ```
+
+**Implemented so far (Task 1.4.2, accepted):** `src/app` holds the bootstrap (`main.tsx`) and the central route configuration (`routes.ts`) for React Router 8 Data Mode. That configuration is used by `createBrowserRouter` in production and by `createMemoryRouter` in tests. `src/app` also holds a root layout, a root error boundary, Not Found and a minimal Workspace route, and `/` redirects to `/workspace`. The `features` and `shared` directories are created with their first module; until then, minimal route components live in `app`. Other sections are registered as routes when their features are implemented. The root error boundary renders a generic message without exception details; production-safe error reporting is part of the Telemetry work.
 
 The four primary sections — **Workspace**, **Documents**, **Agent Research**, **Evaluations** — are approved. Security Lab placement (subsection of Evaluations or a separate section) remains an implementation decision. The conceptual layout is **Accepted**; exact feature folder names are finalized at implementation.
 
