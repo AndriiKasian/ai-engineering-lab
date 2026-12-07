@@ -9,7 +9,7 @@
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
-**Implementation state:** the backend foundation of Stage 1 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`), the process-level `GET /health` endpoint (`app/api/`) and, from Task 1.3.3, the shared database infrastructure (`app/infrastructure/database/`: async engine, pool, session factory, request-scoped session dependency and the HTTP database error boundary; [§4.6](#46-composition-and-dependency-injection)). There are no migrations, ORM models or tables yet. Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
+**Implementation state:** the backend foundation of Stage 1 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`), the process-level `GET /health` endpoint (`app/api/`) and, from Task 1.3.3, the shared database infrastructure (`app/infrastructure/database/`: async engine, pool, session factory, request-scoped session dependency and the HTTP database error boundary; [§4.6](#46-composition-and-dependency-injection)) and, from Task 1.3.4, the migration foundation (Alembic in `apps/api/migrations/`, the declarative base and shared metadata, a short-lived migration engine and an empty baseline revision; [§4.6](#46-composition-and-dependency-injection)). There are no ORM models or application tables yet. Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
 
 ### Decision labels
 
@@ -331,6 +331,19 @@ flowchart TB
 | libpq environment and service files | Deployment configuration is trusted. The explicit connection target (host, port, user, database from the URL; `hostaddr` passed as empty so the driver connects to the resolved URL host, ignoring `PGHOSTADDR`) and the explicit timeouts take precedence over `PG*` environment variables and service files (verified with `PGHOSTADDR`, `PGSERVICE`/`PGSERVICEFILE`, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGOPTIONS`, `PGCONNECT_TIMEOUT`). Remaining supported settings, notably TLS (`PGSSLMODE`, certificates) and credentials when the URL has no password (`PGPASSWORD`, `PGPASSFILE`), may come from the environment or a service file. The production TLS policy and compatibility with a managed connection pooler (which may reject startup `options`) are verified during deployment (Stage 10) |
 | Errors | Configuration failures raise `DatabaseConfigurationError` with fixed messages and no exception chain. SQLAlchemy and psycopg exceptions raised while an HTTP request is handled are caught by a registered exception handler that logs class names, SQLSTATE and the invalidation flag only and returns a generic `500`; limitations and required future boundaries are listed in [Security §5](SECURITY.md#5-application-security) and [Engineering Standards §3.5](ENGINEERING_STANDARDS.md#35-retries-and-errors) |
 
+**Migrations as implemented in Task 1.3.4** (`apps/api/alembic.ini`, `apps/api/migrations/`, `app/infrastructure/database/base.py` and `migrations.py`; implementation details of ADR-0005, not new decisions):
+
+| Aspect | Implementation |
+|---|---|
+| Execution | Alembic 1.20.1 command line, run separately from `apps/api` (`uv run --locked alembic …`); `migrations/env.py` is the migration composition root. The API lifespan neither imports Alembic nor creates, checks or migrates the schema (verified) |
+| Credentials | Online commands (`upgrade`, `downgrade`, `current`, `check`, `revision --autogenerate`, …) require `AIEL_MIGRATION_DATABASE_URL` (environment or `apps/api/.env`); without it they fail, even when `AIEL_DATABASE_URL` is set — there is no fallback in either direction. Both URLs are loaded and validated by the shared `Settings` in every process (a malformed `AIEL_MIGRATION_DATABASE_URL` also stops API startup), but each process connects only with its own URL. The URL is never read from `alembic.ini`; a `sqlalchemy.url` option there is refused without reading its value. Offline commands (`--sql`) and history commands (`history`, `heads`) need no URL |
+| Engine | Synchronous SQLAlchemy engine with the same psycopg 3 driver, created per command with `NullPool` (one connection, closed when the command ends; the engine is disposed on every exit). Same URL validation and connection arguments as the runtime engine: explicit user and port, no reserved query parameters, `hostaddr` passed as empty, connect timeout 10 s, `statement_timeout` 30 s (a migration that needs longer sets `SET LOCAL statement_timeout`) |
+| Transactions | Alembic's default for PostgreSQL: one transaction for the migrations of a command run, with transactional DDL — a failing migration leaves neither its changes nor a version change (verified) |
+| Errors | Configuration errors keep their sanitized messages; database errors are reduced to class names, SQLSTATE and the invalidation flag. Both are raised as `MigrationError` (an Alembic `CommandError`, no exception chain), which the command line prints as `FAILED: …` with a non-zero exit status and no traceback. Not covered: `alembic current --verbose` prints the URL with the password masked (user name, host, port, database and query parameters visible); masking the password is not complete credential redaction |
+| Metadata | `Base` (`DeclarativeBase`) and one shared `MetaData` with a constraint naming convention (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`), used as Alembic's target metadata for `check` and autogeneration. Modules will define their tables in their own `infrastructure` packages and are imported in `migrations/env.py`; no tables are defined yet |
+| History | One empty baseline revision (`73f479f7159c`) as the root; applying it creates only `alembic_version`. The `vector` extension stays with the local stack's first initialization ([`infra/`](../infra/README.md)); extension management in migrations is decided with the first vector table (Stage 5). New revisions use a dated file name and are formatted and linted by Ruff on creation |
+| Roles | Not provisioned here. Dedicated runtime and migration roles, their grants and least-privilege integration verification are mandatory before Block 1.3 closes (Task 1.3.5) ([Security](SECURITY.md#8-threats-controls-and-verification), T13) |
+
 ### 4.7 Transaction ownership
 
 - **Accepted:** the application-layer use case owns the transaction (unit of work). Repositories never commit independently.
@@ -344,7 +357,8 @@ flowchart TB
 ```text
 apps/api/
 ├── pyproject.toml / uv.lock
-├── alembic/                     # migrations (owned centrally, per-module tables)
+├── alembic.ini                  # Alembic configuration (no credentials)
+├── migrations/                  # Alembic environment and revisions (owned centrally, per-module tables)
 ├── app/
 │   ├── main_api.py              # API composition root
 │   ├── main_worker.py           # worker composition root
@@ -377,7 +391,7 @@ apps/api/
     └── architecture/            # boundary checks where not covered by Import Linter
 ```
 
-The conceptual layout is **Accepted**; exact names are finalized at implementation in Stage 1.
+The conceptual layout is **Accepted**; exact names are finalized at implementation in Stage 1. The migration directory is named `migrations/` rather than `alembic/` (Task 1.3.4), so that it cannot shadow the installed `alembic` package on the test import path and can be type-checked.
 
 ## 5. Frontend architecture
 

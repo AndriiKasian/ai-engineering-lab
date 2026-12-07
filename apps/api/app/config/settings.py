@@ -11,8 +11,9 @@ Sources, highest precedence first:
 Invalid configuration raises ``pydantic.ValidationError`` on construction, so the
 composition root fails fast before an application is built.
 
-Secrets (currently only ``AIEL_DATABASE_URL``) are ``SecretStr`` values, masked in
-``repr`` and serialization. ``SecretStr`` does not protect diagnostics, so:
+Secrets (``AIEL_DATABASE_URL`` and ``AIEL_MIGRATION_DATABASE_URL``) are
+``SecretStr`` values, masked in ``repr`` and serialization. ``SecretStr`` does not
+protect diagnostics, so:
 
 - validation errors are rebuilt from scratch (``_safe_error_details``): every input
   is replaced by a placeholder, no validation context or exception object is kept,
@@ -39,6 +40,7 @@ from pydantic import (
     ModelWrapValidatorHandler,
     SecretStr,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -65,6 +67,12 @@ DATABASE_URL_SCHEME = "postgresql+psycopg"
 
 _HIDDEN_INPUT = "[hidden]"
 
+_DATABASE_URL_SHAPE = (
+    f"must be a {DATABASE_URL_SCHEME}://"
+    "[user[:password]@]host[:port]/database URL without whitespace, "
+    "control characters or a fragment"
+)
+
 # Error types raised by this module, with their only permitted messages.
 _RULE_MESSAGES: dict[str, str] = {
     "app_name_blank": "AIEL_APP_NAME must not be empty or whitespace-only",
@@ -72,10 +80,9 @@ _RULE_MESSAGES: dict[str, str] = {
         "AIEL_APP_VERSION must be MAJOR.MINOR.PATCH with an optional "
         "'-' pre-release or '+' build suffix of [0-9A-Za-z.-] characters"
     ),
-    "database_url_format": (
-        f"AIEL_DATABASE_URL must be a {DATABASE_URL_SCHEME}://"
-        "[user[:password]@]host[:port]/database URL without whitespace, "
-        "control characters or a fragment"
+    "database_url_format": f"AIEL_DATABASE_URL {_DATABASE_URL_SHAPE}",
+    "migration_database_url_format": (
+        f"AIEL_MIGRATION_DATABASE_URL {_DATABASE_URL_SHAPE}"
     ),
     "production_debug": (
         "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
@@ -164,6 +171,12 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = Field(
         default=None, validation_alias="AIEL_DATABASE_URL"
     )
+    # Secret: credentials of the migration role. Optional here and never used by
+    # the API; migration commands that connect to the database require it, without
+    # falling back to ``database_url`` (ADR-0005).
+    migration_database_url: SecretStr | None = Field(
+        default=None, validation_alias="AIEL_MIGRATION_DATABASE_URL"
+    )
 
     @classmethod
     def settings_customise_sources(
@@ -236,10 +249,14 @@ class Settings(BaseSettings):
             raise _rule_error("app_version_format")
         return value
 
-    @field_validator("database_url")
+    @field_validator("database_url", "migration_database_url")
     @classmethod
-    def _database_url_format(cls, value: SecretStr | None) -> SecretStr | None:
+    def _database_url_format(
+        cls, value: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
         """Check the URL shape only; dialect compatibility is verified with the engine.
+
+        Both database URLs follow the same rules; each has its own error type.
 
         Raw whitespace and control characters are rejected before parsing because
         ``urlsplit`` silently removes some of them. Parser exceptions, which may
@@ -247,13 +264,14 @@ class Settings(BaseSettings):
         """
         if value is None:
             return None
+        error_type = f"{info.field_name}_format"
         url = value.get_secret_value()
         if (
             not url.startswith(f"{DATABASE_URL_SCHEME}://")  # exact, lowercase
             or "#" in url
             or any(char.isspace() or not char.isprintable() for char in url)
         ):
-            raise _rule_error("database_url_format")
+            raise _rule_error(error_type)
         try:
             parts = urlsplit(url)
             port = parts.port
@@ -262,10 +280,10 @@ class Settings(BaseSettings):
         else:
             parsed = True
         if not parsed:
-            raise _rule_error("database_url_format")
+            raise _rule_error(error_type)
         database = parts.path.removeprefix("/")
         if not parts.hostname or not database or "/" in database or port == 0:
-            raise _rule_error("database_url_format")
+            raise _rule_error(error_type)
         return value
 
     def _production_rule_violation(self) -> str | None:

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "AI Engineering Lab backend: API and worker processes."
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "alembic>=1.20.1,<1.21",
     "fastapi>=0.165.0,<0.166",
     "psycopg[binary]>=3.3.9,<3.4",
     "pydantic>=2.14.4,<3",
@@ -58,12 +59,15 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 # Plain `assert` is the pytest idiom.
 "tests/**" = ["S101"]
+# Revision file names start with their creation date (alembic.ini file_template).
+"migrations/versions/*" = ["N999"]
 
 [tool.mypy]
 strict = true
-files = ["app", "tests"]
-# Test directories have no __init__.py; name modules by path (tests.conftest,
-# tests.integration.conftest) so that several conftest.py files can coexist.
+files = ["app", "migrations", "tests"]
+# Test and migration directories have no __init__.py; name modules by path
+# (tests.conftest, tests.integration.conftest) so that several conftest.py files
+# can coexist.
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 

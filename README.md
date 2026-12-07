@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) and the asynchronous database engine, connection pool and session infrastructure are implemented and verified with unit and real-PostgreSQL integration tests. No migrations, database schema, business features, authentication or frontend exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, and the Alembic migration foundation (with an empty baseline revision) are implemented and verified with unit and real-PostgreSQL integration tests. No application tables, business features, authentication or frontend exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
@@ -54,8 +54,10 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 | Install the locked environment | `uv sync --locked` |
 | Quality gates | `uv lock --check`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, and `git diff --check` from the repository root |
 | Serve the API | `uv run --locked uvicorn --factory app.main_api:create_app` |
+| Apply database migrations | `uv run --locked alembic upgrade head` (other commands: [Engineering Standards §3.9](docs/ENGINEERING_STANDARDS.md#39-migrations-and-schema-evolution)) |
 
 - **Startup requires `AIEL_DATABASE_URL`** (format `postgresql+psycopg://user:password@host:port/database`, with explicit user name and port). The database itself does not need to be reachable: connections are opened on first use, and `GET /health` never touches the database. Building the application or its OpenAPI document does not need the setting.
+- **Migrations require `AIEL_MIGRATION_DATABASE_URL`** (same format) for every command that connects to the database; they never use `AIEL_DATABASE_URL`, and the API never runs them. Both URLs are loaded and validated by the shared settings in every process, so a malformed migration URL also stops API startup; each process connects only with its own URL. `alembic.ini` contains no credentials.
 - **Unit tests** (`uv run --locked pytest`) need no database; the default run covers `tests/unit` only.
 - **Integration tests** run explicitly against a disposable PostgreSQL with synthetic credentials, never against a development database: start a separate Compose project with a unique project name, an unused loopback port and a scratch env file, then run `AIEL_TEST_DATABASE_URL=postgresql+psycopg://… uv run --locked pytest tests/integration`, and remove the project with `docker compose -p <name> … down -v`. Details: [`apps/api/tests/integration/conftest.py`](apps/api/tests/integration/conftest.py) and [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 

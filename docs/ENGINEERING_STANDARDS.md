@@ -107,7 +107,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 ### 3.4 Async I/O, timeouts and cancellation
 
-- Runtime database access is asynchronous ([ADR-0005](adr/0005-async-database-access.md)): one engine per process, owned by its composition root and used only within that process's event loop; one `AsyncSession` per request, job or unit of work, never shared between concurrent tasks; relationships are loaded explicitly. Migrations run separately and may use a synchronous engine. The engine sets a 10 s connection timeout and a 30 s server-side statement timeout; pool waits are bounded at 30 s ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)). A longer statement is set explicitly with `SET LOCAL statement_timeout` inside its own transaction.
+- Runtime database access is asynchronous ([ADR-0005](adr/0005-async-database-access.md)): one engine per process, owned by its composition root and used only within that process's event loop; one `AsyncSession` per request, job or unit of work, never shared between concurrent tasks; relationships are loaded explicitly. Migrations run separately with a synchronous engine without a pool and their own credentials ([§3.9](#39-migrations-and-schema-evolution)). The engine sets a 10 s connection timeout and a 30 s server-side statement timeout; pool waits are bounded at 30 s ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)). A longer statement is set explicitly with `SET LOCAL statement_timeout` inside its own transaction.
 - Async code must not block the event loop. CPU-bound or blocking work (for example PDF parsing) runs in the worker or in an explicit thread/process executor.
 - **Every outbound call has an explicit timeout.** No unbounded waits on providers, storage, the identity provider or MCP servers.
 - Cancellation must propagate: cancellation exceptions are never swallowed, and long operations check cancellation at safe points.
@@ -127,7 +127,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 - Secrets come only from the environment or the hosting platform's secret store. They never appear in code, fixtures, logs, error messages, frontend bundles or public Git.
 - Secret settings are typed as `SecretStr`. `SecretStr` alone does not protect diagnostics: configuration errors never echo rejected values (of any setting), carry no validation context or original exception, and settings-source failures are reported by exception type only. Every secret setting has negative tests with synthetic markers, including real process startup. This does not cover traceback-local or process-memory inspection.
 - `.env.example` (and other templates) contain placeholders only; real `.env` files are git-ignored.
-- **Database configuration is validated at two levels.** `Settings` checks the shape of `AIEL_DATABASE_URL` for every process. The database infrastructure checks runtime-specific requirements when a process creates its engine: SQLAlchemy parser consistency, the `postgresql+psycopg` dialect, an explicit user name and port, and no query parameters that would override the connection target, credentials or timeouts. Both levels report fixed messages only. A process that uses the database requires the URL at its composition root when it starts serving, not when it is constructed.
+- **Database configuration is validated at two levels.** `Settings` checks the shape of `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL` for every process (each with its own error type), although each process connects only with its own URL. The database infrastructure checks the engine requirements when a process or migration command creates its engine: SQLAlchemy parser consistency, the `postgresql+psycopg` dialect, an explicit user name and port, and no query parameters that would override the connection target, credentials or timeouts. Both levels report fixed messages only. A process that uses the database requires the URL at its composition root when it starts serving, not when it is constructed; migration commands that connect require `AIEL_MIGRATION_DATABASE_URL` and never fall back to `AIEL_DATABASE_URL` (Task 1.3.4).
 - Deployment configuration (process environment, `PG*` variables, libpq service and password files) is trusted. Explicit connection target and timeout parameters take precedence over it; TLS and credential settings may come from it ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)).
 - Frontend build-time variables are public by definition and must never contain secrets.
 
@@ -154,6 +154,23 @@ Job handlers must follow [Architecture §8](ARCHITECTURE.md#8-background-process
 - Changes are **backward compatible across one deployment step** (expand → migrate data → contract), because the API and worker may briefly run different versions.
 - Data migrations are idempotent and separated from schema changes where practical.
 - Database roles used by migrations and by the running application should be separated once deployed ([Security §5](SECURITY.md#5-application-security)).
+
+**Migration workflow (from Task 1.3.4).** Commands run from `apps/api`; online commands need `AIEL_MIGRATION_DATABASE_URL` (environment or `apps/api/.env`, never `alembic.ini`); [Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection) describes the implementation.
+
+| Purpose | Command | Database |
+|---|---|---|
+| Apply all migrations | `uv run --locked alembic upgrade head` | Yes |
+| Show the applied revision | `uv run --locked alembic current` | Yes |
+| Revert one revision / everything | `uv run --locked alembic downgrade -1` / `downgrade base` | Yes |
+| Check that models and schema match | `uv run --locked alembic check` (fails on any difference) | Yes |
+| Create a revision from model changes | `uv run --locked alembic revision --autogenerate -m "<change>"` | Yes, at head |
+| Create an empty revision | `uv run --locked alembic revision -m "<change>"` | No |
+| Show history and heads | `uv run --locked alembic history`, `alembic heads` | No |
+| Render SQL without connecting | `uv run --locked alembic upgrade head --sql` | No |
+
+- Tables are defined on the shared `metadata` (`app.infrastructure.database.base`), whose naming convention names every constraint and index; the module's model package is imported in `migrations/env.py`.
+- Autogenerated revisions are drafts: review and edit them before applying (renames, data migrations, server defaults and extension objects are not reliably detected). Revision files are formatted and linted by Ruff when created and are type-checked with the rest of the backend.
+- Migrations are never run by the API or worker at startup. Running them against a shared or deployed database is a deliberate, reviewed step; deployment integration is Stage 10.
 
 ## 4. API and contract standards
 
@@ -231,7 +248,7 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 | Real-provider checks | Verify actual provider behavior, streaming and structured outputs | Small, bounded, budgeted | Manually or on an explicit trigger — never per commit | 3+ |
 | AI evaluations | Retrieval, answer, citation, groundedness and agent quality on versioned datasets | Paid, controlled workflow | Explicit runs with recorded configuration | 5–8 |
 
-**Running the backend suites (from Task 1.3.3).** `uv run --locked pytest` runs `tests/unit` only; unit tests need no database. The integration suite runs explicitly: `AIEL_TEST_DATABASE_URL=postgresql+psycopg://… uv run --locked pytest tests/integration`. Without the variable every integration test fails (it is never silently skipped). It runs against a **disposable** PostgreSQL only — a separate Compose project with a unique project name, an unused loopback port and synthetic credentials in a scratch env file — never against a development database, and the project is removed with `down -v` afterwards. Tests create objects only in their own `aiel_it_<random>` schema and drop it. Until a dedicated test role exists, the suite connects as the disposable instance's bootstrap superuser (it needs `CREATE SCHEMA` and `pg_terminate_backend`) under [Security exception SE-01](SECURITY.md#9-residual-risks-and-security-exceptions), which applies to isolated disposable integration tests only and is not an approved application role; least-privilege integration tests are added when the runtime and migration roles are introduced.
+**Running the backend suites (from Task 1.3.3).** `uv run --locked pytest` runs `tests/unit` only; unit tests need no database. The integration suite runs explicitly: `AIEL_TEST_DATABASE_URL=postgresql+psycopg://… uv run --locked pytest tests/integration`. Without the variable every integration test fails (it is never silently skipped). It runs against a **disposable** PostgreSQL only — a separate Compose project with a unique project name, an unused loopback port and synthetic credentials in a scratch env file — never against a development database, and the project is removed with `down -v` afterwards. Tests create objects only in their own `aiel_it_<random>` schema, or for migration tests in their own `aiel_it_mig_<random>` database, and drop it. Until a dedicated test role exists, the suite connects as the disposable instance's bootstrap superuser (it needs `CREATE SCHEMA`, `CREATE DATABASE` and `pg_terminate_backend`) under [Security exception SE-01](SECURITY.md#9-residual-risks-and-security-exceptions), which applies to isolated disposable integration tests only and is not an approved application role; least-privilege integration tests are added when the runtime and migration roles are introduced.
 
 No coverage percentage is mandated. Coverage reports may be produced as information; the gate is that critical scenarios below are tested.
 
@@ -277,7 +294,7 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 | Frontend tests | Test suite | Vitest, RTL (Approved) | `corepack pnpm` test script | Yes | 1 | Blocking |
 | End-to-end critical flows | Browser tests | Playwright (Approved) | `corepack pnpm` E2E script | Yes | 1+ | Blocking for designated critical flows |
 | Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |
-| Migrations | Apply to empty and previous schema; model/migration consistency | Alembic (Approved) | `uv run alembic` commands | Yes | 1 | Blocking |
+| Migrations | Apply to empty and previous schema; model/migration consistency | Alembic (Approved; 1.20.1 installed in Task 1.3.4) | `uv run --locked alembic upgrade head`, `downgrade base`, `check` ([§3.9](#39-migrations-and-schema-evolution)); currently run by `tests/integration/test_migrations.py` against fresh databases; CI wiring in Block 1.6 | Yes | 1 | Blocking |
 | Generated-contract drift | Regenerate OpenAPI and TypeScript, fail on diff | Repository script (Approved approach) | Script via `corepack pnpm` / `uv run` | Yes | 1 | Blocking |
 | Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved) | `uv run`-based invocation | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |
 | JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved, verified in Stage 1) | `corepack pnpm audit` | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |

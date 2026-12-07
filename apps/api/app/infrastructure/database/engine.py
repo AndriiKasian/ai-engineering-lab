@@ -6,18 +6,21 @@ connections are made on first use, so a database that is unavailable at startup
 does not prevent the process from starting.
 
 The configured URL is validated against SQLAlchemy's own parser and passed to the
-engine unchanged; it is never rewritten. All failures raise
-``DatabaseConfigurationError`` with a fixed message (at most an exception type
-name), raised outside any ``except`` block so that it carries neither a cause nor
-a context that could hold the URL. This does not protect against inspection of
-traceback locals or process memory.
+engine unchanged; it is never rewritten. The same validation and connection
+arguments are used by the synchronous migration engine
+(``app.infrastructure.database.migrations``), with messages naming its setting.
+All failures raise ``DatabaseConfigurationError`` with a fixed message (at most an
+exception type name), raised outside any ``except`` block so that it carries
+neither a cause nor a context that could hold the URL. This does not protect
+against inspection of traceback locals or process memory.
 
 It does not cover errors raised later, while connecting or executing statements.
 Those come from psycopg and PostgreSQL. In the tested cases they did not contain
 the password, but they can contain the host, port, user name, database name,
 query-parameter values and values echoed by the server (``hide_parameters`` only
 keeps SQLAlchemy from rendering bound parameters). The API handles them at its
-HTTP boundary (``app.infrastructure.database.errors``).
+HTTP boundary (``app.infrastructure.database.errors``), migration commands in
+``app.infrastructure.database.migrations``.
 
 libpq and psycopg fill every connection parameter that is not set explicitly from
 ``PG*`` environment variables and, when ``PGSERVICE`` names one, a service file.
@@ -85,22 +88,27 @@ RESERVED_QUERY_PARAMETERS: Final = frozenset(
     }
 )
 
+# Name of the runtime setting; the migration engine passes its own setting name.
+RUNTIME_DATABASE_URL_SETTING: Final = "AIEL_DATABASE_URL"
+
+# Fixed messages; ``{setting}`` is replaced by the name of the setting, never by
+# its value.
 _MESSAGES: Final = {
-    "missing": "AIEL_DATABASE_URL is required by a process that uses the database",
-    "unparsable": "AIEL_DATABASE_URL could not be parsed by SQLAlchemy",
+    "missing": "{setting} is required by a process that uses the database",
+    "unparsable": "{setting} could not be parsed by SQLAlchemy",
     "inconsistent": (
-        "AIEL_DATABASE_URL is not parsed consistently by SQLAlchemy; "
+        "{setting} is not parsed consistently by SQLAlchemy; "
         "percent-encode reserved characters (for example '@', ':', '/', '?') in "
         "the user name, password and database name, and do not use empty query "
         "values"
     ),
-    "driver": f"AIEL_DATABASE_URL must use the {DATABASE_URL_SCHEME} dialect",
+    "driver": "{setting} must use the " + DATABASE_URL_SCHEME + " dialect",
     "reserved_query": (
-        "AIEL_DATABASE_URL must not set the query parameters "
+        "{setting} must not set the query parameters "
         + ", ".join(sorted(RESERVED_QUERY_PARAMETERS))
     ),
     "implicit_target": (
-        "AIEL_DATABASE_URL must specify the user name and port explicitly, so "
+        "{setting} must specify the user name and port explicitly, so "
         "that libpq environment variables and service files cannot select them"
     ),
 }
@@ -108,6 +116,25 @@ _MESSAGES: Final = {
 
 class DatabaseConfigurationError(Exception):
     """The database could not be configured; the message never contains the URL."""
+
+
+def configuration_error(problem: str, setting: str) -> DatabaseConfigurationError:
+    """Build the error for a known problem; the message names only the setting."""
+    return DatabaseConfigurationError(_MESSAGES[problem].format(setting=setting))
+
+
+def connection_arguments() -> dict[str, object]:
+    """Driver arguments that pin the connection target and timeouts.
+
+    Shared by the runtime and migration engines (see the module docstring).
+    """
+    return {
+        # Empty, not absent: psycopg resolves the URL host into the address libpq
+        # connects to instead of reading PGHOSTADDR.
+        "hostaddr": "",
+        "connect_timeout": CONNECT_TIMEOUT_SECONDS,
+        "options": f"-c statement_timeout={STATEMENT_TIMEOUT_MILLISECONDS}",
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,8 +204,13 @@ def _problem(raw: str, url: URL) -> str | None:
     return None
 
 
-def parse_database_url(database_url: SecretStr) -> URL:
-    """Parse the configured URL with SQLAlchemy and check it is unambiguous."""
+def parse_database_url(
+    database_url: SecretStr, setting: str = RUNTIME_DATABASE_URL_SETTING
+) -> URL:
+    """Parse the configured URL with SQLAlchemy and check it is unambiguous.
+
+    ``setting`` is the variable name used in error messages.
+    """
     raw = database_url.get_secret_value()
     problem: str | None = None
     try:
@@ -188,7 +220,19 @@ def parse_database_url(database_url: SecretStr) -> URL:
     else:
         problem = _problem(raw, url)
     if problem is not None:
-        raise DatabaseConfigurationError(_MESSAGES[problem])
+        raise configuration_error(problem, setting)
+    return url
+
+
+def parse_explicit_target_url(
+    database_url: SecretStr | None, setting: str = RUNTIME_DATABASE_URL_SETTING
+) -> URL:
+    """Parse a required URL that must also name the user name and port explicitly."""
+    if database_url is None:
+        raise configuration_error("missing", setting)
+    url = parse_database_url(database_url, setting)
+    if not url.username or url.port is None:
+        raise configuration_error("implicit_target", setting)
     return url
 
 
@@ -202,11 +246,7 @@ def create_database(database_url: SecretStr | None) -> Database:
     transaction on first use and never commit on their own: the use case owns
     each transaction (Architecture §4.7).
     """
-    if database_url is None:
-        raise DatabaseConfigurationError(_MESSAGES["missing"])
-    url = parse_database_url(database_url)
-    if not url.username or url.port is None:
-        raise DatabaseConfigurationError(_MESSAGES["implicit_target"])
+    url = parse_explicit_target_url(database_url)
     failure = ""
     engine: AsyncEngine | None = None
     try:
@@ -221,13 +261,7 @@ def create_database(database_url: SecretStr | None) -> Database:
             max_overflow=MAX_OVERFLOW,
             pool_timeout=POOL_TIMEOUT_SECONDS,
             pool_pre_ping=POOL_PRE_PING,
-            connect_args={
-                # Empty, not absent: psycopg resolves the URL host into the
-                # address libpq connects to instead of reading PGHOSTADDR.
-                "hostaddr": "",
-                "connect_timeout": CONNECT_TIMEOUT_SECONDS,
-                "options": f"-c statement_timeout={STATEMENT_TIMEOUT_MILLISECONDS}",
-            },
+            connect_args=connection_arguments(),
         )
         session_factory = async_sessionmaker(engine, expire_on_commit=False)
         return Database(engine=engine, session_factory=session_factory)

@@ -207,14 +207,17 @@ local database (initialization, verification, manual inspection).
 It is **not** the application's runtime credential and **not** its migration credential.
 The approved policy ([ADR-0005](../docs/adr/0005-async-database-access.md),
 [Security T13](../docs/SECURITY.md#8-threats-controls-and-verification)) requires separate
-runtime and migration roles with least privilege; later tasks introduce those roles and the
-corresponding `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL` settings. Do not
-configure the application with the bootstrap superuser.
+runtime and migration roles with least privilege; later tasks introduce those roles. The
+corresponding settings already exist: `AIEL_DATABASE_URL` for the API (Task 1.3.3) and
+`AIEL_MIGRATION_DATABASE_URL` for Alembic (Task 1.3.4). Do not configure either of them with
+the bootstrap superuser. Until the migration role exists, migrations are applied only to the
+disposable test databases described below, not to this database.
 
 Test-only exception (Task 1.3.3, accepted 2026-12-05 as [Security exception SE-01](../docs/SECURITY.md#9-residual-risks-and-security-exceptions)): the API integration suite
 (`apps/api/tests/integration`) connects as the bootstrap superuser of a **separate,
 disposable** Compose project with synthetic credentials, because it creates and drops its
-own schemas and terminates its own test connections. It is never run against this
+own schemas and, for migration tests (Task 1.3.4), its own databases, and terminates its own
+test connections. It is never run against this
 checkout's development database. The exception is not an approved application runtime
 role; once dedicated runtime and migration roles exist, least-privilege integration tests
 are added for them.
