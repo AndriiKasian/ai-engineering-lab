@@ -325,7 +325,7 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/TECH_STACK.md`](TECH_STACK.md) | Approved |
 | [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Approved |
 | [`docs/SECURITY.md`](SECURITY.md) | Approved |
-| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0006 approved |
+| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0006 approved; ADR-0007 approved |
 | [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates, run tooling; baseline tasks TB-001 to TB-003 frozen and executed once each with recorded results (see the [benchmark index](benchmarks/README.md)); no optimized runs or comparisons yet |
 | Root `README.md`, `CLAUDE.md` | [`README.md`](../README.md) approved for the current documentation stage (Block 0.5); portfolio README in Stage 10; [`CLAUDE.md`](../CLAUDE.md) approved as the minimal Track B baseline |
 

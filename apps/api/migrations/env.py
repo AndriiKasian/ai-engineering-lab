@@ -11,6 +11,11 @@ the API or worker process.
 - **Offline** commands (``--sql``) render SQL for the PostgreSQL dialect and need
   no URL and no database.
 
+Tables are created in the application schema ``aiel`` (the migration role's
+``search_path``); the version table is ``aiel_migrations.alembic_version``, which
+the runtime role cannot access. Both schemas come from the database provisioning
+(Task 1.3.5), not from migrations.
+
 Target metadata: ``app.infrastructure.database.base.metadata``. Import each
 module's model package below once it defines tables, so that autogeneration
 sees them.
@@ -24,7 +29,9 @@ from sqlalchemy import Connection
 from app.infrastructure.database.base import metadata
 from app.infrastructure.database.migrations import (
     MIGRATION_DIALECT,
+    VERSION_SCHEMA,
     reject_configured_url,
+    require_application_schema,
     run_online_migrations,
 )
 
@@ -47,13 +54,19 @@ def run_migrations_offline() -> None:
         target_metadata=metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_table_schema=VERSION_SCHEMA,
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def _run_with_connection(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=metadata)
+    require_application_schema(connection)
+    context.configure(
+        connection=connection,
+        target_metadata=metadata,
+        version_table_schema=VERSION_SCHEMA,
+    )
     with context.begin_transaction():
         context.run_migrations()
 

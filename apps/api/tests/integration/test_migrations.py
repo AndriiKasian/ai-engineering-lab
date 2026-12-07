@@ -3,8 +3,13 @@
 Each test creates its own empty database (``aiel_it_mig_<random hex>``) on the
 disposable server named by ``AIEL_TEST_DATABASE_URL`` and drops it afterwards, so
 migrations always start from an empty database and nothing outside it changes.
-The migration commands receive only ``AIEL_MIGRATION_DATABASE_URL``, pointing at
-that database. All credentials are synthetic.
+The database gets the provisioned schema layout (schemas ``aiel`` and
+``aiel_migrations``, ``search_path = aiel, public``) but no roles: these tests
+run as the disposable bootstrap superuser under Security exception SE-01. The
+same behavior under the real least-privilege roles is verified in
+``test_roles.py``. The migration commands receive only
+``AIEL_MIGRATION_DATABASE_URL``, pointing at that database. All credentials are
+synthetic.
 """
 
 import io
@@ -77,8 +82,19 @@ def migration_url(database_url: SecretStr) -> Iterator[SecretStr]:
     )
     with admin.connect() as connection:
         connection.execute(text(f'CREATE DATABASE "{name}"'))
+        connection.execute(
+            text(f'ALTER DATABASE "{name}" SET search_path = aiel, public')
+        )
+    url = _with_changes(database_url, database=name)
+    layout = create_migration_engine(url)
     try:
-        yield _with_changes(database_url, database=name)
+        with layout.begin() as connection:
+            connection.execute(text("CREATE SCHEMA aiel"))
+            connection.execute(text("CREATE SCHEMA aiel_migrations"))
+    finally:
+        layout.dispose()
+    try:
+        yield url
     finally:
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
@@ -116,17 +132,28 @@ def _query(url: SecretStr, sql: str) -> list[tuple[object, ...]]:
         engine.dispose()
 
 
-def _public_tables(url: SecretStr) -> set[str]:
+def _tables(url: SecretStr) -> set[str]:
+    """Tables in the application, version and public schemas, schema-qualified."""
     rows = _query(
         url,
-        "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
+        "SELECT schemaname || '.' || tablename FROM pg_tables "
+        "WHERE schemaname IN ('aiel', 'aiel_migrations', 'public')",
     )
     return {str(row[0]) for row in rows}
 
 
+VERSION_TABLE = "aiel_migrations.alembic_version"
+
+
+_VERSION_QUERY = "SELECT version_num FROM aiel_migrations.alembic_version"
+
+
 def _versions(url: SecretStr) -> list[str]:
     return [
-        str(row[0]) for row in _query(url, "SELECT version_num FROM alembic_version")
+        str(row[0])
+        for row in _query(
+            url, "SELECT version_num FROM aiel_migrations.alembic_version"
+        )
     ]
 
 
@@ -149,8 +176,9 @@ def test_upgrade_from_an_empty_database_applies_the_baseline(
     command.upgrade(config, "head")
 
     assert _versions(migration_env) == [BASELINE_REVISION]
-    # The baseline creates no application tables.
-    assert _public_tables(migration_env) == {"alembic_version"}
+    # The baseline creates no application tables; the version table is in its own
+    # schema.
+    assert _tables(migration_env) == {VERSION_TABLE}
 
 
 def test_current_reports_the_revision(migration_env: SecretStr) -> None:
@@ -235,11 +263,11 @@ def test_autogeneration_sees_tables_on_the_shared_metadata(
     )
 
     command.upgrade(config, "head")
-    assert "aiel_probe" in _public_tables(migration_env)
+    assert _tables(migration_env) == {VERSION_TABLE, "aiel.aiel_probe"}
     command.check(config)  # no drift once the generated revision is applied
 
     command.downgrade(config, "-1")
-    assert _public_tables(migration_env) == {"alembic_version"}
+    assert _tables(migration_env) == {VERSION_TABLE}
     assert _versions(migration_env) == [BASELINE_REVISION]
 
 
@@ -264,7 +292,7 @@ def test_failed_migration_is_rolled_back_and_sanitized(
     assert caught.value.__cause__ is None
     assert caught.value.__context__ is None
     # Transactional DDL: neither the table nor the version change remains.
-    assert _public_tables(migration_env) == {"alembic_version"}
+    assert _tables(migration_env) == {VERSION_TABLE}
     assert _versions(migration_env) == [BASELINE_REVISION]
 
 
@@ -303,7 +331,7 @@ def test_runtime_url_is_never_used_for_migrations(
     with pytest.raises(MigrationError, match="AIEL_MIGRATION_DATABASE_URL is required"):
         command.upgrade(config, "head")
 
-    assert _public_tables(migration_url) == set()
+    assert _tables(migration_url) == set()
 
 
 @pytest.mark.parametrize(
@@ -347,7 +375,25 @@ async def test_api_startup_does_not_run_migrations(migration_url: SecretStr) -> 
             response = await client.get("/health")
 
     assert response.status_code == 200
-    assert _public_tables(migration_url) == set()
+    assert _tables(migration_url) == set()
+
+
+def test_migrations_refuse_a_database_without_the_application_schema(
+    migration_env: SecretStr,
+) -> None:
+    # Unqualified names now resolve to public.
+    engine = create_migration_engine(migration_env)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA aiel"))
+    finally:
+        engine.dispose()
+    config, _ = _config()
+
+    with pytest.raises(MigrationError, match=r"current schema .* must be aiel"):
+        command.upgrade(config, "head")
+
+    assert _tables(migration_env) == set()
 
 
 # --- command line ----------------------------------------------------------------

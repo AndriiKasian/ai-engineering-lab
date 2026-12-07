@@ -20,6 +20,13 @@ the migration composition root; it uses this module to:
   raised outside any ``except`` block, so it carries neither a cause nor a
   context.
 
+Schemas (Task 1.3.5): application objects live in ``APPLICATION_SCHEMA``, the
+Alembic version table in ``VERSION_SCHEMA``. Both are created by the database
+provisioning (``infra/postgres/initdb/02-provision-roles.sql``) and owned by the
+migration role; migrations never create them. Unqualified names resolve through
+the role's ``search_path``; ``require_application_schema`` refuses to migrate
+when the current schema is not ``APPLICATION_SCHEMA``.
+
 Not covered: ``alembic current --verbose`` prints the connection URL with the
 password masked (user name, host, port, database and query parameters remain
 visible); traceback locals and process memory; logging explicitly configured to
@@ -33,7 +40,7 @@ from alembic.config import Config
 from alembic.util import CommandError
 from pydantic import SecretStr, ValidationError
 from pydantic_settings import SettingsError
-from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.pool import NullPool
 
 from app.config import load_settings
@@ -51,6 +58,13 @@ MIGRATION_DATABASE_URL_SETTING: Final = "AIEL_MIGRATION_DATABASE_URL"
 
 # Dialect used to render SQL in offline mode (``--sql``), which needs no URL.
 MIGRATION_DIALECT: Final = "postgresql"
+
+# Schema of the application tables; the first entry of the migration and runtime
+# roles' search_path.
+APPLICATION_SCHEMA: Final = "aiel"
+
+# Schema of the Alembic version table. The runtime role has no access to it.
+VERSION_SCHEMA: Final = "aiel_migrations"
 
 # Alembic configuration key that this project never uses for credentials.
 _URL_OPTION: Final = "sqlalchemy.url"
@@ -75,6 +89,26 @@ def reject_configured_url(config: Config) -> None:
         raise MigrationError(
             f"{_URL_OPTION} must not be set in the Alembic configuration; "
             f"set {MIGRATION_DATABASE_URL_SETTING} instead"
+        )
+
+
+def require_application_schema(connection: Connection) -> None:
+    """Refuse to migrate unless unqualified names resolve to the application schema.
+
+    Without the provisioned ``search_path`` new tables would land in another
+    schema (or fail there for lack of privileges). The check runs in its own
+    transaction, so that Alembic begins and commits the migration transaction
+    itself: on a connection already inside an (autobegun) transaction, Alembic
+    would leave committing to the caller and the migrations would be rolled back
+    when the connection closes.
+    """
+    with connection.begin():
+        current = connection.execute(text("SELECT current_schema()")).scalar()
+    if current != APPLICATION_SCHEMA:
+        raise MigrationError(
+            f"The current schema of {MIGRATION_DATABASE_URL_SETTING} must be "
+            f"{APPLICATION_SCHEMA}; provision the database roles first "
+            "(infra/README.md)"
         )
 
 

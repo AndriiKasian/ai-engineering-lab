@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Index, conventions and template for Architecture Decision Records (ADRs) |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.2 |
-| Last updated | 2026-12-05 |
+| Version | 1.3 |
+| Last updated | 2026-12-07 |
 | Related | [Architecture](../ARCHITECTURE.md) · [Tech Stack](../TECH_STACK.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) |
 
 ADRs record **why** a significant architectural decision was made, which alternatives were considered and what consequences follow. The current design itself is described in [Architecture](../ARCHITECTURE.md); ADRs do not duplicate it.
@@ -29,8 +29,9 @@ ADRs record **why** a significant architectural decision was made, which alterna
 | [ADR-0004](0004-generated-api-contracts.md) | Generated OpenAPI-to-TypeScript contracts with CI drift enforcement | Accepted | Approved |
 | [ADR-0005](0005-async-database-access.md) | Asynchronous database access with SQLAlchemy 2 and psycopg 3 | Accepted | Approved |
 | [ADR-0006](0006-model-registry-and-routing.md) | Project-owned Model Registry and Model Router in front of the LLM Gateway | Accepted | Approved |
+| [ADR-0007](0007-database-roles-schemas-and-privilege-ownership.md) | Database roles, application schemas and privilege ownership | Accepted | Approved |
 
-The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision. ADR-0006 separates model selection policy from provider execution for the Automatic Model Routing scope; it was accepted with clarifications (mandatory policy enforcement, budget reservation, LLM-based classifier, fallback and escalation, provider data handling) on 2026-12-05.
+The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision. ADR-0006 separates model selection policy from provider execution for the Automatic Model Routing scope; it was accepted with clarifications (mandatory policy enforcement, budget reservation, LLM-based classifier, fallback and escalation, provider data handling) on 2026-12-05. ADR-0007 records the local database roles, application schemas, default privilege policy, privilege ownership and local credential provisioning implemented in Task 1.3.5. It implements ADR-0005's role separation without changing ADR-0005; decision and text were approved at the final acceptance of Task 1.3.5 (2026-12-07).
 
 ## Expected future ADRs
 

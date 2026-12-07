@@ -1,4 +1,4 @@
-"""Unit tests for the migration configuration, engine and command line (Task 1.3.4).
+"""Unit tests for the migration configuration, engine and command line (Tasks 1.3.4-5).
 
 No database is needed: creating an engine opens no connection, offline mode
 renders SQL only, and connection failures use a closed loopback port. All
@@ -8,6 +8,8 @@ credentials are synthetic.
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +45,12 @@ from app.infrastructure.database.engine import (
     STATEMENT_TIMEOUT_MILLISECONDS,
 )
 from app.infrastructure.database.migrations import (
+    APPLICATION_SCHEMA,
+    VERSION_SCHEMA,
     MigrationError,
     create_migration_engine,
     reject_configured_url,
+    require_application_schema,
     run_online_migrations,
 )
 from app.main_api import create_app
@@ -380,6 +385,61 @@ def test_online_connection_failure_is_sanitized(
     _assert_safe(caught.value)
 
 
+class _SchemaConnection:
+    """Answers ``SELECT current_schema()`` with a fixed value."""
+
+    def __init__(self, schema: str | None) -> None:
+        self.schema = schema
+        self.statements: list[str] = []
+        self.in_transaction = False
+
+    @contextmanager
+    def begin(self) -> Iterator[None]:
+        self.statements.append("BEGIN")
+        self.in_transaction = True
+        try:
+            yield
+        finally:
+            self.in_transaction = False
+            self.statements.append("COMMIT")
+
+    def execute(self, statement: object) -> Any:
+        assert self.in_transaction, "the check must run in its own transaction"
+        self.statements.append(str(statement))
+        schema = self.schema
+
+        class _Result:
+            def scalar(self) -> str | None:
+                return schema
+
+        return _Result()
+
+
+def test_schema_names_match_the_provisioning() -> None:
+    assert APPLICATION_SCHEMA == "aiel"
+    assert VERSION_SCHEMA == "aiel_migrations"
+
+
+def test_application_schema_is_accepted() -> None:
+    connection = _SchemaConnection("aiel")
+
+    require_application_schema(connection)  # type: ignore[arg-type]
+
+    # The check ends its own transaction before Alembic begins the migration one.
+    assert connection.statements == ["BEGIN", "SELECT current_schema()", "COMMIT"]
+
+
+@pytest.mark.parametrize("schema", ["public", "aiel_migrations", None])
+def test_other_current_schemas_are_refused(schema: str | None) -> None:
+    with pytest.raises(MigrationError) as caught:
+        require_application_schema(_SchemaConnection(schema))  # type: ignore[arg-type]
+
+    assert str(caught.value) == (
+        "The current schema of AIEL_MIGRATION_DATABASE_URL must be aiel; "
+        "provision the database roles first (infra/README.md)"
+    )
+
+
 class _SpyEngine:
     """Wraps an in-memory SQLite engine and records disposal."""
 
@@ -468,9 +528,13 @@ def test_cli_offline_sql_needs_no_url(project: Path) -> None:
     result = run_alembic(project, ["upgrade", "head", "--sql"], {})
 
     assert result.returncode == 0, result.stdout
-    assert "CREATE TABLE alembic_version" in result.stdout
+    # The version table lives in its own schema, out of the runtime role's reach.
+    assert "CREATE TABLE aiel_migrations.alembic_version" in result.stdout
     # Expected rendered output, not a query that is executed.
-    insert = f"INSERT INTO alembic_version (version_num) VALUES ('{BASELINE_REVISION}')"  # noqa: S608
+    insert = (
+        "INSERT INTO aiel_migrations.alembic_version (version_num) "  # noqa: S608
+        f"VALUES ('{BASELINE_REVISION}')"
+    )
     assert insert in result.stdout
 
 
