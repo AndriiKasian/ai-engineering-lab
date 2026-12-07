@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.2 |
-| Version | 1.5 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.2; application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.6 |
 | Last updated | 2026-12-07 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
-| Related | [Tech Stack](TECH_STACK.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
+| Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
 **Implementation state:** the backend foundation of Stage 1 is implemented: the API composition root (`app/main_api.py`), typed settings (`app/config/`), the process-level `GET /health` endpoint (`app/api/`) and, from Task 1.3.3, the shared database infrastructure (`app/infrastructure/database/`: async engine, pool, session factory, request-scoped session dependency and the HTTP database error boundary; [§4.6](#46-composition-and-dependency-injection)) and, from Task 1.3.4, the migration foundation (Alembic in `apps/api/migrations/`, the declarative base and shared metadata, a short-lived migration engine and an empty baseline revision; [§4.6](#46-composition-and-dependency-injection)). There are no ORM models or application tables yet. Everything else described here is planned and is built according to the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md); nothing is deployed. Verified state: [Project Status](PROJECT_STATUS.md).
 
@@ -427,7 +427,16 @@ apps/web/src/
 
 **Implemented so far (Task 1.4.2, accepted):** `src/app` holds the bootstrap (`main.tsx`) and the central route configuration (`routes.ts`) for React Router 8 Data Mode. That configuration is used by `createBrowserRouter` in production and by `createMemoryRouter` in tests. `src/app` also holds a root layout, a root error boundary, Not Found and a minimal Workspace route, and `/` redirects to `/workspace`. The `features` and `shared` directories are created with their first module; until then, minimal route components live in `app`. Other sections are registered as routes when their features are implemented. The root error boundary renders a generic message without exception details; production-safe error reporting is part of the Telemetry work.
 
-The four primary sections — **Workspace**, **Documents**, **Agent Research**, **Evaluations** — are approved. Security Lab placement (subsection of Evaluations or a separate section) remains an implementation decision. The conceptual layout is **Accepted**; exact feature folder names are finalized at implementation.
+The four primary sections — **Workspace**, **Documents**, **Agent Research**, **Evaluations** — are approved. The conceptual layout is **Accepted**; exact feature folder names are finalized at implementation.
+
+**Application shell and navigation (approved design direction, 2026-12-07; [UI Design Specification](UI_DESIGN_SPECIFICATION.md)):**
+
+- One shared `AppShell` with `AppHeader` and `AppSidebar` in the `app` layer renders route content through `<Outlet />`. It replaces the bare root layout of Task 1.4.2. Each section has its own internal layout.
+- Exactly four primary destinations: Workspace `/workspace`, Documents & Collections `/documents`, Agent Research `/research` and Evaluations `/evaluations`.
+- **Security Lab is an internal view of Evaluations**, not a fifth destination; this resolves the deferred placement.
+- Collections are managed in Documents & Collections and selected in Workspace.
+- Observability, model comparisons and experiments live inside the sections they describe.
+- All four destinations are always shown. Destinations not implemented yet are visibly unavailable ("Coming soon") rather than functional links or placeholder routes; the exact behavior and its acceptance criteria are finalized in TB-004 preparation. No navigation entry or control implies functionality that does not exist. Not implemented yet.
 
 ### 5.2 Dependency rules (approved)
 
@@ -997,7 +1006,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Multi-agent topology for the comparative experiment | Stage 7 |
 | Model Registry storage and pricing-update procedure; routing policy representation and authorization; task-profile contract; escalation triggers and limits ([§9.5](#95-model-selection-and-routing), [ADR-0006](adr/0006-model-registry-and-routing.md)) | Stage 3 (baseline), Stages 6–8 (extensions) |
 | Production TLS policy and managed connection pooler compatibility of the database connection ([§4.6](#46-composition-and-dependency-injection)) | Stage 10 |
-| Security Lab placement in the UI | UI implementation |
+| Security Lab placement in the UI | **Resolved 2026-12-07:** internal view of Evaluations ([UI Design Specification](UI_DESIGN_SPECIFICATION.md)) |
 | Hosting providers and object storage provider | Stage 10 (verification) |
 
 ADR topics planned in the [Project Brief](PROJECT_BRIEF.md#canonical-documentation) record these decisions as they are made; see the [ADR index](adr/README.md).

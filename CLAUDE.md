@@ -20,6 +20,7 @@ Read what is relevant to the task — not every document for every change.
 | Coding, testing, quality gates, Definition of Done | `docs/ENGINEERING_STANDARDS.md` |
 | Threat model and security controls | `docs/SECURITY.md` |
 | Learning goals | `docs/LEARNING_ROADMAP.md` |
+| UI visual direction, application shell and navigation | `docs/UI_DESIGN_SPECIFICATION.md` |
 
 Approved documents are the source of truth. If a task conflicts with them, stop and report the conflict.
 

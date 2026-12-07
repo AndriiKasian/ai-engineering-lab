@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.4 |
-| Last updated | 2026-12-05 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07) |
+| Version | 1.5 |
+| Last updated | 2026-12-07 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -75,6 +75,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 ### 2.6 Accessibility, responsiveness and performance
 
+- **Accessibility target: WCAG 2.2 Level AA** (accepted 2026-12-07). It is a target, not a claim of verified compliance. Each screen is checked against it during implementation, including actual color combinations and interactive states ([UI Design Specification](UI_DESIGN_SPECIFICATION.md)).
 - Primary flows must be keyboard-operable with visible focus, labeled controls and sufficient contrast; Radix/shadcn primitives are used rather than custom widgets where available.
 - Streaming status is announced through a polite live region at the status level, not per token.
 - Layouts must work on narrow and wide viewports; the three-column Workspace collapses on small screens.

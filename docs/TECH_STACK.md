@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
-| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3; model registry and routing scope and ADR-0006 recorded (2026-12-05); frontend toolchain versions approved in Task 1.4.1; React Router version and Data Mode approved in Task 1.4.2 |
-| Version | 1.8 |
+| Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3; model registry and routing scope and ADR-0006 recorded (2026-12-05); frontend toolchain versions approved in Task 1.4.1; React Router version and Data Mode approved in Task 1.4.2; UI conventions (design tokens, fonts) recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.9 |
 | Last updated | 2026-12-07 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -44,7 +44,8 @@ General rules:
 | Node.js 24 LTS line | JavaScript runtime for the workspace and frontend toolchain | Current LTS line; satisfies the Vite, `@vitejs/plugin-react` and Vitest engine requirements (registry metadata) | Approved | 1 | `.nvmrc` = `24`; `engines.node` = `>=24.0.0 <25` with `engine-strict=true` (Block 1.1). Replaces the Node 22 line (end of life April 2027). Minimum raised to `>=24.15.0 <25` in Task 1.4.1 (approved), because jsdom 31 requires `^24.15.0`; `.nvmrc` stays `24`. Verified with 24.23.0; versions below the minimum are rejected at install |
 | React + TypeScript | UI framework and language | Existing strength; focus learning effort elsewhere | Approved | 1 | React **19.3.1** (`react`, `react-dom`; `@types/react` 19.3.3, `@types/react-dom` 19.3.0) and TypeScript **6.0.3** (`~6.0.3`), installed in Task 1.4.1 with strict compiler settings. TypeScript 7.0.2 is the latest stable release, but stable `typescript-eslint` 8.74.0 supports only `typescript <6.1.0`; TypeScript 6.0.3 is approved. Moving to 7.x waits for a stable typescript-eslint release that supports it; no prerelease tooling |
 | Vite | Build tool and dev server | Fast SPA tooling; no SSR needed | Approved | 1 | **8.4.1** with `@vitejs/plugin-react` **6.3.1** (Task 1.4.1). Next.js not required |
-| Tailwind CSS | Styling | Fast, consistent dark-first UI | Approved | 1 | — |
+| Tailwind CSS | Styling | Fast, consistent dark-first UI | Approved | 1 | Semantic design tokens as CSS variables mapped to Tailwind and shadcn/ui theme names: the brand palette plus functional accessibility tokens, per the [UI Design Specification](UI_DESIGN_SPECIFICATION.md#3-design-system-vd); not installed yet |
+| Inter + JetBrains Mono | UI and monospace typefaces | Approved visual direction (UI Design Specification) | Approved | 1 | Locally bundled variable fonts from Fontsource: `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono` (approved 2026-12-07); no third-party font CDN; system font fallbacks. Package compatibility and licensing are verified when the UI foundation is implemented; not installed yet |
 | shadcn/ui + Radix | Accessible component primitives | Accessible, owned component code | Approved | 1 | — |
 | Lucide | Icons | Consistent with shadcn/ui | Approved | 1 | — |
 | TanStack Query | Server state, caching, invalidation | Approved server-state owner | Approved | 1 | Redux not required |
