@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.3 (Block 1.4 completed 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
-| Version | 1.7 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.5.1 (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.8 |
 | Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -373,6 +373,7 @@ apps/api/
 ├── migrations/                  # Alembic environment and revisions (owned centrally, per-module tables)
 ├── app/
 │   ├── main_api.py              # API composition root
+│   ├── openapi_export.py        # OpenAPI document export from the API application (Task 1.5.1)
 │   ├── main_worker.py           # worker composition root
 │   ├── main_mcp.py              # MCP server composition root (P1)
 │   ├── config/                  # settings
@@ -464,6 +465,7 @@ The four primary sections — **Workspace**, **Documents**, **Agent Research**, 
 ### 5.4 API contract integration
 
 - The backend generates the OpenAPI document; `openapi-typescript` generates types into `packages/api-contract`; `openapi-fetch` provides the typed client used inside `shared/api`.
+- **Implemented (Task 1.5.1):** `app/openapi_export.py` builds the API application with the validated production-default settings (no environment or `.env`) and writes `app.openapi()` as canonical JSON, without a server, lifespan or database ([Engineering Standards §4.4](ENGINEERING_STANDARDS.md#44-contracts)). The served documentation endpoints remain disabled in production. Not implemented yet: `packages/api-contract`, generated TypeScript, the typed client, the regeneration script and the drift check.
 - Features call the API only through `shared/api` and TanStack Query hooks — never with ad-hoc `fetch` calls.
 - CI regenerates the contract and fails on drift.
 

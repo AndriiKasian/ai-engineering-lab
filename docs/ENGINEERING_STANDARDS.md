@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07) |
-| Version | 1.5 |
-| Last updated | 2026-12-07 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08) |
+| Version | 1.6 |
+| Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -214,6 +214,7 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 ### 4.4 Contracts
 
 - The OpenAPI document is generated from FastAPI; `packages/api-contract` is regenerated and committed; CI fails on drift ([ADR-0004](adr/0004-generated-api-contracts.md)).
+- The document is exported from `apps/api` with `uv run --locked python -m app.openapi_export [--output <path>]` (Task 1.5.1): from the real application, without a server, lifespan or database, using the validated production-default settings only (never the environment or `.env`), as canonical JSON (object keys sorted; array order as generated, not normalized; two-space indentation; UTF-8; one trailing newline). The served `/openapi.json` and documentation endpoints keep the production policy. Output is deterministic for the same source, `uv.lock` and Python version; a FastAPI or Pydantic upgrade may change it. The generated contract package, regeneration script and drift check do not exist yet.
 - SSE events use the accepted envelope (`type`, `run_id`, `sequence`, timestamp, typed `data`) and each event type has a published schema ([Architecture §6.3](ARCHITECTURE.md#63-sse-event-contracts-approved-event-set)).
 - Runs have an authoritative server-side state retrievable through the API; terminal state is persisted before the terminal event is sent.
 - Cancellation is an explicit, idempotent API operation; it requests cancellation but does not guarantee a cancelled outcome if the run has already reached or is reaching another terminal state. Recovery after disconnect uses the run-status API. Exact reconnection, replay and cancellation semantics are defined before Stage 3.
