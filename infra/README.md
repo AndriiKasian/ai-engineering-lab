@@ -361,3 +361,9 @@ for disposable test projects. Start them with
 The integration suite re-runs the provisioning script only in a container that carries this
 label and matches the configured test project, service, port and database. Never add it to
 the development stack.
+
+`scripts/api-integration-tests.sh` (Task 1.6.2) automates the whole cycle for the API
+integration suite. It creates a uniquely named project with this override, synthetic
+passwords and a free loopback port, runs the suite, and always removes that project with
+`down -v`. It never acts on another project, including the development stack.
+Details: [Engineering Standards §6.1](../docs/ENGINEERING_STANDARDS.md#61-test-types).

@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08) |
-| Version | 1.10 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution and browser smoke tests recorded in Task 1.6.2 (2026-12-08) |
+| Version | 1.11 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -254,7 +254,7 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 | Backend unit | Domain rules, use cases, validation, error mapping | No network, no real database; provider and storage adapters replaced at the composition root | Every change, CI | 1 |
 | Backend integration | Repositories, migrations, transactions, job claiming, vector and full-text queries, authorization inside queries | Real PostgreSQL with pgvector (Docker); mocked LLM providers | Every change touching database code, CI (CI from Block 1.6) | 1 |
 | Frontend unit/component | Hooks, state machines, rendering of states, safe rendering | Vitest + RTL; network mocked at the client boundary | Every change, CI | 1 |
-| End-to-end | Critical user flows across web and API | Playwright against the local stack with mocked providers | CI for critical flows | 1+ |
+| End-to-end | Critical user flows across web and API | Playwright against the local stack with mocked providers. Since Task 1.6.2: browser smoke tests of the built application shell; flows across web and API from Block 1.7 | CI for critical flows | 1+ |
 | API contract | OpenAPI and generated TypeScript in sync; SSE event schemas | Regenerate and diff | Every change, CI | 1 |
 | Architecture boundary | Module, layer and frontend import rules | Static import analysis | Every change, CI | 1 |
 | Security negative | Authorization, isolation, injection, upload, rendering, tool and budget abuse | Unit, integration or E2E level as appropriate | Every change, CI | 2+ (with each feature) |
@@ -269,6 +269,31 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
   - its database (`POSTGRES_DB`).
 
 The guard reads no credentials. The development stack never carries the label.
+
+**Test execution (Task 1.6.2).** Commands, from the repository root unless noted. Node.js 24 (`nvm use`) for every JavaScript command. None of them calls a paid or external AI service.
+
+| Category | Command | Requirements | Isolation and cleanup |
+|---|---|---|---|
+| Backend unit | `uv run --locked pytest` (in `apps/api`) | uv; no database, Docker or network | `tests/unit` only (`testpaths`) |
+| Backend integration | `scripts/api-integration-tests.sh [pytest args]` | bash, Docker Engine 25+ with Compose v2, python3, uv; macOS or Linux | Each run creates its own Compose project `aiel-it-<random>` from `infra/compose.yaml` and the test-only override, with:<br>- synthetic random passwords in a private scratch env file;<br>- a free loopback port chosen by Docker.<br>It clears inherited `COMPOSE_*`, `POSTGRES_*` and `AIEL_*` variables and passes the five `AIEL_TEST_*` variables through the environment only. On success, failure or interruption it always runs `down -v` for that project only, deletes the scratch directory and verifies that no container, volume or network of the project remains. Exit status: pytest's, or 2 for an environment failure. The guard below still runs |
+| Architecture | `uv run --locked lint-imports` (in `apps/api`); `corepack pnpm run lint` (in `apps/web`) | — | [§7.4](#74-architecture-enforcement-as-implemented) |
+| Frontend unit and component | `corepack pnpm run test` (in `apps/web`) | — | Vitest with jsdom; `src/**/*.test.{ts,tsx}` |
+| Browser smoke (E2E) | `corepack pnpm run test:e2e` (in `apps/web`) | Chromium installed once per machine: `corepack pnpm exec playwright install chromium` (user cache, outside Git; add `--with-deps` on a fresh Linux host) | Playwright builds the app into `.e2e/dist` and serves it with a test-owned `vite preview` on `127.0.0.1:4783` (`--strictPort`, never reused, so it fails if the port is taken). It stops the server after the run. Results, traces and the HTML report go to `apps/web/.e2e/` (git-ignored) |
+| API contract | `corepack pnpm run contract:check`; `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Prepared environments ([§4.4](#44-contracts)) | Writes nothing |
+
+**Browser smoke tests** (`apps/web/e2e/`, Playwright with real Chromium in new headless mode, production build). They check:
+- the `/` → `/workspace` redirect inside the shell;
+- that unavailable sections are not interactive (no `href`, a real click does not navigate, Tab skips them);
+- Not Found inside the shell, with its link back;
+- the mobile drawer at 390 × 844 opening and closing with Escape, with focus returned.
+
+They confirm the built application in a browser and do not repeat the component tests. Timeouts are bounded: 15 s per test, 5 s per assertion and action, 10 s per navigation, 120 s for server start, 5 minutes per run. `retries: 0` and `forbidOnly`. Full web-and-API flows belong to Block 1.7.
+
+**Failure diagnostics.**
+- Playwright keeps a screenshot, the trace (`corepack pnpm exec playwright show-trace <trace.zip>`) and an error-context file for each failed test, plus the HTML report in `.e2e/report`. The application has no secrets, so these artifacts contain none; they stay local.
+- The integration runner prints the last 40 PostgreSQL log lines if the database does not become healthy. The provisioning script keeps role passwords out of the server log. The runner never prints URLs or passwords.
+
+**CI readiness.** The commands are non-interactive, fail with a non-zero status and clean up after themselves. The integration runner needs nothing from the host beyond Docker, python3 and uv. The E2E tests need the Chromium installation step. CI workflows are not implemented yet; they are added later in Block 1.6.
 
 No coverage percentage is mandated. Coverage reports may be produced as information; the gate is that critical scenarios below are tested.
 

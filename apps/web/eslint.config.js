@@ -83,7 +83,7 @@ function architectureRules({ shared, apiLayer }) {
 }
 
 export default defineConfig([
-  globalIgnores(["dist"]),
+  globalIgnores(["dist", ".e2e"]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [

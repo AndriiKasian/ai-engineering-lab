@@ -54,6 +54,7 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 | Install the locked environment | `uv sync --locked` |
 | Quality gates | `uv lock --check`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, `uv run --locked lint-imports` (architecture contracts), and `git diff --check` from the repository root |
 | Serve the API | `uv run --locked uvicorn --factory app.main_api:create_app` |
+| Integration tests (disposable PostgreSQL in Docker, removed afterwards) | `scripts/api-integration-tests.sh` from the repository root |
 | Apply database migrations | `uv run --locked alembic upgrade head` (other commands: [Engineering Standards §3.9](docs/ENGINEERING_STANDARDS.md#39-migrations-and-schema-evolution)) |
 
 - **Startup requires `AIEL_DATABASE_URL`** (format `postgresql+psycopg://user:password@host:port/database`, with explicit user name and port). The database itself does not need to be reachable: connections are opened on first use, and `GET /health` never touches the database. Building the application or its OpenAPI document does not need the setting.
@@ -85,6 +86,10 @@ Local integration check (Node.js 24, prepared environments as above):
 The dev server proxies only `/health` and `/api/v1/*`, unchanged, to `http://127.0.0.1:8000`. The production build contains no proxy: production hosting must route `/health` and `/api/v1/*` to the API on the application's origin (Stage 10).
 
 Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contracts) · [Architecture §5.4](docs/ARCHITECTURE.md#54-api-contract-integration).
+
+## Frontend tests
+
+From `apps/web` under Node.js 24: `corepack pnpm run test` (Vitest component tests) and `corepack pnpm run test:e2e` (Playwright browser smoke tests against the production build; install Chromium once with `corepack pnpm exec playwright install chromium`). Commands, requirements and diagnostics: [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 
 ## Development approach
 

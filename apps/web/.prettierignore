@@ -1,2 +1,4 @@
 # Build output (also ignored by Git).
 dist
+# Playwright build, results and report (also ignored by Git).
+.e2e
