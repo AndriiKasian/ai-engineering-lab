@@ -439,7 +439,7 @@ Task 1.6.3. Run locally from the repository root; CI integration follows in Task
 
 Ruff's flake8-bandit rules (`S`) stay enabled for all Python code; the only exemptions are the narrow, documented ones (`S101` in tests; individual `noqa` with a reason).
 
-**Not verified here.** Repository settings on GitHub (dependency graph, Dependabot alerts, Dependabot security and version updates, GitHub secret scanning and push protection) need separate verification in the repository's settings. A committed `dependabot.yml` does not prove that Dependabot runs. The GitHub CLI was not available in this environment to read them.
+**Repository settings.** Confirmed by the repository owner (manual review, 2026-12-08): dependency graph, Dependabot alerts, Dependabot security updates, malware alerts, secret scanning (Secret Protection) and push protection are enabled; version updates come from `.github/dependabot.yml`. A confirmed setting is not proof of execution: a Dependabot run (a completed job or a pull request it opened) has not been observed yet. Branch protection and rulesets follow the first successful CI run.
 
 ## 8. Definition of Done and Git workflow
 

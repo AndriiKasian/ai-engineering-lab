@@ -220,7 +220,9 @@ Security exceptions follow the [exception process](ENGINEERING_STANDARDS.md#73-e
 - **Scanning:** Gitleaks, pip-audit and `corepack pnpm audit` run in CI from Stage 1; Dependabot proposes updates. **Implemented locally (Task 1.6.3):**
   - commands, scope, data sources and the blocking and failure policy are in [Engineering Standards §7.5](ENGINEERING_STANDARDS.md#75-security-and-dependency-checks);
   - CI integration follows in Task 1.6.4;
-  - Dependabot is configured in `.github/dependabot.yml`; the repository settings that activate it are not yet verified.
+  - **GitHub repository settings, confirmed by the repository owner's manual review (2026-12-08):** dependency graph, Dependabot alerts, Dependabot security updates, malware alerts, secret scanning (Secret Protection) and push protection are enabled. Dependabot version updates are configured by the committed `.github/dependabot.yml`. These settings were read in the GitHub interface, not changed or checked programmatically.
+  - **Not yet verified:** that Dependabot actually runs, meaning a completed version-update job or a pull request it opened; and how secret scanning and push protection behave on a real event. Configuration is confirmed; execution is not.
+  - Branch protection and rulesets are configured separately, after the first successful CI run (Task 1.6.4).
 - **Vulnerability triage:** each finding is assessed for reachability and impact. Exploitable findings affecting secrets, authentication, authorization or data isolation are fixed before the next deployment; others are fixed or recorded as exceptions with an expiry.
 - **Audit access:** security audit records are accessible only to the operator role; access is itself auditable where the platform allows.
 - **Incident response basics:** contain (revoke or rotate credentials, disable the demo or affected feature), assess scope from audit and logs, remediate, add a regression test, and record the incident and follow-up in [Project Status](PROJECT_STATUS.md) without publishing sensitive details.
