@@ -28,6 +28,10 @@ env:
   UV_VERSION: "0.13.12"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
+# Result lines: key steps tee their output and publish the final summary line
+# (test counts, audit totals; never secrets, which the scripts redact) as a
+# workflow annotation, readable in the run summary and the public checks API.
+# `set -o pipefail` keeps the command's own exit status.
 jobs:
   backend:
     name: Backend quality
@@ -57,9 +61,15 @@ jobs:
       - name: mypy
         run: uv run --locked mypy
       - name: pytest (unit; no database)
-        run: uv run --locked pytest
+        run: |
+          set -o pipefail
+          uv run --locked pytest | tee "$RUNNER_TEMP/pytest.log"
+          echo "::notice title=Backend unit tests::$(grep -E '[0-9]+ (passed|failed)' "$RUNNER_TEMP/pytest.log" | tail -1)"
       - name: Import Linter
-        run: uv run --locked lint-imports --no-cache
+        run: |
+          set -o pipefail
+          uv run --locked lint-imports --no-cache | tee "$RUNNER_TEMP/lint-imports.log"
+          echo "::notice title=Import Linter::$(grep -E '^Contracts:' "$RUNNER_TEMP/lint-imports.log" | tail -1)"
 
   frontend:
     name: Frontend quality and API contract
@@ -103,12 +113,18 @@ jobs:
         run: corepack pnpm run typecheck
       - name: Vitest
         working-directory: apps/web
-        run: corepack pnpm run test
+        run: |
+          set -o pipefail
+          corepack pnpm run test | tee "$RUNNER_TEMP/vitest.log"
+          echo "::notice title=Vitest::$(grep -E 'Tests +[0-9]+' "$RUNNER_TEMP/vitest.log" | tail -1 | sed 's/\x1b\[[0-9;]*m//g' | tr -s ' ')"
       - name: Production build
         working-directory: apps/web
         run: corepack pnpm run build
       - name: Contract drift check (never regenerates or commits)
-        run: corepack pnpm run contract:check
+        run: |
+          set -o pipefail
+          corepack pnpm run contract:check | tee "$RUNNER_TEMP/contract.log"
+          echo "::notice title=Contract drift check::$(grep -E '^contract:check' "$RUNNER_TEMP/contract.log" | tail -1)"
       - name: Contract package typecheck
         run: corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck
 
@@ -136,7 +152,26 @@ jobs:
       # Disposable Compose project with the test-only role and synthetic per-run
       # passwords; the runner removes it on every exit path and verifies that.
       - name: Integration suite (scripts/api-integration-tests.sh)
-        run: scripts/api-integration-tests.sh
+        run: |
+          set -o pipefail
+          scripts/api-integration-tests.sh | tee "$RUNNER_TEMP/integration.log"
+          echo "::notice title=PostgreSQL integration::$(grep -E '[0-9]+ (passed|failed)' "$RUNNER_TEMP/integration.log" | tail -1); $(grep -E '^api-integration-tests: removed' "$RUNNER_TEMP/integration.log" | tail -1)"
+      # Control: a failing run (pytest selects nothing, exit 5) must report the
+      # failure and still remove its project.
+      - name: Failure-path control (failing run still cleans up)
+        run: |
+          status=0
+          scripts/api-integration-tests.sh -q -k no_such_test_selected || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "expected a failing run" >&2
+            exit 1
+          fi
+          left=$(docker ps -aq --filter label=org.aiel.test-infrastructure=disposable)
+          if [ -n "$left" ]; then
+            echo "disposable test containers remain after a failing run" >&2
+            exit 1
+          fi
+          echo "::notice title=Integration failure path::failing run exited ${status}; project removed"
       - name: No disposable test container remains
         if: always()
         run: |
@@ -173,7 +208,10 @@ jobs:
         run: corepack pnpm exec playwright install --with-deps chromium
       - name: Playwright smoke tests (production build, test-owned server)
         working-directory: apps/web
-        run: corepack pnpm run test:e2e
+        run: |
+          set -o pipefail
+          corepack pnpm run test:e2e | tee "$RUNNER_TEMP/e2e.log"
+          echo "::notice title=Playwright::$(grep -E '[0-9]+ (passed|failed)' "$RUNNER_TEMP/e2e.log" | tail -1 | tr -s ' ')"
       # Screenshots, traces and the HTML report of this application only; it has
       # no credentials. Kept 7 days.
       - name: Upload Playwright diagnostics
@@ -216,7 +254,10 @@ jobs:
           tar -xzf "$archive" -C gitleaks-bin gitleaks
           echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
       - name: Secret scan (history and current files)
-        run: scripts/secret-scan.sh
+        run: |
+          set -o pipefail
+          scripts/secret-scan.sh | tee "$RUNNER_TEMP/secret-scan.log"
+          echo "::notice title=Secret scan::$(grep -E '^secret-scan: (history|worktree)' "$RUNNER_TEMP/secret-scan.log" | paste -sd ';' -)"
       # The audits run even when the secret scan failed, so one run reports all
       # findings; the job still fails if any step fails (no continue-on-error).
       - if: ${{ !cancelled() }}
@@ -232,7 +273,10 @@ jobs:
         run: uv sync --locked
       - name: Python dependency audit
         if: ${{ !cancelled() }}
-        run: scripts/python-dependency-audit.sh
+        run: |
+          set -o pipefail
+          scripts/python-dependency-audit.sh | tee "$RUNNER_TEMP/pip-audit.log"
+          echo "::notice title=Python dependency audit::$(grep -E '^python-dependency-audit:' "$RUNNER_TEMP/pip-audit.log" | paste -sd ';' -)"
       - if: ${{ !cancelled() }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -240,4 +284,7 @@ jobs:
           package-manager-cache: false
       - name: JavaScript dependency audit
         if: ${{ !cancelled() }}
-        run: scripts/javascript-dependency-audit.sh
+        run: |
+          set -o pipefail
+          scripts/javascript-dependency-audit.sh | tee "$RUNNER_TEMP/pnpm-audit.log"
+          echo "::notice title=JavaScript dependency audit::$(grep -E '^javascript-dependency-audit:' "$RUNNER_TEMP/pnpm-audit.log" | paste -sd ';' -)"
