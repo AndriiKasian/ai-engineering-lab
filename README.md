@@ -72,7 +72,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs every gate on every push to `ma
 - browser E2E;
 - security.
 
-Results: [Actions](https://github.com/AndriiKasian/ai-engineering-lab/actions/workflows/ci.yml). Details: [Engineering Standards §7.6](docs/ENGINEERING_STANDARDS.md#76-continuous-integration).
+Results: [Actions](https://github.com/AndriiKasian/ai-engineering-lab/actions/workflows/ci.yml). Development happens directly on `main`. Run the local quality gates before every push; CI verifies each push afterwards, and a failed run is fixed before further work. Pull requests and required status checks are not enforced (a separate, deferred decision). Details: [Engineering Standards §7.6](docs/ENGINEERING_STANDARDS.md#76-continuous-integration).
 
 ## Security checks
 
