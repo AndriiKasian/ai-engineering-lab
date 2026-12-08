@@ -116,7 +116,8 @@ jobs:
         run: |
           set -o pipefail
           corepack pnpm run test | tee "$RUNNER_TEMP/vitest.log"
-          echo "::notice title=Vitest::$(grep -E 'Tests +[0-9]+' "$RUNNER_TEMP/vitest.log" | tail -1 | sed 's/\x1b\[[0-9;]*m//g' | tr -s ' ')"
+          # Strip colour codes first: in CI, Vitest colours "Tests" and the count.
+          echo "::notice title=Vitest::$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/vitest.log" | grep -E 'Tests +[0-9]+' | tail -1 | tr -s ' ')"
       - name: Production build
         working-directory: apps/web
         run: corepack pnpm run build

@@ -495,7 +495,13 @@ Installation still runs with `--locked` and `--frozen-lockfile`, so a cache hit 
 - Key steps publish their summary line as a workflow annotation: test counts, contract result, scan and audit totals; never secrets, which the scripts redact.
 - On an E2E failure, Playwright screenshots, traces and the HTML report are uploaded as `playwright-diagnostics` (7 days). Nothing else is uploaded.
 
-**Branch protection (to configure after the first successful run).** Require these checks on `main`:
+**Limitations.**
+- Installing Chromium and its system libraries depends on the runner's package mirrors: 18 s to 514 s in the first runs, against 6–8 s for the tests.
+- Job logs need authentication. The annotations are the public record of results.
+- Network-dependent checks (audits, package and browser downloads) fail the run when a service is unavailable. That is intended: a failed check is never treated as clean.
+- macOS is verified locally, Linux in CI. Other platforms are not verified.
+
+**Branch protection (the first successful run happened on 2026-12-08; configuration by the owner is pending).** Require these checks on `main`:
 - `Backend quality`
 - `Frontend quality and API contract`
 - `PostgreSQL integration`
