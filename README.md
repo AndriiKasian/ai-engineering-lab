@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, the Alembic migration foundation (with an empty baseline revision) and least-privilege runtime and migration database roles are implemented and verified with unit and real-PostgreSQL integration tests. The frontend foundation in `apps/web` is implemented: React, TypeScript and Vite, React Router routing, and the accessible application shell with the approved design tokens, four primary destinations (Workspace functional, the others visibly unavailable), loading, empty and error states. The API contract is generated: the OpenAPI document is exported from the backend and TypeScript types are generated from it into `packages/api-contract`, with a drift check. No application tables, business features, frontend API calls or authentication exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, the Alembic migration foundation (with an empty baseline revision) and least-privilege runtime and migration database roles are implemented and verified with unit and real-PostgreSQL integration tests. The frontend foundation in `apps/web` is implemented: React, TypeScript and Vite, React Router routing, and the accessible application shell with the approved design tokens, four primary destinations (Workspace functional, the others visibly unavailable), loading, empty and error states. The API contract is generated: the OpenAPI document is exported from the backend and TypeScript types are generated from it into `packages/api-contract`, with a drift check, and the frontend has a typed API client built on it. No application tables, business features, frontend API calls or authentication exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
@@ -72,7 +72,9 @@ The generated contract package `packages/api-contract` (`@aiel/api-contract`) ho
 | Check for drift (0 in sync, 1 drift, 2 error) | `corepack pnpm run contract:check` |
 | Type-check the package and its type test | `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` |
 
-Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contracts).
+The frontend's typed client lives in `apps/web/src/shared/api` (`createApiClient`). During development, `corepack pnpm run dev` in `apps/web` proxies only `/health` and `/api/v1/*` to the API at `http://127.0.0.1:8000` (start it with the command above in `apps/api`); the production build contains no proxy.
+
+Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contracts) · [Architecture §5.4](docs/ARCHITECTURE.md#54-api-contract-integration).
 
 ## Development approach
 
