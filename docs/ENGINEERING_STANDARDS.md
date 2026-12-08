@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08) |
-| Version | 1.15 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
+| Version | 1.16 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -292,7 +292,7 @@ The same container checks run again before every provisioning re-run. Failures a
 | Backend integration | `scripts/api-integration-tests.sh [pytest args]` | bash, Docker Engine 25+ with Compose v2, python3, uv; macOS or Linux | Each run creates its own Compose project `aiel-it-<random>` from `infra/compose.yaml` and the test-only override, with:<br>- synthetic random passwords in a private scratch env file;<br>- a free loopback port chosen by Docker.<br>It clears inherited `COMPOSE_*`, `POSTGRES_*` and `AIEL_*` variables and passes the five `AIEL_TEST_*` variables through the environment only. On success, failure or interruption it always runs `down -v` for that project only, deletes the scratch directory and verifies that no container, volume or network of the project remains. Exit status: pytest's, or 2 for an environment failure. The guard below still runs |
 | Architecture | `uv run --locked lint-imports` (in `apps/api`); `corepack pnpm run lint` (in `apps/web`) | — | [§7.4](#74-architecture-enforcement-as-implemented) |
 | Frontend unit and component | `corepack pnpm run test` (in `apps/web`) | — | Vitest with jsdom; `src/**/*.test.{ts,tsx}` |
-| Browser smoke (E2E) | `corepack pnpm run test:e2e` (in `apps/web`) | Chromium installed once per machine: `corepack pnpm exec playwright install chromium` (user cache, outside Git; add `--with-deps` on a fresh Linux host) | Playwright builds the app into `.e2e/dist` and serves it with a test-owned `vite preview` on `127.0.0.1:4783` (`--strictPort`, never reused, so it fails if the port is taken). It stops the server after the run. Results, traces and the HTML report go to `apps/web/.e2e/` (git-ignored) |
+| Browser E2E (smoke and browser-to-API) | `corepack pnpm run test:e2e` (in `apps/web`) | Chromium installed once per machine: `corepack pnpm exec playwright install chromium` (user cache, outside Git; add `--with-deps` on a fresh Linux host) | Playwright starts three test-owned servers, never reused, so a taken port fails the run:<br>- the production build in `.e2e/dist`, served by `vite preview` on `127.0.0.1:4783`;<br>- the Vite development server on `127.0.0.1:4784`;<br>- FastAPI on `127.0.0.1:8000`, the development proxy's fixed target, so a developer's own API server must be stopped first. It needs the prepared backend environment (`uv sync --locked`). All seven settings are set explicitly with non-secret values, and the database URLs point at a closed port.<br>It stops all three after the run. Results, traces and the HTML report go to `apps/web/.e2e/` (git-ignored) |
 | API contract | `corepack pnpm run contract:check`; `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Prepared environments ([§4.4](#44-contracts)) | Writes nothing |
 
 **Browser smoke tests** (`apps/web/e2e/`, Playwright with real Chromium in new headless mode, production build). They check:
@@ -301,7 +301,13 @@ The same container checks run again before every provisioning re-run. Failures a
 - Not Found inside the shell, with its link back;
 - the mobile drawer at 390 × 844 opening and closing with Escape, with focus returned.
 
-They confirm the built application in a browser and do not repeat the component tests. Timeouts are bounded: 15 s per test, 5 s per assertion and action, 10 s per navigation, 120 s for server start, 5 minutes per run. `retries: 0` and `forbidOnly`. Full web-and-API flows belong to Block 1.7.
+They confirm the built application in a browser and do not repeat the component tests. Timeouts are bounded: 15 s per test, 5 s per assertion and action, 10 s per navigation, 120 s for server start, 5 minutes per run. `retries: 0` and `forbidOnly`.
+
+**Browser-to-API test** (`apps/web/e2e/api.spec.ts`, Task 1.7.2). Chromium imports the application's real typed client (`/src/shared/api/index.ts`) from the Vite development server and calls `createApiClient().GET("/health")`. The request goes through Vite's same-origin development proxy to the real FastAPI application. The test asserts the response URL, status 200, the JSON content type, the typed body `{ status: "ok" }` and no error. Nothing is mocked, no test route exists, and no test code is in the production build. Limitations:
+- the development proxy is used; production routing is Stage 10;
+- `/health` does not touch PostgreSQL, by design;
+- port 8000 must be free;
+- the developer's `apps/api/.env` is still read: its values are overridden, but an unreadable or non-UTF-8 file stops the test API with a sanitized error.
 
 **Failure diagnostics.**
 - Playwright keeps a screenshot, the trace (`corepack pnpm exec playwright show-trace <trace.zip>`) and an error-context file for each failed test, plus the HTML report in `.e2e/report`. The application has no secrets, so these artifacts contain none; they stay local.

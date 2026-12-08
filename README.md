@@ -2,7 +2,14 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, the Alembic migration foundation (with an empty baseline revision) and least-privilege runtime and migration database roles are implemented and verified with unit and real-PostgreSQL integration tests. The frontend foundation in `apps/web` is implemented: React, TypeScript and Vite, React Router routing, and the accessible application shell with the approved design tokens, four primary destinations (Workspace functional, the others visibly unavailable), loading, empty and error states. The API contract is generated: the OpenAPI document is exported from the backend and TypeScript types are generated from it into `packages/api-contract`, with a drift check, and the frontend has a typed API client built on it; the chain from the FastAPI routes to the client is verified end to end. No application tables, business features, frontend API calls or authentication exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> **Status:** Stages 0 and 1 are complete. Stage 1 — Application Foundation delivered:
+> - **backend** (`apps/api`): FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint, the asynchronous database engine and sessions, the Alembic migration foundation (empty baseline revision) and least-privilege runtime and migration roles;
+> - **local PostgreSQL 18 + pgvector stack** (`infra/`);
+> - **frontend** (`apps/web`): React, TypeScript and Vite, React Router, and the accessible application shell with four primary destinations (Workspace functional, the others visibly unavailable) and loading, empty and error states;
+> - **contract and client:** a generated OpenAPI → TypeScript contract with a drift check, and a typed API client;
+> - **verification:** architecture enforcement, unit, PostgreSQL integration and browser tests (including a real browser-to-API test), secret scanning and dependency audits, all running in GitHub Actions.
+>
+> No application tables, business features or authentication exist yet; the capabilities below are planned. Stage 2 — Identity & Access is next. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
@@ -110,7 +117,7 @@ Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contract
 
 ## Frontend tests
 
-From `apps/web` under Node.js 24: `corepack pnpm run test` (Vitest component tests) and `corepack pnpm run test:e2e` (Playwright browser smoke tests against the production build; install Chromium once with `corepack pnpm exec playwright install chromium`). Commands, requirements and diagnostics: [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
+From `apps/web` under Node.js 24: `corepack pnpm run test` (Vitest component tests) and `corepack pnpm run test:e2e` (Playwright browser smoke tests against the production build, plus the browser-to-API test against a test-owned FastAPI on port 8000; install Chromium once with `corepack pnpm exec playwright install chromium`, and prepare `apps/api` with `uv sync --locked`). Commands, requirements and diagnostics: [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 
 ## Development approach
 

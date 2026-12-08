@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1, Block 1.6 (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.40 |
+| Status | Approved through Stage 1 — **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
+| Version | 1.41 |
 | Last updated | 2026-12-08 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -14,10 +14,10 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 | Item | Value |
 |---|---|
-| Current stage | Stage 1 — Application Foundation (in progress) |
-| Current block | Block 1.7 — Vertical Slice & Final Verification (next, not started) |
-| Last completed block | Block 1.6 — Architecture Enforcement, Testing & CI: Tasks 1.6.1 — Architecture Enforcement (`47f0360`), 1.6.2 — Testing Infrastructure (`4aac1a8`, `d3ac224`; SE-01 retired), 1.6.3 — Security & Dependency Checks (`32fb679`), 1.6.4 — GitHub Actions CI (`9dedfba`–`d89a7f9`) and 1.6.5 — Verification & Documentation (completed 2026-12-08). Previous: Block 1.5 — OpenAPI & Type-Safe API Integration: Tasks 1.5.1 — OpenAPI Schema Export (`5ebac43`), 1.5.2 — Generated TypeScript API Contract with the drift detection of 1.5.4 (TB-005 `Success`, `85bc2c6`), 1.5.3 — Typed API Client (`33431bb`) and 1.5.5 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.4 — React Application Foundation: Tasks 1.4.1 — React & TypeScript Toolchain (`0481f64`), 1.4.2 — Application Structure & Routing (`4b9640b`), [UI Design Specification](UI_DESIGN_SPECIFICATION.md) v1.1 (`8fe6ac4`), 1.4.3 — Application Shell & UI Foundation (UI toolchain prerequisites `32b2ab7`; shell measured as TB-004, integrated as `3531ca3`) and 1.4.4 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (`af700e6`) |
-| Last completed stage | Stage 0 — Documentation & Governance (completed and Git-verified, `2477229`) |
+| Current stage | Stage 2 — Identity & Access (next, not started; begins only on explicit instruction) |
+| Current block | — (no block in progress) |
+| Last completed block | Block 1.7 — Vertical Slice & Final Verification: Tasks 1.7.1 — Full-stack Startup & Integration Verification, 1.7.2 — Browser-to-API Vertical Slice (`3bc9af8`), 1.7.3 — Final Quality & Architecture Verification and 1.7.4 — Documentation & Stage 1 Closure (completed 2026-12-08). Previous: Block 1.6 — Architecture Enforcement, Testing & CI: Tasks 1.6.1 — Architecture Enforcement (`47f0360`), 1.6.2 — Testing Infrastructure (`4aac1a8`, `d3ac224`; SE-01 retired), 1.6.3 — Security & Dependency Checks (`32fb679`), 1.6.4 — GitHub Actions CI (`9dedfba`–`d89a7f9`) and 1.6.5 — Verification & Documentation (completed 2026-12-08). Previous: Block 1.5 — OpenAPI & Type-Safe API Integration: Tasks 1.5.1 — OpenAPI Schema Export (`5ebac43`), 1.5.2 — Generated TypeScript API Contract with the drift detection of 1.5.4 (TB-005 `Success`, `85bc2c6`), 1.5.3 — Typed API Client (`33431bb`) and 1.5.5 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.4 — React Application Foundation: Tasks 1.4.1 — React & TypeScript Toolchain (`0481f64`), 1.4.2 — Application Structure & Routing (`4b9640b`), [UI Design Specification](UI_DESIGN_SPECIFICATION.md) v1.1 (`8fe6ac4`), 1.4.3 — Application Shell & UI Foundation (UI toolchain prerequisites `32b2ab7`; shell measured as TB-004, integrated as `3531ca3`) and 1.4.4 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (`af700e6`) |
+| Last completed stage | Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`). Previous: Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); no application tables, business endpoints, frontend API calls, authentication or feature pages |
 | Track B measurements | Five baseline runs. TB-005 / A-R001: `Success`, compliant with observations — first completion after 4.2 min with gates 15/15 and checks 17/18 (three explanatory YAML comments rejected by frozen CHECK 02; no functional defect), one correction iteration, final acceptance after 29.0 of 40 min with checks 18/18, quality 13/14 at the first claim and 14/14 final, token accounting partial; first-pass metrics and full lifecycle eligible with caveats; see [TB-005 result](benchmarks/results/TB-005-R001.md). TB-004 / A-R001: `Aborted` — time limit (overnight developer interruption before manual acceptance; not an agent implementation failure) — first completion after 5.4 min with gates 7/7, checks 20/20 and 37 tests, no correction within the limit, quality 12/14 at the first claim; protocol deviated; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a separately accounted post-limit continuation; see [TB-004 result](benchmarks/results/TB-004-R001.md). TB-003 / A-R001: `Success`, compliant with observations — first completion after 2.4 min, one correction iteration, final acceptance after 12.3 of 40 min, quality 13/14, token accounting partial; first-pass metrics eligible for comparison with caveats, full lifecycle exploratory only (reviewer-induced confounder); see [TB-003 result](benchmarks/results/TB-003-R001.md). TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
 | Blockers | None |
@@ -25,37 +25,20 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at the start of Task 1.3.1 (2026-12-03), before its changes:
+Verified at the start of Task 1.7.3 (2026-12-08), before the Stage 1 closure commit:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `d452650` — `docs: finalize Python and FastAPI foundation` |
-| Previous verified commits | `ec1f609` — `docs(benchmarks): record TB-002 baseline results`; `ab2e24e` — `feat(api): add application health endpoint`; `4a6ce2e` — `docs(benchmarks): freeze TB-002 benchmark definition and run tooling`; `0bf9319` — `docs(benchmarks): record TB-001 baseline results`; `db60507` — `feat(api): implement typed application settings`; `ca78df7` — `docs(benchmarks): freeze TB-001 benchmark definition`; `6a6f82d` — `feat(api): establish FastAPI application foundation`; `25c1dbf` — `chore: establish monorepo and runtime foundation`; `2477229` — `docs: finalize project governance baseline`; `a38a150` — `docs: establish Claude Code baseline and benchmark protocol`; `f0a2227` — `docs: establish engineering and security standards`; `b2703ec` — `docs: establish system architecture and technology stack`; `ee346df` — `docs: establish canonical project documentation`; `95bc5c2` — `chore: configure repository ignore rules` |
+| Latest verified commit | `3bc9af8` — `test(e2e): verify browser-to-API integration`; CI run 48164908114: all five jobs passed |
+| Previous verified commits | `88b0815` — `docs: close Block 1.6 — verification and documentation` (CI run 48152686341, all jobs passed); `d452650` — `docs: finalize Python and FastAPI foundation` (Block 1.2 checkpoint) |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
-| Ignore-rule verification | Stage −1: 53/53 ignored and 56/56 trackable paths passed; Block 1.1: all manifests and lockfiles trackable, `node_modules` and `apps/api/.venv` ignored |
-| Private planning material | Excluded from Git by the `/.local/` ignore rule |
+| Private material | `.local/`, `infra/.env` and `apps/api/.env` are git-ignored and untracked |
 
-Update (2026-12-05, Task 1.3.3 closure): `main` at `726d886` — `docs: finalize PostgreSQL foundation and TB-003 benchmark results`, level with `origin/main` (0 / 0 against the local remote-tracking reference). The Task 1.3.3 implementation and this documentation update are uncommitted working-tree changes; the documentation review is closed and they await commit.
-
-Update (2026-12-08, Block 1.4 closure): TB-004 frozen as `62ec7a0` — `docs(benchmarks): freeze TB-004 application shell benchmark`; the accepted shell cherry-picked from `e21d906` (branch `bench/tb-004-a-r001`, worktree retained) as `3531ca3` — `feat(web): implement accessible application shell`; the result recorded as `8ed2ae2` — `docs(benchmarks): record TB-004 baseline result`. Each pushed with `main` level with `origin/main` (0 / 0) before the Block 1.4 closure documentation.
-
-Update (2026-12-07, TB-004 preparation): UI toolchain prerequisites committed and pushed as `32b2ab7` — `chore(web): establish UI toolchain prerequisites`. Before the TB-004 preparation changes: branch `main` at `32b2ab7`, working tree clean, level with `origin/main` (0 / 0).
-
-Update (2026-12-07, Task 1.4.3 prerequisites): UI Design Specification committed and pushed as `8fe6ac4` — `docs: establish approved UI design specification`. Before the prerequisite changes: branch `main` at `8fe6ac4`, working tree clean, level with `origin/main` (0 / 0).
-
-Update (2026-12-07, UI design specification): Task 1.4.2 committed and pushed as `4b9640b` — `feat(web): establish application routing foundation`. Before the documentation changes: branch `main` at `4b9640b`, working tree clean, level with `origin/main` (0 / 0).
-
-Update (2026-12-07, start of Task 1.4.2): Task 1.4.1 committed and pushed as `0481f64` — `feat(web): establish React and TypeScript toolchain`; before the Task 1.4.2 changes: branch `main` at `0481f64`, working tree clean, level with `origin/main` (0 / 0).
-
-Update (2026-12-07, start of Task 1.4.1): Block 1.3 closure committed and pushed as `af700e6` — `feat(db): establish least-privilege database roles and finalize database foundation`; before the Task 1.4.1 changes: branch `main` at `af700e6`, working tree clean, level with `origin/main` (0 / 0; confirmed independently by the developer).
-
-Update (2026-12-07, start of Task 1.3.5): Task 1.3.4 committed and pushed as `60bbfc4` — `feat(api): establish Alembic migration infrastructure`; before the Task 1.3.5 changes: branch `main` at `60bbfc4`, working tree clean, level with `origin/main` (0 / 0).
-
-Update (2026-12-07, start of Task 1.3.4): Task 1.3.3 committed and pushed on 2026-12-06 as two commits — `cd19380` — `feat(api): establish async database infrastructure` and `6ef966d` — `docs: establish model routing architecture and update project roadmap`. Before the Task 1.3.4 changes: branch `main` at `6ef966d`, working tree clean, level with `origin/main` (0 / 0 against the local remote-tracking reference).
+The closure commit itself is verified in [Tasks 1.7.3–1.7.4](#tasks-173174--stage-1-final-verification--closure) and its CI run is reported with the closure.
 
 ## Stage progress
 
@@ -63,7 +46,7 @@ Update (2026-12-07, start of Task 1.3.4): Task 1.3.3 committed and pushed on 202
 |---|---|---|---:|---|
 | −1 | Repository Setup | Completed (verified) | 1 | Not recorded |
 | 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
-| 1 | Application Foundation | In progress | 16 | Not recorded |
+| 1 | Application Foundation | Completed (verified 2026-12-08) | 16 | Not recorded |
 | 2 | Identity & Access | Planned | 12 | — |
 | 3 | LLM Engineering | Planned | 24 (was 14) | — |
 | 4 | Document Ingestion | Planned | 20 | — |
@@ -129,7 +112,7 @@ Working block decomposition of [Implementation Roadmap — Stage 1](IMPLEMENTATI
 | 1.4 | React Application Foundation | Completed — Tasks 1.4.1 (`0481f64`) and 1.4.2 (`4b9640b`); UI Design Specification v1.1 (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites (`32b2ab7`) and application shell (TB-004, integrated `3531ca3`); Task 1.4.4 integration verification passed (2026-12-08) | Approved — Tasks 1.4.1 and 1.4.2 accepted after source review and corrections; TB-004 frozen after review; shell technically accepted after a post-limit continuation; Block 1.4 closed | 2 | Not recorded | TB-004 (Task 1.4.3) — `Aborted` (time limit) |
 | 1.5 | OpenAPI & Type-Safe API Integration | Completed — Task 1.5.1 (OpenAPI schema export, `5ebac43`); Task 1.5.2 and the drift-detection implementation of Task 1.5.4 (`85bc2c6`); Task 1.5.3 (typed API client, `33431bb`); Task 1.5.5 integration verification passed (2026-12-08); CI enforcement of the drift check in Block 1.6 | Task 1.5.1 approved after source review; TB-005 frozen (`dfcbf86`) and run `Success`; contract implementation accepted; Task 1.5.3 accepted; Block 1.5 closed | 2 | Not recorded | TB-005 (Task 1.5.2 with the drift detection of Task 1.5.4) — `Success` |
 | 1.6 | Architecture Enforcement, Testing & CI | Completed — Tasks 1.6.1–1.6.5; local gates, integration runner, browser smoke tests, security checks and CI; four successful CI runs | Approved — Tasks 1.6.1–1.6.4 accepted; SE-01 retired; Block 1.6 closed (2026-12-08) | 3 | Not recorded | — |
-| 1.7 | Vertical Slice & Final Verification | Next — not started | — | 1.5 | — | — |
+| 1.7 | Vertical Slice & Final Verification | Completed — Tasks 1.7.1 (full-stack startup), 1.7.2 (browser-to-API test, `3bc9af8`), 1.7.3 (final verification) and 1.7.4 (Stage 1 closure) | Approved — Tasks 1.7.1 and 1.7.2 accepted; Stage 1 closed (2026-12-08) | 1.5 | Not recorded | — |
 | | **Total** | | | **16** | Not recorded | |
 
 Block 1.1 scope (committed in `25c1dbf`): runtime compatibility verification, monorepo and package-manager configuration, Python project configuration with a uv-managed interpreter, lockfiles, Track B baseline task proposals and effective-configuration inspection. No application code and no application dependencies.
@@ -753,6 +736,79 @@ SE-01 is retired. CI workflows are not part of this task.
 | Remaining limitations | - Required status checks not enforced (by decision).<br>- Dependabot version updates not yet shown to succeed.<br>- Frontend import cycles and resolved-path rules not enforced (dependency-cruiser candidate).<br>- Module and feature boundary rules follow with the first modules and features.<br>- Audits depend on advisory services and the network.<br>- macOS verified locally, Linux in CI; Chromium only.<br>- The guarded in-container provisioning privilege remains (Security §9) |
 | Effort | Not recorded (planned 20 minutes) |
 
+#### Task 1.7.1 — Full-stack Startup & Integration Verification
+
+**Completed and accepted** (2026-12-08). Verification only; no repository change.
+
+| Item | Result |
+|---|---|
+| Local environment | The checkout had no local configuration and no development database. With the developer's approval, the persistent environment was created by the documented procedure ([`infra/README.md`](../infra/README.md)). `infra/.env` (Compose project `aiel-main`, three independent random local passwords) and `apps/api/.env` (development environment, `aiel_app` and `aiel_migrator` URLs) are git-ignored, mode 600. No value was printed or recorded |
+| PostgreSQL | `docker compose -f infra/compose.yaml up -d --wait`: `aiel-main-postgres-1` healthy, published on `127.0.0.1:55432` only. `verify.sql`: "verify: OK (vector extension 0.8.7, nearest neighbor alpha)". PostgreSQL 18.7, pgvector 0.8.7 |
+| Role separation | The runtime URL connects as `aiel_app` (not a superuser, schema `aiel`; reading `aiel_migrations.alembic_version` denied with 42501). The migration URL connects as `aiel_migrator`, owner of the version table |
+| Migrations | As `aiel_migrator`: `alembic current` empty, then `upgrade head` applied the baseline `73f479f7159c`, `current` reported `73f479f7159c (head)`, and `alembic check` found no new operations |
+| FastAPI | `uv run --locked uvicorn --factory app.main_api:create_app` started on `127.0.0.1:8000`. `GET /health` → 200 `{"status":"ok"}` (three requests). Sessions of `aiel_app` and `aiel_migrator` were 0 before startup, after startup and after the requests, so `/health` opens no connection. `/docs`, `/redoc` and `/openapi.json` → 404 |
+| React and proxy | `corepack pnpm run dev` (Vite 8.4.1, port 5173). `GET /health` through the proxy → 200, with the path received by FastAPI unchanged. In real Chromium:<br>- `/` redirected to `/workspace`;<br>- banner, Primary navigation (Workspace current) and the "Workspace" heading visible;<br>- a same-origin `fetch("/health")` → 200 |
+| Contract | `contract:check`: up to date |
+| Cleanup | API and Vite processes stopped; scratch logs removed. The development database container, its volume and the configuration files were kept |
+
+#### Task 1.7.2 — Browser-to-API Vertical Slice
+
+**Completed and accepted** (2026-12-08); committed as `3bc9af8` (`test(e2e): verify browser-to-API integration`). [CI run 48164908114](https://github.com/AndriiKasian/ai-engineering-lab/actions/runs/48164908114) for `3bc9af8`: all five jobs passed. Browser E2E: 5 passed, 54 s.
+
+| Item | State |
+|---|---|
+| Test | `apps/web/e2e/api.spec.ts`. Real Chromium imports the application's typed client (`/src/shared/api/index.ts`) from a test-owned Vite development server and calls `createApiClient().GET("/health")` with the default same-origin configuration. The request goes through Vite's development proxy to a test-owned FastAPI. Asserted: response URL, status 200, `application/json`, the body typed as `HealthResponse` `{ status: "ok" }`, and no error |
+| Rules kept | No mocks or interception; no raw `fetch` in place of the client; no test route or product feature. The production build (18 files) contains none of the test's strings, synthetic URLs or the client module path |
+| Servers | `playwright.config.ts` starts three servers, none reused (a taken port fails the run), and stops them after the run:<br>- `vite preview` of the production build on `127.0.0.1:4783` for the four smoke tests;<br>- the Vite development server on `127.0.0.1:4784`;<br>- FastAPI on `127.0.0.1:8000`, the proxy's fixed target. All seven settings are set explicitly with non-secret values; the database URLs point at closed port 1 |
+| Isolation | Developer `.env` values never apply: they are overridden. Checked on a temporary copy of the package: broken lines, invalid values and a directory in place of the file have no effect; only an unreadable or non-UTF-8 file stops the test API, with a sanitized settings error. Skipping the file completely would need a new settings mechanism or a test factory, so the limitation is documented instead. The persistent development database stayed untouched (same start time, 0 sessions) |
+| Negative controls | Each restored afterwards. The test or run failed when:<br>- the API was unavailable;<br>- the API returned 200 with the wrong body (`"degraded"`);<br>- the API raised an error (it never became ready);<br>- the typed client was broken (it targeted a dead port);<br>- port 8000 was already in use |
+| CI | Only the Browser E2E job changed: it now sets up uv and runs `uv sync --locked` |
+
+#### Tasks 1.7.3–1.7.4 — Stage 1 Final Verification & Closure
+
+**Completed** (2026-12-08); **Block 1.7 and Stage 1 completed**. Committed as `docs: finalize Stage 1 application foundation`. Verification and documentation only.
+
+| Stage 1 deliverable (roadmap) | Verified state |
+|---|---|
+| Monorepo, runtimes, uv | Node.js 24.23.0, pnpm 10.34.9 through Corepack, uv-managed Python 3.13.18; locked and frozen installs (Block 1.1) |
+| FastAPI and Pydantic | Application factory, typed and validated settings, `GET /health` (Block 1.2) |
+| PostgreSQL, Docker, SQLAlchemy, Alembic | PostgreSQL 18.7 with pgvector 0.8.7 in Compose; async SQLAlchemy and psycopg; Alembic baseline `73f479f7159c`; least-privilege `aiel_app` and `aiel_migrator` with migration-owned objects (Block 1.3; Task 1.7.1) |
+| React shell | React, TypeScript, Vite, React Router and the accessible application shell (Block 1.4) |
+| Generated API contracts | Deterministic OpenAPI export; generated `@aiel/api-contract`; typed client; drift check (Block 1.5) |
+| Tests and CI | Architecture enforcement, unit, PostgreSQL integration and browser tests, secret scanning, dependency audits, GitHub Actions with five jobs (Block 1.6) |
+| **Acceptance: a working vertical slice** | **Met.** Local full-stack startup (Task 1.7.1), plus a real browser → typed client → Vite proxy → FastAPI test running locally and in CI (Task 1.7.2) |
+
+| Verification (Task 1.7.3, local, Node.js 24.23.0) | Result |
+|---|---|
+| Backend | `uv lock --check`, `uv sync --locked`, Ruff check and format (39 files), mypy (39 files), pytest **351 passed**, `lint-imports` 3 kept, 0 broken |
+| PostgreSQL integration (disposable runner) | **151 passed**; no disposable container left |
+| Frontend | Frozen install, lint, `format:check`, typecheck, Vitest **63 passed**, production build |
+| Browser E2E | **5 passed** (4 smoke, 1 browser-to-API) |
+| API contract | `contract:check` up to date; package typecheck passed |
+| Security | Secret scan (history and current files), Python audit and JavaScript audit: no findings |
+| Workflow and repository | actionlint; `git diff --check`; documentation links |
+| **Total tests** | **570** (351 + 151 + 63 + 5), equal to the expected baseline |
+| Cleanup | Development database untouched (same start time, healthy, 0 application-role sessions before and after); volume kept; ports 8000, 4783 and 4784 free; no test-owned processes or scratch directories |
+
+| Track B (Stage 1 baseline, configuration A) | Benchmark outcome | Comparison eligibility | Technical acceptance |
+|---|---|---|---|
+| TB-001 | `Aborted` — time limit | Not eligible for strict comparison (exploratory) | Accepted |
+| TB-002 | `Invalid` — acceptance tooling defect | Not eligible (exploratory) | Accepted |
+| TB-003 | `Success` | First pass eligible with caveats; full lifecycle exploratory | Accepted |
+| TB-004 | `Aborted` — time limit | First pass eligible with caveats; full lifecycle not eligible | Accepted |
+| TB-005 | `Success` | First pass and full lifecycle eligible with caveats | Accepted |
+
+Benchmark outcomes and technical acceptance are separate classifications. No benchmark protocol, frozen criterion, historical measurement or `CLAUDE.md` was changed.
+
+**Learning checkpoint (Learning Roadmap §2, §6, §8).** Stage 1 maps to: backend (Python, FastAPI, Pydantic, SQLAlchemy, Alembic, pytest, uv), OpenAPI contracts, Docker, CI and module boundaries.
+- **Practical evidence (P depth):** the implementation and verification evidence above.
+- **Not yet demonstrated:** independent understanding (D depth), which needs the knowledge checks, explanations without AI assistance and manual debugging the Learning Roadmap requires. Passing implementation and tests is not proof of mastery.
+
+| Item | State |
+|---|---|
+| Documentation | - Engineering Standards 1.16: browser-to-API test and three test servers.<br>- Architecture 1.14: verified slice; implementation recorded through Stage 1.<br>- Tech Stack 1.21: Playwright row.<br>- Security: Stage 1 closure evidence row; no control status changed.<br>- README: status and E2E commands.<br>- This document: checkpoint, stage and block state, Tasks 1.7.1–1.7.4, Track B and learning checkpoint, next stage.<br>Project Brief, Implementation and Learning Roadmaps and `CLAUDE.md` are unchanged |
+| Effort | Not recorded |
+
 #### Remaining verification and deferred items
 
 - pnpm 10 is maintained, while pnpm 12 is the latest major; a major upgrade is a separate decision.
@@ -764,6 +820,14 @@ SE-01 is retired. CI workflows are not part of this task.
 - Generated contract (Task 1.5.2): `contract:check` and the package typecheck run in CI since Task 1.6.4. Recheck the empirical `openapi-typescript` 7.13.0 / TypeScript 6.0.3 peer compatibility, and regenerate, on any upgrade of either package, FastAPI or Pydantic. `contract:generate` writes its two artifacts non-atomically, and child-process cleanup on interruption is best-effort.
 - Import Linter is adopted and the frontend boundaries are enforced with ESLint (Task 1.6.1); module and feature contracts are added with the first module or feature, and frontend cycle detection remains open (dependency-cruiser candidate). CI integration and the audit blocking policy are implemented (Tasks 1.6.3–1.6.4). Migration checks run in the integration suite; the sync vs async database decision is resolved ([ADR-0005](adr/0005-async-database-access.md)).
 - The frontend toolchain is installed since Task 1.4.1 and the UI toolchain since the Task 1.4.3 prerequisites; verified behavior is limited to the implemented shell and routing (see [Task 1.4.4](#task-144--integration-verification--documentation-block-14-closure)). Runtime behavior of libraries for later stages is not verified.
+- Stage 1 closure limitations:
+  - Chromium-only browser verification;
+  - the browser-to-API test uses the Vite development proxy (production routing: Stage 10), needs port 8000 free, and still reads `apps/api/.env` (values overridden; an unreadable or non-UTF-8 file stops it);
+  - `/health` does not touch PostgreSQL, by design;
+  - no runtime response validation in the typed client;
+  - frontend cycles, resolved-path rules and module and feature boundary rules are not enforced yet;
+  - development happens directly on `main` with mandatory local gates and CI after each push, without required pre-merge checks;
+  - Dependabot version updates are a non-blocking follow-up.
 - Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.6 and Stage 10). The local PostgreSQL image is pinned by tag and digest (Task 1.3.2); upgrades change both together.
 - Local infrastructure isolation between checkouts relies on a unique `COMPOSE_PROJECT_NAME` per checkout and correct configuration; Docker does not enforce it ([`infra/README.md`](../infra/README.md#project-isolation)).
 
@@ -848,9 +912,9 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 
 ## Next implementation action
 
-1. Block 1.7 — Vertical Slice & Final Verification. Not started; begins only when explicitly instructed. Non-blocking follow-ups: Dependabot version updates (the `uv` and `npm` failure causes, and a successful run); the deferred decision on a pull-request workflow with required status checks.
+1. Stage 2 — Identity & Access. Not started; begins only on explicit instruction. Non-blocking follow-ups: Dependabot version updates (the `uv` and `npm` failure causes, and a successful run); the deferred decision on a pull-request workflow with required status checks.
 
-Blocks 1.1–1.6 are completed; Stage 1 is in progress. Track B: five baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md), [TB-003 result](benchmarks/results/TB-003-R001.md), [TB-004 result](benchmarks/results/TB-004-R001.md), [TB-005 result](benchmarks/results/TB-005-R001.md)); TB-001 and TB-002 are not eligible for strict comparison; the first-pass metrics of TB-003, TB-004 and TB-005 are eligible with caveats; the full lifecycles of TB-003 and TB-004 are exploratory only, and TB-005's is eligible with caveats; no comparisons yet.
+Stages −1, 0 and 1 are completed (Stage 1 on 2026-12-08); Stage 2 is next. Track B: five baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md), [TB-003 result](benchmarks/results/TB-003-R001.md), [TB-004 result](benchmarks/results/TB-004-R001.md), [TB-005 result](benchmarks/results/TB-005-R001.md)); TB-001 and TB-002 are not eligible for strict comparison; the first-pass metrics of TB-003, TB-004 and TB-005 are eligible with caveats; the full lifecycles of TB-003 and TB-004 are exploratory only, and TB-005's is eligible with caveats; no comparisons yet.
 
 ## Change log
 
@@ -913,3 +977,4 @@ Blocks 1.1–1.6 are completed; Stage 1 is in progress. Track B: five baseline r
 | 2026-12-08 | 1.38 | Task 1.6.4 CI workflow implemented. First run (`9dedfba`) succeeded on all five jobs. Run 2 verification is pending (API rate limit). Dependabot version-update jobs observed failing; the owner must read the logs. Engineering Standards 1.14 (§7.6), Tech Stack 1.19, Security and README updated |
 | 2026-12-08 | 1.39 | **Task 1.6.4 completed.** Three successful CI runs; Linux evidence from annotations: 351 unit, 151 integration (plus failure-path cleanup), 4 Playwright tests, contract up to date, scans and audits clean. Vitest annotation fixed. E2E browser-installation time variable (18–514 s). Owner actions: Dependabot failure logs; branch protection with the five checks |
 | 2026-12-08 | 1.40 | **Task 1.6.5 completed; Block 1.6 completed.** Checkpoint verified at `d89a7f9`. Fourth successful CI run recorded (`d89a7f9`, run-level success). Local consolidated gates passed: backend 351, integration 151, web 63, E2E 4, contract, scans, audits, actionlint. Ruleset Main Branch Protection recorded; required status checks intentionally disabled (direct-to-main decision; Definition of Done item 9: CI must pass). Dependabot follow-up recorded (`github-actions` cause known; `uv` and `npm` unknown). Documentation reconciled across Engineering Standards 1.15, Architecture 1.13, Security, Tech Stack 1.20 and README. Next: Block 1.7 (not started) |
+| 2026-12-08 | 1.41 | **Stage 1 — Application Foundation completed.**<br>- Task 1.7.1: persistent development environment, PostgreSQL 18.7 and pgvector 0.8.7, role separation, baseline migration and `alembic check`, FastAPI and React startup, `/health` without database connections, proxy and Chromium navigation, contract check.<br>- Task 1.7.2: browser-to-API test (`3bc9af8`, CI run 48164908114).<br>- Task 1.7.3: consolidated gates, 570 tests (351 + 151 + 63 + 5), scans and audits clean, cleanup verified.<br>- Task 1.7.4: documentation reconciled (Engineering Standards 1.16, Architecture 1.14, Tech Stack 1.21, Security, README); Track B baseline and learning checkpoint recorded.<br>- Next: Stage 2 — Identity & Access (not started). |
