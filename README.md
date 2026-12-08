@@ -63,6 +63,17 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 - **Unit tests** (`uv run --locked pytest`) need no database; the default run covers `tests/unit` only.
 - **Integration tests** run against a disposable PostgreSQL only, never against a development database: `scripts/api-integration-tests.sh` creates a uniquely named Compose project with the test-only override `infra/compose.test.yaml` (disposable label, test-only role `aiel_test_admin`, synthetic per-run passwords), runs `uv run --locked pytest tests/integration` and always removes the project. No superuser credential is used. A mandatory guard refuses any target that is not the configured disposable container, also for a direct `pytest` run. Details: [`apps/api/tests/integration/conftest.py`](apps/api/tests/integration/conftest.py) and [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs every gate on every push to `main`, every pull request to `main` and on manual dispatch, in five jobs:
+- backend quality;
+- frontend quality and API contract;
+- PostgreSQL integration;
+- browser E2E;
+- security.
+
+Results: [Actions](https://github.com/AndriiKasian/ai-engineering-lab/actions/workflows/ci.yml). Details: [Engineering Standards §7.6](docs/ENGINEERING_STANDARDS.md#76-continuous-integration).
+
 ## Security checks
 
 From the repository root (details, scope and failure policy: [Engineering Standards §7.5](docs/ENGINEERING_STANDARDS.md#75-security-and-dependency-checks)). Each command exits 0 clean, 1 findings, 2 failed check:

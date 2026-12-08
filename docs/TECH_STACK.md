@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
 | Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3; model registry and routing scope and ADR-0006 recorded (2026-12-05); frontend toolchain versions approved in Task 1.4.1; React Router version and Data Mode approved in Task 1.4.2; UI conventions (design tokens, fonts) recorded with the UI Design Specification (2026-12-07); UI toolchain installed and accepted in Task 1.4.3 prerequisites; application shell verified in Tasks 1.4.3 and 1.4.4 (2026-12-08); OpenAPI export verified in Task 1.5.1 (2026-12-08); `openapi-typescript` 7.13.0 installed and the generated contract package verified in Task 1.5.2 (TB-005, 2026-12-08); `openapi-fetch` 0.17.0 installed and the typed API client verified in Task 1.5.3 (2026-12-08); Import Linter adopted and frontend boundary rules added to ESLint in Task 1.6.1 (2026-12-08); Playwright installed for browser smoke tests in Task 1.6.2 (2026-12-08); Gitleaks, pip-audit, pnpm audit and Dependabot established in Task 1.6.3 (2026-12-08) |
-| Version | 1.18 |
+| Version | 1.19 |
 | Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -178,7 +178,7 @@ General rules:
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
 | Docker + Docker Compose | Local web/API/worker/PostgreSQL+pgvector/storage environment | Reproducible local stack | Approved | 1 | `infra/compose.yaml` holds the `postgres` service only (Task 1.3.2); verified with Docker 29.8.2 and Compose 5.5.1 on macOS ARM64. API, worker, web and storage services are added with their stages |
-| GitHub Actions | CI/CD | Integrated with the repository | Approved | 1 | — |
+| GitHub Actions | CI/CD | Integrated with the repository | Approved | 1 | CI workflow `.github/workflows/ci.yml` (Task 1.6.4): five parallel jobs on `ubuntu-24.04`, actions pinned to full commit SHAs, `contents: read`; no deployment. Details: [Engineering Standards §7.6](ENGINEERING_STANDARDS.md#76-continuous-integration) |
 | Vercel | Frontend hosting | Simple static/SPA hosting | Candidate | 10 | Pending verification |
 | Render | API and worker hosting | Supports long-running web and worker services | Candidate | 10 | Streaming and worker support pending verification |
 | Managed PostgreSQL with pgvector | Production database | — | Candidate | 10 | pgvector support and pricing pending verification |

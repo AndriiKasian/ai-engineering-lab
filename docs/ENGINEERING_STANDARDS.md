@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08) |
-| Version | 1.13 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 (2026-12-08) |
+| Version | 1.14 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -307,7 +307,7 @@ They confirm the built application in a browser and do not repeat the component 
 - Playwright keeps a screenshot, the trace (`corepack pnpm exec playwright show-trace <trace.zip>`) and an error-context file for each failed test, plus the HTML report in `.e2e/report`. The application has no secrets, so these artifacts contain none; they stay local.
 - The integration runner prints the last 40 PostgreSQL log lines if the database does not become healthy. The provisioning script keeps role passwords out of the server log. The runner never prints URLs or passwords.
 
-**CI readiness.** The commands are non-interactive, fail with a non-zero status and clean up after themselves. The integration runner needs nothing from the host beyond Docker, python3 and uv. The E2E tests need the Chromium installation step. CI workflows are not implemented yet; they are added later in Block 1.6.
+**CI.** These commands run unchanged in GitHub Actions ([§7.6](#76-continuous-integration)): the integration runner and Playwright on `ubuntu-24.04`, with Chromium and its Linux dependencies installed per run.
 
 No coverage percentage is mandated. Coverage reports may be produced as information; the gate is that critical scenarios below are tested.
 
@@ -343,8 +343,8 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 
 | Rule | Mechanism | Tooling (status) | Local verification | CI | Stage | Gate |
 |---|---|---|---|---|---|---|
-| Frontend dependency boundaries | Static import analysis | ESLint restricted-import, restricted-global and restricted-property rules (implemented in Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)); dependency-cruiser (Candidate) for resolved-path and cycle checks | `corepack pnpm run lint` (in `apps/web`) | Yes (Block 1.6) | 1 | Blocking |
-| Backend module and layer boundaries | Import contracts | Import Linter (Approved; 2.17, Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)) | `uv run --locked lint-imports` (in `apps/api`) | Yes (Block 1.6) | 1 | Blocking |
+| Frontend dependency boundaries | Static import analysis | ESLint restricted-import, restricted-global and restricted-property rules (implemented in Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)); dependency-cruiser (Candidate) for resolved-path and cycle checks | `corepack pnpm run lint` (in `apps/web`) | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking |
+| Backend module and layer boundaries | Import contracts | Import Linter (Approved; 2.17, Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)) | `uv run --locked lint-imports` (in `apps/api`) | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking |
 | Python lint and format | Static analysis | Ruff (Approved) | `uv run ruff check`, `uv run ruff format --check` | Yes | 1 | Blocking |
 | Python types | Static type checking | mypy (Approved) | `uv run mypy` | Yes | 1 | Blocking |
 | TypeScript lint and format | Static analysis | ESLint, Prettier (Approved) | `corepack pnpm` scripts | Yes | 1 | Blocking |
@@ -354,10 +354,10 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 | End-to-end critical flows | Browser tests | Playwright (Approved) | `corepack pnpm` E2E script | Yes | 1+ | Blocking for designated critical flows |
 | Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |
 | Migrations | Apply to empty and previous schema; model/migration consistency | Alembic (Approved; 1.20.1 installed in Task 1.3.4) | `uv run --locked alembic upgrade head`, `downgrade base`, `check` ([§3.9](#39-migrations-and-schema-evolution)); currently run by `tests/integration/test_migrations.py` against fresh databases and by `tests/integration/test_roles.py` as the migration role (Task 1.3.5); CI wiring in Block 1.6 | Yes | 1 | Blocking |
-| Generated-contract drift | Regenerate OpenAPI and TypeScript, fail on diff | Repository script `scripts/api-contract.mjs` (implemented in Task 1.5.2) | `corepack pnpm run contract:check`; package type test: `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Yes (Block 1.6) | 1 | Blocking |
-| Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved; 2.10.1, Task 1.6.3) | `scripts/python-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking: any advisory fails; an incomplete audit fails |
-| JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved; verified in Task 1.6.3) | `scripts/javascript-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking: any severity fails; a registry error fails |
-| Secret scanning | Repository and history scan | Gitleaks (Approved; 8.30.1, Task 1.6.3) | `scripts/secret-scan.sh` (history and current files; [§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking |
+| Generated-contract drift | Regenerate OpenAPI and TypeScript, fail on diff | Repository script `scripts/api-contract.mjs` (implemented in Task 1.5.2) | `corepack pnpm run contract:check`; package type test: `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking |
+| Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved; 2.10.1, Task 1.6.3) | `scripts/python-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking: any advisory fails; an incomplete audit fails |
+| JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved; verified in Task 1.6.3) | `scripts/javascript-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking: any severity fails; a registry error fails |
+| Secret scanning | Repository and history scan | Gitleaks (Approved; 8.30.1, Task 1.6.3) | `scripts/secret-scan.sh` (history and current files; [§7.5](#75-security-and-dependency-checks)) | Yes (`ci.yml`, [§7.6](#76-continuous-integration)) | 1 | Blocking |
 | Dependency updates | Automated update proposals | Dependabot (Approved; configuration committed in Task 1.6.3) | — (`.github/dependabot.yml`) | GitHub | 1 | Advisory (each update still passes all gates; no automatic merging) |
 | Security negative tests | Test suites | pytest, Vitest, Playwright | As above | Yes | 2+ | Blocking |
 | Real-provider checks and AI evaluations | Explicit, budgeted runs | Evaluation runner (Approved) | Manual | Manual trigger only | 3+ | Advisory for merge; required evidence for related acceptance criteria |
@@ -409,7 +409,7 @@ Task 1.6.1; run locally, CI integration follows in Block 1.6. Commands: `uv run 
 
 ### 7.5 Security and dependency checks
 
-Task 1.6.3. Run locally from the repository root; CI integration follows in Task 1.6.4. Each command exits **0** clean, **1** findings and **2** failed or incomplete check. Exit 2 is never treated as clean, and missing results are never read as "no findings".
+Task 1.6.3. Run locally from the repository root, and in CI by the `Security` job ([§7.6](#76-continuous-integration)). Each command exits **0** clean, **1** findings and **2** failed or incomplete check. Exit 2 is never treated as clean, and missing results are never read as "no findings".
 
 | Check | Command | Tool and version | Scope | Data source and network |
 |---|---|---|---|---|
@@ -440,6 +440,67 @@ Task 1.6.3. Run locally from the repository root; CI integration follows in Task
 Ruff's flake8-bandit rules (`S`) stay enabled for all Python code; the only exemptions are the narrow, documented ones (`S101` in tests; individual `noqa` with a reason).
 
 **Repository settings.** Confirmed by the repository owner (manual review, 2026-12-08): dependency graph, Dependabot alerts, Dependabot security updates, malware alerts, secret scanning (Secret Protection) and push protection are enabled; version updates come from `.github/dependabot.yml`. A confirmed setting is not proof of execution: a Dependabot run (a completed job or a pull request it opened) has not been observed yet. Branch protection and rulesets follow the first successful CI run.
+
+### 7.6 Continuous integration
+
+Task 1.6.4. Workflow `.github/workflows/ci.yml` (name `CI`). It runs the repository's own commands; the workflow only prepares the environment. Three separate states apply:
+- **implemented:** the workflow is committed;
+- **executed:** a run has completed with every job passing (recorded in [Project Status](PROJECT_STATUS.md#task-164--github-actions-ci));
+- **enforced:** the checks are required by branch protection or rulesets. That is configured separately, after the first successful run, and is **not** done yet.
+
+**Triggers:** pushes to `main`, pull requests targeting `main`, and manual `workflow_dispatch`. No path filters: every run executes every job. No `pull_request_target`, no secrets, no deployment and no AI provider keys.
+
+**Jobs** (in parallel on `ubuntu-24.04`, each with a timeout):
+
+| Job | Timeout | Responsibility | Commands |
+|---|---|---|---|
+| Backend quality | 15 min | Backend unit gates, without a database | `uv lock --check`, `uv sync --locked`, Ruff check and format, mypy, `pytest` (unit), `lint-imports` |
+| Frontend quality and API contract | 15 min | Web gates and contract drift (needs Node.js and uv) | `pnpm install --frozen-lockfile`, `uv sync --locked`, lint (with architecture rules), `format:check`, typecheck, Vitest, build, `contract:check` (never regenerates or commits), contract package typecheck |
+| PostgreSQL integration | 20 min | Integration suite on the disposable Compose project | `scripts/api-integration-tests.sh`. Then a failure-path control (a run that selects no test must fail and still remove its project), then a check that no disposable container remains |
+| Browser E2E | 20 min | Playwright smoke tests against the production build | `playwright install --with-deps chromium` (the locked Playwright version), `test:e2e` |
+| Security | 15 min | Secret scan and both dependency audits | Gitleaks 8.30.1 from the official release, checked against the pinned SHA-256 `551f6fc8…eb6a5` (equal in the release checksums file, GitHub's asset digest and a local download), then `scripts/secret-scan.sh`, `scripts/python-dependency-audit.sh`, `scripts/javascript-dependency-audit.sh` |
+
+**Versions.**
+- Node.js **24.23.0** (`actions/setup-node`); pnpm 10.34.9 through Corepack and the pinned `packageManager` hash.
+- uv **0.13.12** (`astral-sh/setup-uv`); Python **3.13.18**, uv-managed.
+- Gitleaks **8.30.1**.
+
+Actions are pinned to full commit SHAs, each with its release as a comment. Each SHA was resolved from the action's own release tag on 2026-12-08:
+
+| Action | Release | Commit |
+|---|---|---|
+| `actions/checkout` | v7.0.1 | `3d3c42e5…` |
+| `actions/setup-node` | v7.2.0 | `8fccf151…` |
+| `astral-sh/setup-uv` | v10.4.2 | `36300bab…` |
+| `actions/cache` | v6.1.0 | `55cc8345…` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e03…` |
+
+Inputs were checked against each pinned `action.yml`, and the workflow against actionlint 1.7.12.
+
+**Security of the workflow.**
+- The token is `contents: read` for every job, and checkout does not persist credentials.
+- Concurrency groups by pull request or ref. A newer push to the same pull request cancels its older run; runs on `main` are never cancelled.
+- No job uses `continue-on-error`. In the security job the audits still run after a failed secret scan (`if: !cancelled()`), so one run reports all findings, and the job fails if any step failed.
+- Exit codes keep their meaning: 0 clean, 1 findings, 2 failed or incomplete; any non-zero exit fails the job.
+
+**Caches.** Downloads only, never credentials, databases, test state or private data:
+- the uv cache through `setup-uv`, keyed by `apps/api/uv.lock`;
+- the pnpm store through `actions/cache`, keyed by runner OS, Node.js version and `pnpm-lock.yaml`.
+
+Installation still runs with `--locked` and `--frozen-lockfile`, so a cache hit never skips lock verification. Playwright browsers are not cached; they are installed per run.
+
+**Git refs in CI.** The security job checks out the full history (`fetch-depth: 0`). The history scan covers the refs that clone has: `main`, its tags, and for a pull request its merge ref. The local `bench/*` branches exist only in the developer's clone; they are covered by local `scripts/secret-scan.sh` runs, not by CI.
+
+**Result annotations and artifacts.**
+- Key steps publish their summary line as a workflow annotation: test counts, contract result, scan and audit totals; never secrets, which the scripts redact.
+- On an E2E failure, Playwright screenshots, traces and the HTML report are uploaded as `playwright-diagnostics` (7 days). Nothing else is uploaded.
+
+**Branch protection (to configure after the first successful run).** Require these checks on `main`:
+- `Backend quality`
+- `Frontend quality and API contract`
+- `PostgreSQL integration`
+- `Browser E2E`
+- `Security`
 
 ## 8. Definition of Done and Git workflow
 
