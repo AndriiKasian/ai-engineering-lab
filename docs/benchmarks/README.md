@@ -5,10 +5,10 @@
 | Purpose | Index for Track B — AI Coding Automation & Agentic Engineering: baseline, protocol, templates and results |
 | Status | Approved (Stage 0, Block 0.4) |
 | Version | 1.0 |
-| Last updated | 2026-12-03 (TB-003 result recorded) |
+| Last updated | 2026-12-08 (TB-004 result recorded) |
 | Related | [Project Brief §2](../PROJECT_BRIEF.md#2-engineering-tracks) · [Implementation Roadmap §8](../IMPLEMENTATION_ROADMAP.md#8-cross-cutting-tracks-and-concerns) · [Learning Roadmap §3](../LEARNING_ROADMAP.md#3-competencies-and-required-depth) · [Engineering Standards §7.2](../ENGINEERING_STANDARDS.md#72-deterministic-gates-vs-ai-assisted-review) |
 
-**Measurement status:** three baseline runs recorded — [TB-001 / A-R001](results/TB-001-R001.md), `Aborted` (time limit), protocol deviated; [TB-002 / A-R001](results/TB-002-R001.md), `Invalid` (acceptance tooling defect); [TB-003 / A-R001](results/TB-003-R001.md), `Success`, compliant with observations, one correction iteration. TB-001 and TB-002 are retained as historical evidence and are not eligible for strict comparison; TB-003's first-pass metrics are eligible with caveats, its full lifecycle is exploratory only. No optimized results and no comparisons exist yet.
+**Measurement status:** four baseline runs recorded — [TB-001 / A-R001](results/TB-001-R001.md), `Aborted` (time limit), protocol deviated; [TB-002 / A-R001](results/TB-002-R001.md), `Invalid` (acceptance tooling defect); [TB-003 / A-R001](results/TB-003-R001.md), `Success`, compliant with observations, one correction iteration; [TB-004 / A-R001](results/TB-004-R001.md), `Aborted` (time limit; overnight developer interruption before manual acceptance), protocol deviated. TB-001 and TB-002 are retained as historical evidence and are not eligible for strict comparison; the first-pass metrics of TB-003 and TB-004 are eligible with caveats, their full lifecycles are exploratory only. No optimized results and no comparisons exist yet.
 
 ## Purpose
 
@@ -39,6 +39,7 @@ Track B measures whether controlled Claude Code automation actually improves dev
 | TB-001 — Typed backend application configuration | [TB-001](tasks/TB-001.md) (version 1, frozen) | [A-R001](results/TB-001-R001.md) — configuration A, 2026-12-02 | `Aborted` — time limit; protocol deviated; not eligible for strict comparison (exploratory only); implementation accepted after a post-limit continuation (outside the benchmark) |
 | TB-002 — Health endpoint and response schema | [TB-002](tasks/TB-002.md) (version 1, frozen) | [A-R001](results/TB-002-R001.md) — configuration A, 2026-12-02 | `Invalid` — acceptance tooling defect; not eligible for strict comparison (exploratory only); implementation accepted after independent review; [lessons learned](results/TB-002-R001.md#lessons-learned) on validating acceptance tooling before freezing |
 | TB-003 — PostgreSQL + pgvector + Docker Compose | [TB-003](tasks/TB-003.md) (version 1, frozen in `67cfeb8`) | [A-R001](results/TB-003-R001.md) — configuration A, 2026-12-03 | `Success` — compliant with observations; 12.3 min, one correction iteration, quality 13/14; first-pass metrics eligible with caveats, full lifecycle exploratory only (reviewer-induced confounder); implementation accepted and integrated (`77cdd71`) |
+| TB-004 — Application shell and UI foundation | [TB-004](tasks/TB-004.md) (version 1, frozen in `62ec7a0`) | [A-R001](results/TB-004-R001.md) — configuration A, 2026-12-07 | `Aborted` — time limit (overnight developer interruption before manual acceptance); protocol deviated; first claim after 5.4 min with gates 7/7 and checks 20/20, quality 12/14 at the first claim; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a post-limit continuation and integrated (`3531ca3`) |
 
 ## Where artifacts belong
 
