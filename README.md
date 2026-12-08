@@ -52,7 +52,7 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 | Purpose | Command |
 |---|---|
 | Install the locked environment | `uv sync --locked` |
-| Quality gates | `uv lock --check`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, and `git diff --check` from the repository root |
+| Quality gates | `uv lock --check`, `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest`, `uv run --locked lint-imports` (architecture contracts), and `git diff --check` from the repository root |
 | Serve the API | `uv run --locked uvicorn --factory app.main_api:create_app` |
 | Apply database migrations | `uv run --locked alembic upgrade head` (other commands: [Engineering Standards §3.9](docs/ENGINEERING_STANDARDS.md#39-migrations-and-schema-evolution)) |
 

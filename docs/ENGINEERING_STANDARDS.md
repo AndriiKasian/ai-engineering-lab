@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08) |
-| Version | 1.9 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08) |
+| Version | 1.10 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -35,7 +35,7 @@
 
 ### 2.2 Architecture and imports
 
-The approved dependency rules ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)) must be enforced automatically:
+The approved dependency rules ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)) must be enforced automatically. What is enforced today, and what is not, is listed in [§7.4](#74-architecture-enforcement-as-implemented):
 
 - `shared` must not import from `features` or `app`; `features` must not import from `app`.
 - Cross-feature access goes only through a feature's public `index.ts`; deep imports into another feature are prohibited.
@@ -304,8 +304,8 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 
 | Rule | Mechanism | Tooling (status) | Local verification | CI | Stage | Gate |
 |---|---|---|---|---|---|---|
-| Frontend dependency boundaries | Static import analysis | dependency-cruiser (Candidate) | `corepack pnpm` script | Yes | 1 | Blocking |
-| Backend module and layer boundaries | Import contracts | Import Linter (Candidate) | `uv run` command | Yes | 1 | Blocking |
+| Frontend dependency boundaries | Static import analysis | ESLint restricted-import, restricted-global and restricted-property rules (implemented in Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)); dependency-cruiser (Candidate) for resolved-path and cycle checks | `corepack pnpm run lint` (in `apps/web`) | Yes (Block 1.6) | 1 | Blocking |
+| Backend module and layer boundaries | Import contracts | Import Linter (Approved; 2.17, Task 1.6.1, [§7.4](#74-architecture-enforcement-as-implemented)) | `uv run --locked lint-imports` (in `apps/api`) | Yes (Block 1.6) | 1 | Blocking |
 | Python lint and format | Static analysis | Ruff (Approved) | `uv run ruff check`, `uv run ruff format --check` | Yes | 1 | Blocking |
 | Python types | Static type checking | mypy (Approved) | `uv run mypy` | Yes | 1 | Blocking |
 | TypeScript lint and format | Static analysis | ESLint, Prettier (Approved) | `corepack pnpm` scripts | Yes | 1 | Blocking |
@@ -350,6 +350,23 @@ Each exception records:
 - Inline suppressions (`# type: ignore`, `# noqa`, lint disables, boundary-rule exclusions) must include a reason and a reference to the recorded exception.
 - Architectural exceptions are recorded in an ADR or in [Project Status](PROJECT_STATUS.md#open-decisions-and-blockers); security exceptions are recorded in [Security §9](SECURITY.md#9-residual-risks-and-security-exceptions).
 - Exceptions are reviewed at each milestone; expired exceptions are removed or renewed explicitly.
+
+### 7.4 Architecture enforcement as implemented
+
+Task 1.6.1; run locally, CI integration follows in Block 1.6. Commands: `uv run --locked lint-imports` from `apps/api` (Import Linter contracts in `apps/api/pyproject.toml`), and `corepack pnpm run lint` from `apps/web` (rules in `apps/web/eslint.config.js`). A rule is listed as **automated** only if a negative control showed that the checker rejects a violation of it; the controls are recorded in [Project Status](PROJECT_STATUS.md#task-161--architecture-enforcement).
+
+| Rule (source) | Mechanism | Scope | Verification | Limitations / deferred |
+|---|---|---|---|---|
+| Composition roots on top: nothing imports `app.main_api` or `app.openapi_export` except the export tool importing the API root; the HTTP edge (`app.api`) is above infrastructure, and configuration (`app.config`) is the lowest layer ([Architecture §4.3, §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection)) | **Automated:** Import Linter `layers` contract `process-layers` | `app` | Positive: current graph kept. Negative: `app.config` → `app.infrastructure`, `app.infrastructure` → `app.main_api` and `app.api` → `app.main_api` were rejected | Process-level packages only; worker and MCP composition roots are added when they exist |
+| The API runtime does not import migration tooling ([Architecture §4.6](ARCHITECTURE.md#46-composition-and-dependency-injection), ADR-0005) | **Automated:** Import Linter `forbidden` contract `api-runtime-without-migrations` | `app.main_api`, `app.openapi_export`, `app.api` must not import `alembic` or `app.infrastructure.database.migrations` | Negative: direct, external (`alembic`) and indirect imports through a temporary module were rejected | `migrations/` (the migration composition root) is not a package and is not analysed |
+| No circular dependencies ([Architecture §4.3](ARCHITECTURE.md#43-dependency-rules)) | **Automated (backend):** Import Linter `acyclic_siblings` contract `no-package-cycles` | Sibling packages and modules under `app`, at every depth | Negative: a two-module cycle and a cycle between existing database modules were rejected | **Frontend: not enforced.** Core ESLint cannot detect cycles; a tool (dependency-cruiser, Candidate) is a separate decision |
+| Shared infrastructure never imports domain modules; module layers, independence and public interfaces ([Architecture §4.1–4.4](ARCHITECTURE.md#43-dependency-rules)) | Deferred: Import Linter contracts for `app.modules.*` | — | — | No module exists yet. Added with the first module; no empty packages are created for the contracts |
+| `shared` must not import `app` or `features` ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)) | **Automated:** ESLint `@typescript-eslint/no-restricted-imports` patterns | `src/shared/**`, including type-only imports and re-exports | Negative: `@/app/…`, `../../app/…`, `export … from "@/app/…"`, a type-only `@/features/…` import, and `@/app/…` from `shared/api` were rejected | Specifier matching, not resolved paths. Dynamic `import()` is not covered |
+| API layer only through its public interface `@/shared/api` ([Architecture §5.4](ARCHITECTURE.md#54-api-contract-integration)) | **Automated:** ESLint patterns | All of `src` | Negative: `@/shared/api/client`, `../shared/api/client` and `../api/client` were rejected; `@/shared/api` passes | Same as above. Shared UI and utilities keep their per-file public modules (`@/shared/ui/button`); no barrels were added |
+| Generated contract only through `@aiel/api-contract`, as types only ([Architecture §5.4](ARCHITECTURE.md#54-api-contract-integration)) | **Automated:** ESLint `paths` (`allowTypeImports`) and patterns; the package `exports` and `verbatimModuleSyntax` also reject these imports at compile time | All of `src` | Negative: `@aiel/api-contract/src/schema`, a relative path into `packages/api-contract` and a value import were rejected; `import type` passes | — |
+| Network access only through `shared/api` ([Engineering Standards §2.2](#22-architecture-and-imports)) | **Automated:** ESLint `no-restricted-globals` (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`), `no-restricted-properties` (`window`, `globalThis`, `self` `.fetch`), `openapi-fetch` import restricted | All of `src` except `src/shared/api/**` | Negative: `fetch`, `window.fetch`, `EventSource` and `openapi-fetch` outside `shared/api` were rejected; the same uses inside `shared/api` pass | Other network APIs (for example `navigator.sendBeacon`) and third-party HTTP libraries are not listed |
+| `features` must not import `app`; cross-feature access only through a feature's `index.ts`; feature-to-feature imports minimal | Deferred: ESLint patterns per feature | — | — | No feature exists. Added with the first feature; minimising feature-to-feature imports stays a **code-review** rule |
+| Each module owns its tables; no cross-module database access; transactions owned by use cases ([Architecture §4.4–4.7](ARCHITECTURE.md#47-transaction-ownership)) | **Code review** (and database roles for runtime vs migration privileges) | — | — | Not expressible as import rules |
 
 ## 8. Definition of Done and Git workflow
 

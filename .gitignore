@@ -219,6 +219,9 @@ tempCodeRunnerFile.py
 # Ruff stuff:
 .ruff_cache/
 
+# Import Linter cache (architecture check, Task 1.6.1)
+.import_linter_cache/
+
 # PyPI configuration file
 .pypirc
 

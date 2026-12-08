@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.5.5 (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08; generated contract package and drift check 2026-12-08; typed API client 2026-12-08; Block 1.5 integration verified 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
-| Version | 1.11 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.6.1 (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08; generated contract package and drift check 2026-12-08; typed API client 2026-12-08; Block 1.5 integration verified 2026-12-08; architecture enforcement 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.12 |
 | Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -274,7 +274,7 @@ flowchart TB
 - **Accepted:** `knowledge` does **not** depend on `ingestion`: uploading a version enqueues an ingestion job through the shared `jobs` infrastructure, and the worker dispatches it to the ingestion handler. This avoids a knowledge ↔ ingestion cycle.
 - Shared infrastructure never imports from modules.
 - `research` and `evaluations` use retrieval directly through `retrieval`'s public contract and never need to create user conversations. The owner of the reusable citation/evidence-validation contract is **Deferred** to Stage 6; whichever module owns it, the graph must stay acyclic.
-- Enforcement of layers, module independence and forbidden imports runs in CI (approved); Import Linter is the candidate tool.
+- Enforcement of layers, module independence and forbidden imports runs in CI (approved; CI integration in Block 1.6). **Implemented (Task 1.6.1):** Import Linter contracts in `apps/api/pyproject.toml`, run locally with `uv run --locked lint-imports`, for the packages that exist. They enforce the process layers `app.openapi_export` > `app.main_api` > `app.api` > `app.infrastructure` > `app.config` (each may import only lower layers), keep Alembic and the migration helpers out of the API runtime, and forbid cycles between sibling packages and modules. Module rules (`app.modules.*` layers, independence, public-interface-only access and the module graph above) are added with the first module ([Engineering Standards §7.4](ENGINEERING_STANDARDS.md#74-architecture-enforcement-as-implemented)).
 
 ### 4.4 Public module interfaces and ownership
 
@@ -446,7 +446,7 @@ The four primary sections — **Workspace**, **Documents**, **Agent Research**, 
 - `features` must not depend on `app`.
 - Cross-module access must go through public module APIs (each feature exposes an `index.ts`).
 - Circular dependencies and prohibited deep imports are not allowed.
-- Boundaries are enforced through automated checks in CI (dependency-cruiser is a candidate).
+- Boundaries are enforced through automated checks in CI (CI integration in Block 1.6). **Implemented (Task 1.6.1):** ESLint `no-restricted-imports`, `no-restricted-globals` and `no-restricted-properties` rules in `apps/web/eslint.config.js`. They keep `shared` free of `app` and `features` imports, limit the API layer and the generated contract to their public entry points, require type-only contract imports, and allow network access only in `shared/api`. The rules match import specifiers (alias and relative); they do not resolve paths or detect cycles. dependency-cruiser remains a candidate for those checks. Feature rules (`features` → `app`, public `index.ts` only) are added with the first feature ([Engineering Standards §7.4](ENGINEERING_STANDARDS.md#74-architecture-enforcement-as-implemented)).
 
 **Accepted:** feature-to-feature imports are kept to a minimum and only through public APIs; composition of several features happens in `app`.
 
