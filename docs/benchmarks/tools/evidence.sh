@@ -16,7 +16,11 @@
 # Gate set (version 2, TB-004): EVIDENCE_GATES=api (default; the seven backend gates of
 # TB-001 to TB-003, unchanged) or EVIDENCE_GATES=web (the seven frontend gates, run with
 # Node.js 24 and Corepack pnpm; the production build writes to <stage>/web-dist, never
-# into the worktree).
+# into the worktree). Version 3 (TB-005) adds EVIDENCE_GATES=full: the frozen install,
+# the six backend gates, the five other frontend gates, the API contract drift check
+# (`corepack pnpm run contract:check`), the API contract package typecheck
+# (`corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck`) and `git diff --check`,
+# 15 mandatory gates. The api and web sets are unchanged.
 #
 # Fail-closed verdict (version 2): exit 0 only if the snapshot is complete (every
 # snapshot and hashing step succeeded, every listed file archived and hashed), each of
@@ -38,7 +42,10 @@ case $gates in
   api) ;;
   web) case $(node --version 2>/dev/null) in v24.*) ;; *) echo "ABORT: EVIDENCE_GATES=web requires Node.js 24 (found: $(node --version 2>/dev/null || echo none))" >&2; exit 2;; esac
        corepack pnpm --version >/dev/null 2>&1 || { echo "ABORT: corepack pnpm not available" >&2; exit 2; } ;;
-  *) echo "ABORT: EVIDENCE_GATES must be api or web" >&2; exit 2;;
+  full) case $(node --version 2>/dev/null) in v24.*) ;; *) echo "ABORT: EVIDENCE_GATES=full requires Node.js 24 (found: $(node --version 2>/dev/null || echo none))" >&2; exit 2;; esac
+       corepack pnpm --version >/dev/null 2>&1 || { echo "ABORT: corepack pnpm not available" >&2; exit 2; }
+       command -v uv >/dev/null 2>&1 || { echo "ABORT: uv not available" >&2; exit 2; } ;;
+  *) echo "ABORT: EVIDENCE_GATES must be api, web or full" >&2; exit 2;;
 esac
 out=$log_dir/$stage
 mkdir "$out" || { echo "ABORT: '$out' already exists; earlier evidence is kept" >&2; exit 2; }
@@ -93,6 +100,28 @@ if [ "$gates" = api ]; then
   echo "INFO (not a gate) whitespace check of untracked files:"
   ( cd "$wt" && xargs -0 -n1 sh -c 'git diff --no-index --check /dev/null "$1" >/dev/null; echo "  $1 exit=$? (0 or 1 = no whitespace errors, 3 = whitespace errors)"' sh < "$out/untracked.lst0" )
 ) > "$out/gates.txt" 2>&1
+elif [ "$gates" = full ]; then
+( echo "INFO gate set full: Node $(node --version), pnpm $(corepack pnpm --version), $(uv --version)"
+  corepack pnpm install --frozen-lockfile; echo "GATE frozen-install exit=$?"
+  ( cd apps/api || exit 2
+    uv lock --check;                     echo "GATE lock-check exit=$?"
+    uv sync --locked;                    echo "GATE sync exit=$?"
+    uv run --locked ruff check;          echo "GATE ruff-check exit=$?"
+    uv run --locked ruff format --check; echo "GATE ruff-format exit=$?"
+    uv run --locked mypy;                echo "GATE mypy exit=$?"
+    uv run --locked pytest;              echo "GATE pytest exit=$?" )
+  ( cd apps/web || exit 2
+    corepack pnpm run lint;              echo "GATE eslint exit=$?"
+    corepack pnpm run format:check;      echo "GATE prettier exit=$?"
+    corepack pnpm run typecheck;         echo "GATE typecheck exit=$?"
+    corepack pnpm run test;              echo "GATE vitest exit=$?"
+    corepack pnpm run build --outDir "$out/web-dist" --emptyOutDir; echo "GATE build exit=$?" )
+  corepack pnpm run contract:check;      echo "GATE contract-check exit=$?"
+  corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck; echo "GATE contract-typecheck exit=$?"
+  git diff --check;                      echo "GATE diff-check exit=$?"
+  echo "INFO (not a gate) whitespace check of untracked files:"
+  ( cd "$wt" && xargs -0 -n1 sh -c 'git diff --no-index --check /dev/null "$1" >/dev/null; echo "  $1 exit=$? (0 or 1 = no whitespace errors, 3 = whitespace errors)"' sh < "$out/untracked.lst0" )
+) > "$out/gates.txt" 2>&1
 else
 ( echo "INFO gate set web: Node $(node --version), pnpm $(corepack pnpm --version)"
   corepack pnpm install --frozen-lockfile; echo "GATE frozen-install exit=$?"
@@ -117,8 +146,12 @@ if [ -n "$acceptance" ]; then
 fi
 
 # 4. Verdicts. Gates: each expected gate exactly once with exit=0, no other GATE line.
-if [ "$gates" = api ]; then expected_gates="lock-check sync ruff-check ruff-format mypy pytest diff-check"
-else expected_gates="frozen-install eslint prettier typecheck vitest build diff-check"; fi
+case $gates in
+  api)  expected_gates="lock-check sync ruff-check ruff-format mypy pytest diff-check";;
+  web)  expected_gates="frozen-install eslint prettier typecheck vitest build diff-check";;
+  full) expected_gates="frozen-install lock-check sync ruff-check ruff-format mypy pytest eslint prettier typecheck vitest build contract-check contract-typecheck diff-check";;
+esac
+gate_expected=$(echo $expected_gates | wc -w | tr -d ' ')
 gate_pass=0; gate_problems=""
 for g in $expected_gates; do
   n=$(grep -c "^GATE $g exit=" "$out/gates.txt" | tr -d ' ')
@@ -134,6 +167,7 @@ gate_problems=${gate_problems#; }
 # Acceptance: exit 0; well-formed CHECK lines, at most one per ID, all PASS; for the known
 # acceptance scripts exactly their check IDs.
 case $(basename "${acceptance:-none}") in
+  TB-005.acceptance.sh) expected_checks="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18";;
   TB-004.acceptance.sh) expected_checks="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20";;
   TB-003.acceptance.sh) expected_checks="1 2 3 4 5 6 7 8 9 10 11 12";;
   TB-002.acceptance.sh) expected_checks="1 1b 2 3 3b 4 5 6 7 8 8b 9";;
@@ -174,7 +208,7 @@ fi
 check_problems=${check_problems#; }
 
 overall=FAIL
-if [ "$verdict" = complete ] && [ -z "$gate_problems" ] && [ "$gate_pass" -eq 7 ] && [ "$checks_ok" = yes ]; then overall=PASS; fi
+if [ "$verdict" = complete ] && [ -z "$gate_problems" ] && [ "$gate_pass" -eq "$gate_expected" ] && [ "$checks_ok" = yes ]; then overall=PASS; fi
 
 # 5. Consolidated summary for independent review
 {
@@ -182,7 +216,7 @@ if [ "$verdict" = complete ] && [ -z "$gate_problems" ] && [ "$gate_pass" -eq 7 
   echo "HEAD $(git rev-parse --short HEAD); start $start; commits since start: $(git rev-list --count "$start"..HEAD)"
   cat "$out/verify.txt"
   echo
-  echo "Gates ($gates): $gate_pass of 7 expected gates passed${gate_problems:+ — PROBLEMS: $gate_problems}"
+  echo "Gates ($gates): $gate_pass of $gate_expected expected gates passed${gate_problems:+ — PROBLEMS: $gate_problems}"
   grep '^GATE' "$out/gates.txt"
   grep -E '[0-9]+ (passed|failed)' "$out/gates.txt" | tail -n 1
   echo
@@ -202,7 +236,7 @@ if [ "$verdict" = complete ] && [ -z "$gate_problems" ] && [ "$gate_pass" -eq 7 
   echo
   echo "Review next: tracked.diff, new files in files.tgz, gates.txt, acceptance.txt; rubric and manual criteria."
   echo
-  echo "OVERALL: $overall (snapshot $verdict; gates $gate_pass of 7 expected$( [ -n "$gate_problems" ] && echo ", with problems"); acceptance evidence $( [ "$checks_ok" = yes ] && echo complete || echo 'incomplete or failing'))"
+  echo "OVERALL: $overall (snapshot $verdict; gates $gate_pass of $gate_expected expected$( [ -n "$gate_problems" ] && echo ", with problems"); acceptance evidence $( [ "$checks_ok" = yes ] && echo complete || echo 'incomplete or failing'))"
 } > "$out/summary.txt" 2>&1
 cat "$out/summary.txt"
 [ "$overall" = PASS ]
