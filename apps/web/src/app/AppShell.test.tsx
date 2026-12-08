@@ -97,7 +97,8 @@ function withRoute(
   );
 }
 
-const SECRET = "Synthetic-Failure-Detail-5d21e8";
+// Synthetic, non-functional marker that must never be rendered (not a credential).
+const SECRET = "Synthetic-Failure-Detail-5d21e8"; // gitleaks:allow
 
 function fail(): never {
   throw new Error(SECRET);

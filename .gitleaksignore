@@ -1,0 +1,15 @@
+# Gitleaks: individually reviewed false positives (Task 1.6.3).
+#
+# One exact finding fingerprint per line (<commit>:<file>:<rule>:<line> for the Git
+# history scan). Never add path, rule or directory exclusions here. Each entry
+# needs the reason, the reviewer's decision and the date; see Engineering
+# Standards §7.5. New occurrences in current files use an inline
+# `gitleaks:allow` comment on the reviewed line instead.
+
+# Reviewed 2026-12-08 in Task 1.6.3 (subject to the developer's task review): `SECRET` in AppShell.test.tsx
+# is the synthetic, non-functional marker "Synthetic-Failure-Detail-5d21e8" that
+# the shell tests use to prove error details are never rendered. Not a credential.
+# The current file marks the line with gitleaks:allow; these are the two commits
+# that introduced it (the TB-004 worktree commit and its cherry-pick on main).
+3531ca36f151d00c31664afe7fa69a77bbe90243:apps/web/src/app/AppShell.test.tsx:generic-api-key:100
+e21d906c016ed25087bf69b6fec841069b9471cd:apps/web/src/app/AppShell.test.tsx:generic-api-key:100

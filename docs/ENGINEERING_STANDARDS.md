@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08) |
-| Version | 1.12 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08) |
+| Version | 1.13 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -355,10 +355,10 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 | Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |
 | Migrations | Apply to empty and previous schema; model/migration consistency | Alembic (Approved; 1.20.1 installed in Task 1.3.4) | `uv run --locked alembic upgrade head`, `downgrade base`, `check` ([§3.9](#39-migrations-and-schema-evolution)); currently run by `tests/integration/test_migrations.py` against fresh databases and by `tests/integration/test_roles.py` as the migration role (Task 1.3.5); CI wiring in Block 1.6 | Yes | 1 | Blocking |
 | Generated-contract drift | Regenerate OpenAPI and TypeScript, fail on diff | Repository script `scripts/api-contract.mjs` (implemented in Task 1.5.2) | `corepack pnpm run contract:check`; package type test: `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Yes (Block 1.6) | 1 | Blocking |
-| Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved) | `uv run`-based invocation | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |
-| JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved, verified in Stage 1) | `corepack pnpm audit` | Yes | 1 | Blocking (required gate); concrete blocking policy defined in Stage 1 after verifying the tool's capabilities |
-| Secret scanning | Repository and history scan | Gitleaks (Approved) | Manual run before commit | Yes | 1 | Blocking |
-| Dependency updates | Automated update proposals | Dependabot (Approved) | — | Yes | 1 | Advisory (each update still passes all gates) |
+| Python dependency vulnerabilities | Vulnerability audit | pip-audit (Approved; 2.10.1, Task 1.6.3) | `scripts/python-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking: any advisory fails; an incomplete audit fails |
+| JavaScript dependency vulnerabilities | Vulnerability audit | `corepack pnpm audit` (Approved; verified in Task 1.6.3) | `scripts/javascript-dependency-audit.sh` ([§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking: any severity fails; a registry error fails |
+| Secret scanning | Repository and history scan | Gitleaks (Approved; 8.30.1, Task 1.6.3) | `scripts/secret-scan.sh` (history and current files; [§7.5](#75-security-and-dependency-checks)) | Yes (Task 1.6.4) | 1 | Blocking |
+| Dependency updates | Automated update proposals | Dependabot (Approved; configuration committed in Task 1.6.3) | — (`.github/dependabot.yml`) | GitHub | 1 | Advisory (each update still passes all gates; no automatic merging) |
 | Security negative tests | Test suites | pytest, Vitest, Playwright | As above | Yes | 2+ | Blocking |
 | Real-provider checks and AI evaluations | Explicit, budgeted runs | Evaluation runner (Approved) | Manual | Manual trigger only | 3+ | Advisory for merge; required evidence for related acceptance criteria |
 | AI-assisted review | Claude Code review of diffs | Claude Code (Approved) | On request | Controlled headless review (Track B, later) | 0+ | Advisory only |
@@ -406,6 +406,40 @@ Task 1.6.1; run locally, CI integration follows in Block 1.6. Commands: `uv run 
 | Network access only through `shared/api` ([Engineering Standards §2.2](#22-architecture-and-imports)) | **Automated:** ESLint `no-restricted-globals` (`fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`), `no-restricted-properties` (`window`, `globalThis`, `self` `.fetch`), `openapi-fetch` import restricted | All of `src` except `src/shared/api/**` | Negative: `fetch`, `window.fetch`, `EventSource` and `openapi-fetch` outside `shared/api` were rejected; the same uses inside `shared/api` pass | Other network APIs (for example `navigator.sendBeacon`) and third-party HTTP libraries are not listed |
 | `features` must not import `app`; cross-feature access only through a feature's `index.ts`; feature-to-feature imports minimal | Deferred: ESLint patterns per feature | — | — | No feature exists. Added with the first feature; minimising feature-to-feature imports stays a **code-review** rule |
 | Each module owns its tables; no cross-module database access; transactions owned by use cases ([Architecture §4.4–4.7](ARCHITECTURE.md#47-transaction-ownership)) | **Code review** (and database roles for runtime vs migration privileges) | — | — | Not expressible as import rules |
+
+### 7.5 Security and dependency checks
+
+Task 1.6.3. Run locally from the repository root; CI integration follows in Task 1.6.4. Each command exits **0** clean, **1** findings and **2** failed or incomplete check. Exit 2 is never treated as clean, and missing results are never read as "no findings".
+
+| Check | Command | Tool and version | Scope | Data source and network |
+|---|---|---|---|---|
+| Secrets in Git history | `scripts/secret-scan.sh history` | Gitleaks **8.30.1** (exact version required; Homebrew `brew install gitleaks` locally, the matching release binary in CI) | Every commit reachable from any ref (`--log-opts=--all`), branches included | Built-in Gitleaks rules; local only, nothing uploaded |
+| Secrets in current files | `scripts/secret-scan.sh worktree` | Gitleaks 8.30.1 (`gitleaks dir`) | Files Git would see now: tracked, including uncommitted changes, and untracked files that are not ignored. They are copied to a private temporary directory and scanned. Ignored paths are out of scope by design: `.local/`, `.env` files, `node_modules`, virtual environments and build output | Local only |
+| Both | `scripts/secret-scan.sh` | — | `history` then `worktree` | — |
+| Python dependencies | `scripts/python-dependency-audit.sh` | pip-audit **2.10.1** (locked development dependency of `apps/api`) | Exactly `apps/api/uv.lock`: `uv export --locked --all-groups` lists every resolved package with hashes, runtime and development, transitive included. pip-audit audits that list without resolving or installing (`--require-hashes --disable-pip --strict`), with a fresh cache per run. Packages whose markers exclude the platform running the audit (currently `colorama` and `tzdata`, Windows only) are reported as not applicable, not audited | PyPI JSON API (Python Packaging Advisory Database, also in OSV); needs `pypi.org` |
+| JavaScript dependencies | `scripts/javascript-dependency-audit.sh` | `corepack pnpm audit` (pnpm 10.34.9) | The whole workspace lock file `pnpm-lock.yaml`: root, `apps/web` and `packages/api-contract`, production and development, transitive included | npm registry bulk advisory endpoint (GitHub Advisory Database); needs the registry |
+| Dependency updates | Automated update proposals | Dependabot (Approved; configuration committed in Task 1.6.3) | — (`.github/dependabot.yml`) | GitHub | 1 | Advisory (each update still passes all gates; no automatic merging) |
+
+**Output and redaction.**
+- The secret scan prints rule, file, line and commit only. Gitleaks runs with `--redact`, and its JSON reports are deleted on exit.
+- The audits print advisory identifiers, affected versions, fixed versions and dependency paths.
+- No check uploads repository content; only package names and versions are sent to the advisory services.
+
+**Severity threshold.** Every advisory of any severity fails an audit (pnpm `--audit-level low`; pip-audit has no levels). A lower bar would let advisories pass unnoticed, and the dependency graph is small enough to review each one.
+
+**Failure policy.**
+
+| Event | Required behavior |
+|---|---|
+| Secret detected | Stop. Report the location (file, line, commit) without the value, and never paste the value into issues, logs or commits. Treat a real credential as compromised: the developer decides on rotation and on any history rewrite. Neither is ever done without approval |
+| Vulnerability reported | Assess reachability and impact ([Security §10](SECURITY.md#10-security-lifecycle)). Prefer a compatible upgrade within the current version range. A breaking upgrade, override or accepted risk needs the developer's approval |
+| Audit service unreachable, report unreadable, packages skipped or missing (exit 2) | The check has failed, not passed. Retry, or investigate the tool or network. Never use `--ignore-registry-errors` or skip the check |
+| False positive | Narrowest suppression only: an inline `gitleaks:allow` on the reviewed line for current files, or one exact fingerprint in `.gitleaksignore` (commit, file, rule, line) for history, each with a reason and the date. Never path, rule, directory or whole-advisory exclusions |
+| Temporary security exception | Through [§7.3](#73-exception-process): narrowly scoped (one advisory and package, or one finding), justified, developer-approved, with an expiry, and recorded in [Security §9](SECURITY.md#9-residual-risks-and-security-exceptions). pnpm `--ignore <CVE>` or pip-audit `--ignore-vuln <ID>` only for such an exception. No permanent or blanket suppression |
+
+Ruff's flake8-bandit rules (`S`) stay enabled for all Python code; the only exemptions are the narrow, documented ones (`S101` in tests; individual `noqa` with a reason).
+
+**Not verified here.** Repository settings on GitHub (dependency graph, Dependabot alerts, Dependabot security and version updates, GitHub secret scanning and push protection) need separate verification in the repository's settings. A committed `dependabot.yml` does not prove that Dependabot runs. The GitHub CLI was not available in this environment to read them.
 
 ## 8. Definition of Done and Git workflow
 

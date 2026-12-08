@@ -1,0 +1,39 @@
+# Dependabot version updates (Task 1.6.3). Configuration only: whether Dependabot
+# runs, and whether alerts and security updates are enabled, depends on repository
+# settings that are verified separately (Engineering Standards §7.5).
+#
+# One job per ecosystem, no duplicates. No automatic merging: every pull request
+# is reviewed and must pass the same gates as any other change.
+version: 2
+updates:
+  # Python (uv): apps/api/pyproject.toml and apps/api/uv.lock, all groups.
+  - package-ecosystem: "uv"
+    directory: "/apps/api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+
+  # JavaScript (pnpm workspace): the root pnpm-lock.yaml (lockfile v9) covers the
+  # root, apps/web and packages/api-contract. pnpm uses the npm ecosystem value.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+
+  # GitHub Actions: workflow files arrive with Task 1.6.4; until then there is
+  # nothing to update.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"

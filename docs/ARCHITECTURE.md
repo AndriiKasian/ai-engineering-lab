@@ -999,7 +999,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Exact library versions and model IDs | Implementing stage |
 | Sync vs async database access (SQLAlchemy/psycopg mode) | **Decided:** asynchronous ([ADR-0005](adr/0005-async-database-access.md), accepted in Task 1.3.1) |
 | Exact backend and frontend package names; form of module public interfaces | Stage 1 |
-| `corepack pnpm audit` behavior, coverage, severity policy and CI integration | Stage 1 |
+| `corepack pnpm audit` behavior, coverage, severity policy and CI integration | **Decided** (Task 1.6.3): whole workspace lock file, every severity fails, registry errors fail ([Engineering Standards §7.5](ENGINEERING_STANDARDS.md#75-security-and-dependency-checks)); CI integration in Task 1.6.4 |
 | Database schema, constraints and indexes | Before migrations in each stage |
 | Endpoint paths, payloads and error format | Implementing stage |
 | SSE client, reconnection and replay, disconnect policy, cancellation endpoint and event delivery ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)) | Before Stage 3 implementation |
