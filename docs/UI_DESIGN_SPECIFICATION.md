@@ -5,7 +5,7 @@
 | Purpose | Canonical visual direction, application shell, navigation and screen composition for the web application |
 | Status | **Approved / Accepted** — visual direction approved by the developer and project architect, review questions resolved, final architectural acceptance (all 2026-12-07) |
 | Version | 1.1 |
-| Last updated | 2026-12-07 |
+| Last updated | 2026-12-08 |
 | Supersedes | Private design handoff v1.0 (2026-12-07), incorporated here with the approved architectural clarifications |
 | Related | [Project Brief §4](PROJECT_BRIEF.md#4-core-product-capabilities) · [Architecture §5](ARCHITECTURE.md#5-frontend-architecture) · [Tech Stack §2](TECH_STACK.md#2-frontend) · [Engineering Standards §2](ENGINEERING_STANDARDS.md#2-frontend-standards) · [Security](SECURITY.md) · [ADR-0006](adr/0006-model-registry-and-routing.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -23,7 +23,7 @@ Every element is labeled with one of the following:
 | **IL** — illustrative | Sample content in the reference images (names, numbers, models, documents, results); never shipped as data |
 | **UN** — unsupported | Shown in the reference images but not approved; must not be built or implied |
 
-Implementation status: as of Task 1.4.2 the web application has only the routing foundation (a bare root layout, `/` → `/workspace`, a placeholder Workspace route, Not Found and a generic route error boundary). Nothing in this specification is implemented yet.
+Implementation status (2026-12-08, Block 1.4 completed): the design tokens and typography (§3), the application shell and primary navigation with three visibly unavailable destinations (§4), the honest Workspace empty state, and the shell's loading and error states are implemented (Task 1.4.3, measured as [TB-004](benchmarks/results/TB-004-R001.md)). Section content (Workspace conversation, Documents & Collections, Agent Research, Evaluations) is not implemented.
 
 ## 2. Visual references
 
@@ -276,10 +276,10 @@ Deferred implementation details:
 
 | Detail | Decided |
 |---|---|
-| Exact initial navigation behavior, markup and accessibility semantics of unavailable entries, and their acceptance criteria | TB-004 preparation (Task 1.4.3) |
-| Verification of actual color combinations and interactive states against WCAG 2.2 AA | During UI implementation, per screen |
+| Exact initial navigation behavior, markup and accessibility semantics of unavailable entries, and their acceptance criteria | Decided in the frozen [TB-004 contract](benchmarks/tasks/TB-004.md#public-dom-and-accessibility-contract) and implemented in Task 1.4.3 |
+| Verification of actual color combinations and interactive states against WCAG 2.2 AA | During UI implementation, per screen; done for the shell in Task 1.4.3 (rendered states; unused Button variants calculated only) |
 | Precise cancellation and reconciliation semantics, including the cancellation endpoint and event delivery | When the streaming contract is designed (before Stage 3, [Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)) |
-| Fontsource package versions, compatibility and license verification | When the UI foundation is implemented |
+| Fontsource package versions, compatibility and license verification | Done in the Task 1.4.3 prerequisites (5.3.1, OFL-1.1) |
 
 ## Change log
 
@@ -287,3 +287,4 @@ Deferred implementation details:
 |---|---|---|
 | 2026-12-07 | 1.0 | Private design handoff and four reference images (not in the repository) |
 | 2026-12-07 | 1.1 | Canonical specification: handoff incorporated with approved architectural clarifications (shell, four destinations, Security Lab in Evaluations, model routing, lifecycle states, demo distinction, no fabricated metrics); palette contrast calculated; unsupported content listed. Review questions resolved: "Coming soon" navigation, functional accessibility tokens, WCAG 2.2 AA target, display-only "Stopping…" state, Fontsource variable fonts. Final architectural acceptance: Approved / Accepted |
+| 2026-12-08 | 1.1 | Implementation status and deferred-detail status updated after Block 1.4 (no design change; version unchanged) |

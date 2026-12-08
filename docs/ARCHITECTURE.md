@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.2; application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
-| Version | 1.6 |
-| Last updated | 2026-12-07 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.4.3 (Block 1.4 completed 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.7 |
+| Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -425,18 +425,19 @@ apps/web/src/
     └── config/
 ```
 
-**Implemented so far (Task 1.4.2, accepted):** `src/app` holds the bootstrap (`main.tsx`) and the central route configuration (`routes.ts`) for React Router 8 Data Mode. That configuration is used by `createBrowserRouter` in production and by `createMemoryRouter` in tests. `src/app` also holds a root layout, a root error boundary, Not Found and a minimal Workspace route, and `/` redirects to `/workspace`. The `features` and `shared` directories are created with their first module; until then, minimal route components live in `app`. Other sections are registered as routes when their features are implemented. The root error boundary renders a generic message without exception details; production-safe error reporting is part of the Telemetry work.
+**Implemented so far (Tasks 1.4.2 and 1.4.3, accepted):** `src/app` holds the bootstrap (`main.tsx`) and the central route configuration (`routes.ts`) for React Router 8 Data Mode. That configuration is used by `createBrowserRouter` in production and by `createMemoryRouter` in tests. The top-level route renders the application shell (`AppShell`, `AppHeader`, `AppSidebar`, `PrimaryNav`, `MobileNavigation`) with the outer error boundary, which renders without the shell. A pathless content route below it carries the inner error boundary, which renders route-content errors inside the shell. Its children are the `/` → `/workspace` redirect, a minimal Workspace route with an honest empty state, and Not Found. The design tokens live in `src/app/index.css`; the vendored shadcn/ui primitives (Button, Sheet, Tooltip) live in `src/shared/ui` and use only approved tokens. No `features` directory exists yet; it is created with the first feature module, and until then minimal route components live in `app`. Other sections are registered as routes when their features are implemented. The root error boundary renders a generic message without exception details; production-safe error reporting is part of the Telemetry work.
 
 The four primary sections — **Workspace**, **Documents**, **Agent Research**, **Evaluations** — are approved. The conceptual layout is **Accepted**; exact feature folder names are finalized at implementation.
 
 **Application shell and navigation (approved design direction, 2026-12-07; [UI Design Specification](UI_DESIGN_SPECIFICATION.md)):**
 
-- One shared `AppShell` with `AppHeader` and `AppSidebar` in the `app` layer renders route content through `<Outlet />`. It replaces the bare root layout of Task 1.4.2. Each section has its own internal layout.
+- One shared `AppShell` with `AppHeader` and `AppSidebar` in the `app` layer renders route content through `<Outlet />`. It replaced the bare root layout of Task 1.4.2 in Task 1.4.3. Each section has its own internal layout.
 - Exactly four primary destinations: Workspace `/workspace`, Documents & Collections `/documents`, Agent Research `/research` and Evaluations `/evaluations`.
 - **Security Lab is an internal view of Evaluations**, not a fifth destination; this resolves the deferred placement.
 - Collections are managed in Documents & Collections and selected in Workspace.
 - Observability, model comparisons and experiments live inside the sections they describe.
-- All four destinations are always shown. Destinations not implemented yet are visibly unavailable ("Coming soon") rather than functional links or placeholder routes; the exact behavior and its acceptance criteria are finalized in TB-004 preparation. No navigation entry or control implies functionality that does not exist. Not implemented yet.
+- All four destinations are always shown. Destinations not implemented yet are visibly unavailable ("Coming soon") rather than functional links or placeholder routes. Implemented in Task 1.4.3 per the frozen [TB-004 contract](benchmarks/tasks/TB-004.md#public-dom-and-accessibility-contract): Workspace is the only link. The unavailable entries are non-focusable `role="link"` elements with `aria-disabled="true"` and no `href`; their URLs show Not Found. No navigation entry or control implies functionality that does not exist.
+- Responsive layout is CSS-first: CSS breakpoints decide the visibility of the desktop sidebar and the mobile drawer trigger, and React holds interactive state. JavaScript breakpoint detection is used only to close an open drawer when the viewport becomes wide. This is the approach for the shell, not a project-wide prohibition of `matchMedia`.
 
 ### 5.2 Dependency rules (approved)
 
