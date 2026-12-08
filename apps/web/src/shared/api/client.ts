@@ -17,7 +17,10 @@
  * - HTTP success (2xx): `{ data, response }`;
  * - HTTP failure (any other status): `{ error, response }`, where `error` is the
  *   response body parsed as JSON, or its text when it is not JSON, and is typed
- *   from the error responses the contract declares;
+ *   from the error responses the contract declares. Responses the contract
+ *   does not declare (a 404, a 500, a proxy's 502) can still occur at runtime:
+ *   for `/health`, which declares none, `error` is typed `never` but may hold
+ *   a body. Decide on `response.ok` and `response.status`, not on the type;
  * - transport failure (network error, aborted request): the returned promise
  *   rejects with the error from `fetch` (for an abort, the signal's reason).
  *
@@ -51,21 +54,28 @@ export function defaultApiBaseUrl(): string {
   return window.location.origin;
 }
 
-/** Validate an API base URL and return its normalized origin. */
+/**
+ * Validate an API base URL and return its normalized origin. Error messages
+ * never repeat the URL, which may come from untrusted configuration and may
+ * contain credentials.
+ */
 function apiOrigin(baseUrl: string): string {
   let url: URL;
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new TypeError(`API base URL must be an absolute URL: "${baseUrl}"`);
+    throw new TypeError("API base URL must be an absolute URL");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new TypeError(`API base URL must use http or https: "${baseUrl}"`);
+    throw new TypeError("API base URL must use http or https");
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new TypeError("API base URL must not contain credentials");
   }
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
     throw new TypeError(
-      `API base URL must be an origin without path, query or fragment ` +
-        `(the API paths come from the contract): "${baseUrl}"`,
+      "API base URL must be an origin without path, query or fragment " +
+        "(the API paths come from the contract)",
     );
   }
   return url.origin;

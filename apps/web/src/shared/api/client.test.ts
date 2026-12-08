@@ -66,8 +66,29 @@ describe("createApiClient", () => {
     ],
     ["a query", `${API_ORIGIN}/?debug=1`],
     ["a fragment", `${API_ORIGIN}/#x`],
+    ["a user name", "http://user@api.test"],
+    ["a user name and password", "http://user:s3cret-pw@api.test"],
+    ["a password only", "http://:s3cret-pw@api.test"],
   ])("rejects a base URL with %s", (_case, baseUrl) => {
     expect(() => createApiClient({ baseUrl })).toThrow(TypeError);
+  });
+
+  it.each([
+    "not a url s3cret-pw",
+    "ftp://user:s3cret-pw@api.test",
+    "http://user:s3cret-pw@api.test",
+    "http://api.test/s3cret-pw?token=s3cret-pw",
+  ])("never repeats the rejected base URL in the error: %s", (baseUrl) => {
+    let message = "";
+    try {
+      createApiClient({ baseUrl });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/^API base URL must /);
+    expect(message).not.toContain("s3cret-pw");
+    expect(message).not.toContain("user");
+    expect(message).not.toContain("api.test");
   });
 });
 
