@@ -6,7 +6,8 @@
 # Standards §7.5. New occurrences in current files use an inline
 # `gitleaks:allow` comment on the reviewed line instead.
 
-# Reviewed 2026-12-08 in Task 1.6.3 (subject to the developer's task review): `SECRET` in AppShell.test.tsx
+# Reviewed 2026-12-08 in Task 1.6.3; explicitly approved by the developer on 2026-12-08
+# (Task 1.6.4 approval): `SECRET` in AppShell.test.tsx
 # is the synthetic, non-functional marker "Synthetic-Failure-Detail-5d21e8" that
 # the shell tests use to prove error details are never rendered. Not a credential.
 # The current file marks the line with gitleaks:allow; these are the two commits
