@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, the Alembic migration foundation (with an empty baseline revision) and least-privilege runtime and migration database roles are implemented and verified with unit and real-PostgreSQL integration tests. The frontend foundation in `apps/web` is implemented: React, TypeScript and Vite, React Router routing, and the accessible application shell with the approved design tokens, four primary destinations (Workspace functional, the others visibly unavailable), loading, empty and error states. No application tables, business features, API integration or authentication exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> **Status:** Stage 0 — Documentation & Governance is complete. Stage 1 — Application Foundation is in progress: the backend foundation in `apps/api` (FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint), a local PostgreSQL + pgvector stack (`infra/`) the asynchronous database engine, connection pool and session infrastructure, the Alembic migration foundation (with an empty baseline revision) and least-privilege runtime and migration database roles are implemented and verified with unit and real-PostgreSQL integration tests. The frontend foundation in `apps/web` is implemented: React, TypeScript and Vite, React Router routing, and the accessible application shell with the approved design tokens, four primary destinations (Workspace functional, the others visibly unavailable), loading, empty and error states. The API contract is generated: the OpenAPI document is exported from the backend and TypeScript types are generated from it into `packages/api-contract`, with a drift check. No application tables, business features, frontend API calls or authentication exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
@@ -61,6 +61,18 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 - **Database roles:** the local stack provisions `aiel_app` (runtime: data access only) and `aiel_migrator` (owns the `aiel` schema, runs migrations); use them in `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL`, never the bootstrap superuser. Existing volumes need one explicit provisioning step: [`infra/README.md`](infra/README.md#roles-and-privileges).
 - **Unit tests** (`uv run --locked pytest`) need no database; the default run covers `tests/unit` only.
 - **Integration tests** run explicitly against a disposable PostgreSQL with synthetic credentials, never against a development database: start a separate Compose project with a unique project name, an unused loopback port and a scratch env file (which provisions the roles), then run `AIEL_TEST_DATABASE_URL=… AIEL_TEST_APP_DATABASE_URL=… AIEL_TEST_MIGRATION_DATABASE_URL=… AIEL_TEST_POSTGRES_CONTAINER=<project>-postgres-1 AIEL_TEST_COMPOSE_PROJECT=<project> uv run --locked pytest tests/integration` (bootstrap, `aiel_app` and `aiel_migrator` URLs, container and project). Start that project with the test-only override `infra/compose.test.yaml`, which labels it as disposable test infrastructure, and remove the project with `docker compose -p <name> … down -v`. Details: [`apps/api/tests/integration/conftest.py`](apps/api/tests/integration/conftest.py) and [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
+
+## API contract
+
+The generated contract package `packages/api-contract` (`@aiel/api-contract`) holds the committed OpenAPI document (`openapi.json`) and the TypeScript types generated from it (`src/schema.ts`). Never edit them by hand. Run from the repository root under Node.js 24, after `corepack pnpm install --frozen-lockfile` and `uv sync --locked` in `apps/api`:
+
+| Purpose | Command |
+|---|---|
+| Regenerate both artifacts after an API change | `corepack pnpm run contract:generate` |
+| Check for drift (0 in sync, 1 drift, 2 error) | `corepack pnpm run contract:check` |
+| Type-check the package and its type test | `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` |
+
+Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contracts).
 
 ## Development approach
 

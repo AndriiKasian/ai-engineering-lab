@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.5.1 (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
-| Version | 1.8 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Task 1.5.2 (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08; generated contract package and drift check 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
+| Version | 1.9 |
 | Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -189,7 +189,7 @@ Rules:
 - Folders are created only when implementation requires them.
 - JavaScript tooling uses `corepack pnpm` with a pnpm workspace; Python uses `uv`.
 - No Nx or Turborepo.
-- `packages/api-contract` is generated from the backend and never edited by hand (**Accepted:** generated artifacts are committed to Git and CI fails on drift).
+- `packages/api-contract` is generated from the backend and never edited by hand (**Accepted:** generated artifacts are committed to Git and CI fails on drift). Implemented in Task 1.5.2 as the private workspace package `@aiel/api-contract`; the local drift check exists, CI integration follows in Block 1.6 ([§5.4](#54-api-contract-integration)).
 
 ## 4. Backend architecture
 
@@ -465,7 +465,10 @@ The four primary sections — **Workspace**, **Documents**, **Agent Research**, 
 ### 5.4 API contract integration
 
 - The backend generates the OpenAPI document; `openapi-typescript` generates types into `packages/api-contract`; `openapi-fetch` provides the typed client used inside `shared/api`.
-- **Implemented (Task 1.5.1):** `app/openapi_export.py` builds the API application with the validated production-default settings (no environment or `.env`) and writes `app.openapi()` as canonical JSON, without a server, lifespan or database ([Engineering Standards §4.4](ENGINEERING_STANDARDS.md#44-contracts)). The served documentation endpoints remain disabled in production. Not implemented yet: `packages/api-contract`, generated TypeScript, the typed client, the regeneration script and the drift check.
+- **Implemented (Task 1.5.1):** `app/openapi_export.py` builds the API application with the validated production-default settings (no environment or `.env`) and writes `app.openapi()` as canonical JSON, without a server, lifespan or database ([Engineering Standards §4.4](ENGINEERING_STANDARDS.md#44-contracts)). The served documentation endpoints remain disabled in production.
+- **Implemented (Task 1.5.2 and the drift detection of Task 1.5.4, measured as TB-005):** the private workspace package `packages/api-contract` (`@aiel/api-contract`, ESM) holds two generated, committed artifacts that are never edited by hand: `openapi.json` (the byte-exact output of the exporter) and `src/schema.ts` (the byte-exact output of `openapi-typescript` 7.13.0 with default options). Each generator owns its file's bytes; no formatter or linter runs on them. The public interface is `src/index.ts` (`exports["."].types`): type-only re-exports of `paths`, `components` and `operations`, with no runtime code, hand-written API types or test helpers. A type test included by the package's strict `tsconfig.json` checks valid `/health` usage and rejects an unknown path, an undefined method (unsupported methods are generated as optional `never`), an undefined status and a wrong body. `apps/web` declares `"@aiel/api-contract": "workspace:*"` but does not use it yet.
+- **Commands** (root `package.json`, implemented in `scripts/api-contract.mjs`, Node.js without dependencies): `corepack pnpm run contract:generate` exports the document and generates the TypeScript from that export, writing only the two artifacts. `corepack pnpm run contract:check` regenerates both into a temporary directory (TypeScript from the **fresh** export) and compares them byte for byte with the committed files. Exit codes: **0** in sync; **1** drift, each stale or missing artifact named, with the regeneration hint; **2** execution or tooling error (unreadable artifact, failed export, missing or failing generator). Details in [Engineering Standards §4.4](ENGINEERING_STANDARDS.md#44-contracts).
+- **Not implemented yet:** the typed client (`openapi-fetch` in `shared/api`, Task 1.5.3) and CI execution of the drift check (Block 1.6).
 - Features call the API only through `shared/api` and TanStack Query hooks — never with ad-hoc `fetch` calls.
 - CI regenerates the contract and fails on drift.
 
