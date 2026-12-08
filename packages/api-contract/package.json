@@ -1,0 +1,19 @@
+{
+  "name": "@aiel/api-contract",
+  "private": true,
+  "description": "Generated AI Engineering Lab API contract: OpenAPI document and TypeScript types.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "~6.0.3"
+  }
+}
