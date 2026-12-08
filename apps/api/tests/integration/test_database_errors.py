@@ -26,14 +26,14 @@ DATA_ERROR = (
 MISSING_DATABASE = "synthetic_missing_db_7f3a9c"
 
 
-def _with_database(database_url: SecretStr, name: str) -> SecretStr:
-    url = make_url(database_url.get_secret_value()).set(database=name)
+def _with_database(admin_url: SecretStr, name: str) -> SecretStr:
+    url = make_url(admin_url.get_secret_value()).set(database=name)
     return SecretStr(url.render_as_string(hide_password=False))
 
 
 @pytest.mark.asyncio
 async def test_postgresql_echoes_the_synthetic_values(
-    database: Database, database_url: SecretStr
+    database: Database, admin_url: SecretStr
 ) -> None:
     """Control: without the boundary, both values reach exception messages."""
     with pytest.raises(DBAPIError) as statement_error:
@@ -43,7 +43,7 @@ async def test_postgresql_echoes_the_synthetic_values(
             )
     assert MARKER in str(statement_error.value)
 
-    missing = create_database(_with_database(database_url, MISSING_DATABASE))
+    missing = create_database(_with_database(admin_url, MISSING_DATABASE))
     try:
         with pytest.raises(OperationalError) as connection_error:
             async with missing.engine.connect():
@@ -55,11 +55,11 @@ async def test_postgresql_echoes_the_synthetic_values(
 
 @pytest.mark.asyncio
 async def test_echoed_value_is_not_logged_or_returned_in_process(
-    database_url: SecretStr, caplog: pytest.LogCaptureFixture
+    admin_url: SecretStr, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
     application = create_app(
-        Settings(environment="development", debug=True, database_url=database_url)
+        Settings(environment="development", debug=True, database_url=admin_url)
     )
 
     async def echo(session: DatabaseSession) -> None:
@@ -85,14 +85,14 @@ async def test_echoed_value_is_not_logged_or_returned_in_process(
 
 @pytest.mark.parametrize("debug", [False, True])
 def test_uvicorn_does_not_log_or_return_values_echoed_by_postgresql(
-    tmp_path: Path, database_url: SecretStr, debug: bool
+    tmp_path: Path, admin_url: SecretStr, debug: bool
 ) -> None:
     run = serve_database_error_app(
         tmp_path,
         {
             "AIEL_ENVIRONMENT": "development",
             "AIEL_DEBUG": "true" if debug else "false",
-            "AIEL_DATABASE_URL": database_url.get_secret_value(),
+            "AIEL_DATABASE_URL": admin_url.get_secret_value(),
             "DATABASE_ERROR_APP_MARKER": MARKER,
             "UNRELATED_ERROR_APP_MARKER": UNRELATED_MARKER,
         },
@@ -114,7 +114,7 @@ def test_uvicorn_does_not_log_or_return_values_echoed_by_postgresql(
 
 @pytest.mark.parametrize("debug", [False, True])
 def test_uvicorn_does_not_log_or_return_connection_errors_echoed_by_postgresql(
-    tmp_path: Path, database_url: SecretStr, debug: bool
+    tmp_path: Path, admin_url: SecretStr, debug: bool
 ) -> None:
     run = serve_database_error_app(
         tmp_path,
@@ -122,7 +122,7 @@ def test_uvicorn_does_not_log_or_return_connection_errors_echoed_by_postgresql(
             "AIEL_ENVIRONMENT": "development",
             "AIEL_DEBUG": "true" if debug else "false",
             "AIEL_DATABASE_URL": _with_database(
-                database_url, MISSING_DATABASE
+                admin_url, MISSING_DATABASE
             ).get_secret_value(),
             "DATABASE_ERROR_APP_MARKER": MARKER,
             "UNRELATED_ERROR_APP_MARKER": UNRELATED_MARKER,

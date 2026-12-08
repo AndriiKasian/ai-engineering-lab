@@ -3,9 +3,11 @@
 Runs against the database provisioned by
 ``infra/postgres/initdb/02-provision-roles.sql`` on the disposable instance, as the
 real roles: ``aiel_migrator`` (``AIEL_TEST_MIGRATION_DATABASE_URL``) and
-``aiel_app`` (``AIEL_TEST_APP_DATABASE_URL``). The bootstrap superuser
-(``AIEL_TEST_DATABASE_URL``, Security exception SE-01) only inspects the catalog
-and cleans up; no permission is verified through it.
+``aiel_app`` (``AIEL_TEST_APP_DATABASE_URL``). The test-only role
+``aiel_test_admin`` (``AIEL_TEST_ADMIN_DATABASE_URL``, not a superuser) only reads
+the catalog; objects that test migrations create are removed by their owner,
+``aiel_migrator``. No permission is verified through the test role, and no
+superuser credential is used.
 
 Repeated-provisioning tests re-run the real provisioning script in the disposable
 container (``AIEL_TEST_POSTGRES_CONTAINER``) and check that it preserves
@@ -58,6 +60,7 @@ from tests.support.disposable_postgres import (
 
 APP_ROLE = "aiel_app"
 MIGRATOR_ROLE = "aiel_migrator"
+TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
 BASELINE_REVISION = "73f479f7159c"
@@ -259,7 +262,22 @@ def _schema_objects(admin_url: SecretStr) -> list[tuple[object, ...]]:
     )
 
 
-def _drop_schema_objects(admin_url: SecretStr) -> None:
+def _execute_as_owner(statement: str, urls: tuple[SecretStr, ...]) -> None:
+    """Run a cleanup statement as the first role that owns the object.
+
+    Test migrations create objects as ``aiel_migrator``; a failing negative test
+    may have created one as another role. No role here can drop another role's
+    objects, so each is tried in turn. Anything left fails the emptiness check.
+    """
+    for url in urls:
+        try:
+            _execute(url, statement)
+        except DBAPIError:
+            continue
+        return
+
+
+def _drop_schema_objects(admin_url: SecretStr, owners: tuple[SecretStr, ...]) -> None:
     drops = _query(
         admin_url,
         "SELECT format('DROP %s IF EXISTS %I.%I CASCADE', "
@@ -272,7 +290,7 @@ def _drop_schema_objects(admin_url: SecretStr) -> None:
         "ORDER BY c.relkind = 'S'",
     )
     for (statement,) in drops:
-        _execute(admin_url, str(statement))
+        _execute_as_owner(str(statement), owners)
 
 
 # Objects other than relations that the negative tests try to create (relations
@@ -287,16 +305,26 @@ _DENIED_OBJECT_CLEANUP = (
 )
 
 
-def _drop_denied_objects(admin_url: SecretStr) -> None:
-    engine = create_migration_engine(admin_url).execution_options(
-        isolation_level="AUTOCOMMIT"
-    )
-    try:
-        with engine.connect() as connection:
-            for statement in _DENIED_OBJECT_CLEANUP:
-                connection.execute(text(statement))
-    finally:
-        engine.dispose()
+def _drop_denied_objects(owners: tuple[SecretStr, ...]) -> None:
+    """Best effort: these objects exist only if a privilege check already failed.
+
+    Each is dropped by the role that could have created it. Leftovers outside the
+    application schemas (for example a role) disappear with the disposable
+    project, and the failing test has already reported the problem.
+    """
+    for statement in _DENIED_OBJECT_CLEANUP:
+        for url in owners:
+            engine = create_migration_engine(url).execution_options(
+                isolation_level="AUTOCOMMIT"
+            )
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text(statement))
+            except DBAPIError:
+                continue
+            finally:
+                engine.dispose()
+            break
 
 
 def _config(script_location: Path) -> Config:
@@ -322,20 +350,23 @@ def _versions(url: SecretStr) -> list[str]:
 
 
 @pytest.fixture(autouse=True)
-def empty_application_schemas(database_url: SecretStr) -> Iterator[None]:
+def empty_application_schemas(
+    admin_url: SecretStr, migrator_url: SecretStr, app_url: SecretStr
+) -> Iterator[None]:
     """Require empty application schemas before the test; empty them afterwards.
 
     A negative test whose privilege check fails may leave the object it should
     not have been able to create; the cleanup removes it, but the test itself
     fails first.
     """
-    assert _schema_objects(database_url) == [], "application schemas are not empty"
+    assert _schema_objects(admin_url) == [], "application schemas are not empty"
     try:
         yield
     finally:
-        _drop_schema_objects(database_url)
-        _drop_denied_objects(database_url)
-        assert _schema_objects(database_url) == []
+        owners = (migrator_url, app_url)
+        _drop_schema_objects(admin_url, owners)
+        _drop_denied_objects((migrator_url, app_url, admin_url))
+        assert _schema_objects(admin_url) == []
 
 
 @pytest.fixture
@@ -367,9 +398,9 @@ def probe_schema(as_migrator: SecretStr, scripts: Path) -> Iterator[Config]:
 # --- roles, ownership and PUBLIC -------------------------------------------------
 
 
-def test_roles_have_no_administrative_attributes(database_url: SecretStr) -> None:
+def test_roles_have_no_administrative_attributes(admin_url: SecretStr) -> None:
     rows = _query(
-        database_url,
+        admin_url,
         "SELECT rolname, rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, "
         "rolreplication, rolbypassrls FROM pg_roles "
         "WHERE rolname IN ('aiel_app', 'aiel_migrator') ORDER BY rolname",
@@ -381,15 +412,15 @@ def test_roles_have_no_administrative_attributes(database_url: SecretStr) -> Non
     ]
 
 
-def test_roles_inherit_nothing_and_have_no_members(database_url: SecretStr) -> None:
+def test_roles_inherit_nothing_and_have_no_members(admin_url: SecretStr) -> None:
     rows = _query(
-        database_url,
+        admin_url,
         "SELECT roleid::regrole::text, member::regrole::text FROM pg_auth_members "
         "WHERE member IN ('aiel_app'::regrole, 'aiel_migrator'::regrole) "
         "OR roleid IN ('aiel_app'::regrole, 'aiel_migrator'::regrole)",
     )
     reachable = _query(
-        database_url,
+        admin_url,
         "SELECT r.rolname FROM pg_roles r WHERE r.rolname <> 'aiel_app' "
         "AND pg_has_role('aiel_app', r.oid, 'USAGE')",
     )
@@ -398,20 +429,32 @@ def test_roles_inherit_nothing_and_have_no_members(database_url: SecretStr) -> N
     assert reachable == []
 
 
-def test_schema_and_database_ownership(database_url: SecretStr) -> None:
-    bootstrap = make_url(database_url.get_secret_value()).username
+def _bootstrap_role(url: SecretStr) -> str:
+    """The image's bootstrap superuser: the owner of the test database."""
+    owner, superuser = _query(
+        url,
+        "SELECT r.rolname, r.rolsuper FROM pg_database d "
+        "JOIN pg_roles r ON r.oid = d.datdba WHERE d.datname = current_database()",
+    )[0]
+    assert superuser is True
+    assert owner not in (APP_ROLE, MIGRATOR_ROLE, TEST_ADMIN_ROLE)
+    return str(owner)
+
+
+def test_schema_and_database_ownership(admin_url: SecretStr) -> None:
+    bootstrap = _bootstrap_role(admin_url)
     schemas = _query(
-        database_url,
+        admin_url,
         "SELECT nspname, nspowner::regrole::text FROM pg_namespace "
         "WHERE nspname IN ('aiel', 'aiel_migrations', 'public') ORDER BY 1",
     )
     database_owner = _scalar(
-        database_url,
+        admin_url,
         "SELECT datdba::regrole::text FROM pg_database "
         "WHERE datname = current_database()",
     )
     extension = _query(
-        database_url,
+        admin_url,
         "SELECT n.nspname, e.extowner::regrole::text FROM pg_extension e "
         "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'",
     )
@@ -426,9 +469,9 @@ def test_schema_and_database_ownership(database_url: SecretStr) -> None:
     assert extension == [("public", bootstrap)]
 
 
-def test_runtime_role_owns_no_object(database_url: SecretStr) -> None:
+def test_runtime_role_owns_no_object(admin_url: SecretStr) -> None:
     owned = _query(
-        database_url,
+        admin_url,
         "SELECT classid::regclass::text, objid FROM pg_shdepend "
         "WHERE refclassid = 'pg_authid'::regclass "
         "AND refobjid = 'aiel_app'::regrole AND deptype = 'o'",
@@ -438,22 +481,22 @@ def test_runtime_role_owns_no_object(database_url: SecretStr) -> None:
 
 
 def test_public_has_no_privileges_on_the_database_or_application_schemas(
-    database_url: SecretStr,
+    admin_url: SecretStr,
 ) -> None:
     # Grantee 0 is PUBLIC in aclexplode.
     database_public = _query(
-        database_url,
+        admin_url,
         "SELECT a.privilege_type FROM pg_database d, aclexplode(d.datacl) a "
         "WHERE d.datname = current_database() AND a.grantee = 0",
     )
     schema_public = _query(
-        database_url,
+        admin_url,
         "SELECT n.nspname, a.privilege_type FROM pg_namespace n, "
         "aclexplode(n.nspacl) a WHERE a.grantee = 0 "
         "AND n.nspname IN ('aiel', 'aiel_migrations', 'public') ORDER BY 1, 2",
     )
     other_databases = _query(
-        database_url,
+        admin_url,
         "SELECT d.datname, a.privilege_type FROM pg_database d, "
         "aclexplode(d.datacl) a WHERE a.grantee = 0 AND d.datallowconn",
     )
@@ -466,10 +509,10 @@ def test_public_has_no_privileges_on_the_database_or_application_schemas(
 
 @pytest.mark.parametrize("role", [APP_ROLE, MIGRATOR_ROLE])
 def test_effective_database_and_schema_privileges(
-    database_url: SecretStr, role: str
+    admin_url: SecretStr, role: str
 ) -> None:
     row = _query(
-        database_url,
+        admin_url,
         "SELECT has_database_privilege(:role, current_database(), 'CONNECT'), "
         "has_database_privilege(:role, current_database(), 'CREATE'), "
         "has_database_privilege(:role, current_database(), 'TEMPORARY'), "
@@ -485,9 +528,9 @@ def test_effective_database_and_schema_privileges(
     assert row == (True, False, False, False, True, migrator, migrator, False)
 
 
-def test_default_privileges_policy(database_url: SecretStr) -> None:
+def test_default_privileges_policy(admin_url: SecretStr) -> None:
     rows = _query(
-        database_url,
+        admin_url,
         "SELECT d.defaclrole::regrole::text, coalesce(n.nspname, '-'), "
         "d.defaclobjtype, d.defaclacl::text FROM pg_default_acl d "
         "LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace ORDER BY 2, 3",
@@ -542,7 +585,7 @@ def test_roles_cannot_connect_to_other_databases(
 
 
 def test_migrator_applies_the_baseline_without_drift(
-    as_migrator: SecretStr, scripts: Path, database_url: SecretStr
+    as_migrator: SecretStr, scripts: Path, admin_url: SecretStr
 ) -> None:
     config = _config(scripts)
 
@@ -550,12 +593,12 @@ def test_migrator_applies_the_baseline_without_drift(
     command.check(config)  # raises on drift
 
     assert _versions(as_migrator) == [BASELINE_REVISION]
-    assert _schema_objects(database_url) == [
+    assert _schema_objects(admin_url) == [
         (VERSION_SCHEMA, "alembic_version", "r"),
         (VERSION_SCHEMA, "alembic_version_pkc", "i"),
     ]
     owner = _scalar(
-        database_url,
+        admin_url,
         "SELECT tableowner FROM pg_tables WHERE schemaname = 'aiel_migrations' "
         "AND tablename = 'alembic_version'",
     )
@@ -565,16 +608,17 @@ def test_migrator_applies_the_baseline_without_drift(
 
 
 def test_migrator_creates_and_modifies_schema_objects(
-    probe_schema: Config, database_url: SecretStr, as_migrator: SecretStr
+    probe_schema: Config, admin_url: SecretStr, as_migrator: SecretStr
 ) -> None:
     objects = _query(
-        database_url,
+        admin_url,
         "SELECT c.relname, c.relkind, c.relowner::regrole::text FROM pg_class c "
         "JOIN pg_namespace n ON n.oid = c.relnamespace "
         "WHERE n.nspname = 'aiel' ORDER BY 1",
     )
+    # information_schema lists only columns the caller has privileges on.
     columns = _query(
-        database_url,
+        as_migrator,
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_schema = 'aiel' AND table_name = 'aiel_it_probe' "
         "ORDER BY ordinal_position",
@@ -640,7 +684,7 @@ def test_migrator_cannot_act_on_other_roles(
 
 
 def test_administrative_migration_fails_sanitized_and_rolls_back(
-    as_migrator: SecretStr, scripts: Path, database_url: SecretStr
+    as_migrator: SecretStr, scripts: Path, admin_url: SecretStr
 ) -> None:
     versions = scripts / "versions"
     (versions / "20990103_perm0003_admin.py").write_text(
@@ -661,7 +705,7 @@ def test_administrative_migration_fails_sanitized_and_rolls_back(
         assert value not in str(caught.value)
     # One transaction per run: neither the version table, the baseline nor the
     # partial table remains.
-    assert _schema_objects(database_url) == []
+    assert _schema_objects(admin_url) == []
 
 
 def test_cli_migrations_with_the_migration_role(
@@ -834,10 +878,10 @@ def test_runtime_is_denied_administrative_operations(
 
 @pytest.mark.parametrize("role", [APP_ROLE, MIGRATOR_ROLE])
 def test_roles_cannot_terminate_other_sessions(
-    database_url: SecretStr, app_url: SecretStr, migrator_url: SecretStr, role: str
+    admin_url: SecretStr, app_url: SecretStr, migrator_url: SecretStr, role: str
 ) -> None:
     url = app_url if role == APP_ROLE else migrator_url
-    admin = create_migration_engine(database_url)
+    admin = create_migration_engine(admin_url)
     try:
         with admin.connect() as connection:
             pid = connection.execute(text("SELECT pg_backend_pid()")).scalar_one()
@@ -850,13 +894,13 @@ def test_roles_cannot_terminate_other_sessions(
 
 
 def test_runtime_bootstrap_role_cannot_be_assumed(
-    app_url: SecretStr, database_url: SecretStr
+    app_url: SecretStr, admin_url: SecretStr
 ) -> None:
-    bootstrap = make_url(database_url.get_secret_value()).username
+    bootstrap = _bootstrap_role(admin_url)
     engine = create_migration_engine(app_url)
     try:
         with pytest.raises(DBAPIError) as caught, engine.connect() as connection:
-            _set_role(connection, str(bootstrap))
+            _set_role(connection, bootstrap)
     finally:
         engine.dispose()
 
@@ -874,21 +918,26 @@ TABLE_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFEREN
 SEQUENCE_PRIVILEGES = ("USAGE", "SELECT", "UPDATE")
 
 
-def _table_privileges(admin_url: SecretStr, table: str) -> dict[str, bool]:
+# Privilege checks name objects as ``aiel.<name>``. Resolving such a name needs
+# USAGE on the schema, which only the roles under test have, so these read-only
+# checks run as the schema owner ``aiel_migrator``.
+
+
+def _table_privileges(owner_url: SecretStr, table: str) -> dict[str, bool]:
     columns = ", ".join(
         f"has_table_privilege('aiel_app', :name, '{privilege}')"
         for privilege in TABLE_PRIVILEGES
     )
-    row = _query(admin_url, f"SELECT {columns}", name=f"aiel.{table}")[0]
+    row = _query(owner_url, f"SELECT {columns}", name=f"aiel.{table}")[0]
     return dict(zip(TABLE_PRIVILEGES, (bool(value) for value in row), strict=True))
 
 
-def _sequence_privileges(admin_url: SecretStr, sequence: str) -> dict[str, bool]:
+def _sequence_privileges(owner_url: SecretStr, sequence: str) -> dict[str, bool]:
     columns = ", ".join(
         f"has_sequence_privilege('aiel_app', :name, '{privilege}')"
         for privilege in SEQUENCE_PRIVILEGES
     )
-    row = _query(admin_url, f"SELECT {columns}", name=f"aiel.{sequence}")[0]
+    row = _query(owner_url, f"SELECT {columns}", name=f"aiel.{sequence}")[0]
     return dict(zip(SEQUENCE_PRIVILEGES, (bool(value) for value in row), strict=True))
 
 
@@ -918,7 +967,7 @@ RESTRICTED_SEQUENCE = {"USAGE": False, "SELECT": False, "UPDATE": False}
 def reprovisioned(
     as_migrator: SecretStr,
     scripts: Path,
-    database_url: SecretStr,
+    admin_url: SecretStr,
     app_url: SecretStr,
     migrator_url: SecretStr,
     provision: Callable[[], subprocess.CompletedProcess[str]],
@@ -932,39 +981,39 @@ def reprovisioned(
     command.upgrade(config, "perm0004")
     # Baseline: every new table and sequence gets the default privileges.
     for table in ("aiel_it_restricted", "aiel_it_open"):
-        assert _table_privileges(database_url, table) == DEFAULT_TABLE
+        assert _table_privileges(migrator_url, table) == DEFAULT_TABLE
     for sequence in ("aiel_it_restricted_seq", "aiel_it_open_seq"):
-        assert _sequence_privileges(database_url, sequence) == DEFAULT_SEQUENCE
+        assert _sequence_privileges(migrator_url, sequence) == DEFAULT_SEQUENCE
 
     command.upgrade(config, "perm0005")
-    assert _table_privileges(database_url, "aiel_it_restricted") == RESTRICTED_TABLE
-    restricted_acls = _acls(database_url)
+    assert _table_privileges(migrator_url, "aiel_it_restricted") == RESTRICTED_TABLE
+    restricted_acls = _acls(admin_url)
 
     result = provision()
 
     assert result.returncode == 0, "provisioning failed"
     assert "provision: OK" in result.stdout
-    for url in (app_url, migrator_url, database_url):
+    for url in (app_url, migrator_url, admin_url):
         password = make_url(url.get_secret_value()).password
         assert password
         assert password not in result.stdout
     # Provisioning changed no privilege on an existing table or sequence.
-    assert _acls(database_url) == restricted_acls
+    assert _acls(admin_url) == restricted_acls
     yield config
     command.downgrade(config, "base")
 
 
 def test_reprovisioning_keeps_revoked_privileges_revoked(
-    reprovisioned: Config, database_url: SecretStr
+    reprovisioned: Config, migrator_url: SecretStr
 ) -> None:
-    assert _table_privileges(database_url, "aiel_it_restricted") == RESTRICTED_TABLE
+    assert _table_privileges(migrator_url, "aiel_it_restricted") == RESTRICTED_TABLE
     assert (
-        _sequence_privileges(database_url, "aiel_it_restricted_seq")
+        _sequence_privileges(migrator_url, "aiel_it_restricted_seq")
         == RESTRICTED_SEQUENCE
     )
     # Unrestricted objects keep exactly the default privileges.
-    assert _table_privileges(database_url, "aiel_it_open") == DEFAULT_TABLE
-    assert _sequence_privileges(database_url, "aiel_it_open_seq") == DEFAULT_SEQUENCE
+    assert _table_privileges(migrator_url, "aiel_it_open") == DEFAULT_TABLE
+    assert _sequence_privileges(migrator_url, "aiel_it_open_seq") == DEFAULT_SEQUENCE
 
 
 @pytest.mark.parametrize(
@@ -1014,7 +1063,7 @@ def test_permitted_operations_still_succeed_after_reprovisioning(
 def test_objects_created_after_reprovisioning_get_the_default_privileges(
     reprovisioned: Config,
     scripts: Path,
-    database_url: SecretStr,
+    migrator_url: SecretStr,
     app_url: SecretStr,
 ) -> None:
     later = scripts / "versions" / "20990106_perm0006_later.py"
@@ -1022,8 +1071,8 @@ def test_objects_created_after_reprovisioning_get_the_default_privileges(
 
     command.upgrade(reprovisioned, "perm0006")
 
-    assert _table_privileges(database_url, "aiel_it_later") == DEFAULT_TABLE
-    assert _sequence_privileges(database_url, "aiel_it_later_seq") == DEFAULT_SEQUENCE
+    assert _table_privileges(migrator_url, "aiel_it_later") == DEFAULT_TABLE
+    assert _sequence_privileges(migrator_url, "aiel_it_later_seq") == DEFAULT_SEQUENCE
     _execute(
         app_url,
         "INSERT INTO aiel_it_later VALUES (1, 'a')",
@@ -1034,35 +1083,35 @@ def test_objects_created_after_reprovisioning_get_the_default_privileges(
     _assert_denied(app_url, "TRUNCATE aiel_it_later")
     _assert_denied(app_url, "ALTER TABLE aiel_it_later ADD COLUMN extra text")
     # The earlier restriction is still in place.
-    assert _table_privileges(database_url, "aiel_it_restricted") == RESTRICTED_TABLE
+    assert _table_privileges(migrator_url, "aiel_it_restricted") == RESTRICTED_TABLE
 
 
 # --- disposable test infrastructure guard ----------------------------------------
 
 
 def test_guard_accepts_the_labelled_disposable_container(
-    guard_target: tuple[str, str, str], database_url: SecretStr
+    guard_target: tuple[str, str, str], admin_url: SecretStr
 ) -> None:
     docker, container, project = guard_target
 
-    require_disposable(docker, container, project, database_url)
+    require_disposable(docker, container, project, admin_url)
 
 
 def test_guard_refuses_another_project(
-    guard_target: tuple[str, str, str], database_url: SecretStr
+    guard_target: tuple[str, str, str], admin_url: SecretStr
 ) -> None:
     docker, container, _ = guard_target
 
     with pytest.raises(UnsafeTestTargetError, match="Compose project"):
-        require_disposable(docker, container, "aiel-main", database_url)
+        require_disposable(docker, container, "aiel-main", admin_url)
 
 
 def test_guard_refuses_a_url_for_another_server(
-    guard_target: tuple[str, str, str], database_url: SecretStr
+    guard_target: tuple[str, str, str], admin_url: SecretStr
 ) -> None:
     docker, container, project = guard_target
     other = SecretStr(
-        make_url(database_url.get_secret_value())
+        make_url(admin_url.get_secret_value())
         .set(port=1)
         .render_as_string(hide_password=False)
     )
@@ -1071,17 +1120,17 @@ def test_guard_refuses_a_url_for_another_server(
         require_disposable(docker, container, project, other)
 
     assert "port" in str(caught.value)
-    password = make_url(database_url.get_secret_value()).password
+    password = make_url(admin_url.get_secret_value()).password
     assert password
     assert password not in str(caught.value)
 
 
 def test_guard_refuses_another_database(
-    guard_target: tuple[str, str, str], database_url: SecretStr
+    guard_target: tuple[str, str, str], admin_url: SecretStr
 ) -> None:
     docker, container, project = guard_target
     other = SecretStr(
-        make_url(database_url.get_secret_value())
+        make_url(admin_url.get_secret_value())
         .set(database="postgres")
         .render_as_string(hide_password=False)
     )
@@ -1091,12 +1140,12 @@ def test_guard_refuses_another_database(
 
 
 def test_guard_refuses_a_missing_container(
-    guard_target: tuple[str, str, str], database_url: SecretStr
+    guard_target: tuple[str, str, str], admin_url: SecretStr
 ) -> None:
     docker, _, project = guard_target
 
     with pytest.raises(UnsafeTestTargetError, match="could not be inspected"):
-        require_disposable(docker, f"{project}-missing-1", project, database_url)
+        require_disposable(docker, f"{project}-missing-1", project, admin_url)
 
 
 # --- API with the runtime role ----------------------------------------------------
@@ -1113,7 +1162,7 @@ async def _get(application: FastAPI, path: str) -> httpx.Response:
 
 @pytest.mark.asyncio
 async def test_api_starts_and_serves_health_with_the_runtime_role(
-    app_url: SecretStr, database_url: SecretStr
+    app_url: SecretStr, admin_url: SecretStr
 ) -> None:
     application = create_app(Settings(environment="test", database_url=app_url))
 
@@ -1121,12 +1170,12 @@ async def test_api_starts_and_serves_health_with_the_runtime_role(
 
     assert response.status_code == 200
     # Startup neither creates nor migrates anything.
-    assert _schema_objects(database_url) == []
+    assert _schema_objects(admin_url) == []
 
 
 @pytest.mark.asyncio
 async def test_api_session_writes_permitted_data(
-    probe_schema: Config, app_url: SecretStr, database_url: SecretStr
+    probe_schema: Config, app_url: SecretStr, migrator_url: SecretStr
 ) -> None:
     application = create_app(Settings(environment="test", database_url=app_url))
 
@@ -1142,7 +1191,7 @@ async def test_api_session_writes_permitted_data(
     response = await _get(application, "/write")
 
     assert response.status_code == 200
-    labels = _query(database_url, "SELECT label FROM aiel.aiel_it_probe")
+    labels = _query(migrator_url, "SELECT label FROM aiel.aiel_it_probe")
     assert labels == [("from-api",)]
 
 
@@ -1200,11 +1249,11 @@ async def test_api_wrong_runtime_password_is_sanitized(
 
 
 def test_runtime_and_migration_database_are_the_same(
-    app_url: SecretStr, migrator_url: SecretStr, database_url: SecretStr
+    app_url: SecretStr, migrator_url: SecretStr, admin_url: SecretStr
 ) -> None:
     """Guard: all three URLs name the same provisioned database."""
     names = {
         make_url(url.get_secret_value()).database
-        for url in (app_url, migrator_url, database_url)
+        for url in (app_url, migrator_url, admin_url)
     }
     assert len(names) == 1

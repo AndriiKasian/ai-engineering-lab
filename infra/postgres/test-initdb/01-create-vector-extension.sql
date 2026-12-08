@@ -1,0 +1,1 @@
+../initdb/01-create-vector-extension.sql

@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for technology selection, responsibilities, rationale, alternatives and decision status |
 | Status | Approved (Stage 0, Block 0.2); runtime and package-manager rows approved in Stage 1, Block 1.1; backend dependency notes approved in Task 1.2.1; implementation state verified in Task 1.2.4; local PostgreSQL + pgvector recorded in Task 1.3.2; SQLAlchemy and psycopg locked and verified in Task 1.3.3; model registry and routing scope and ADR-0006 recorded (2026-12-05); frontend toolchain versions approved in Task 1.4.1; React Router version and Data Mode approved in Task 1.4.2; UI conventions (design tokens, fonts) recorded with the UI Design Specification (2026-12-07); UI toolchain installed and accepted in Task 1.4.3 prerequisites; application shell verified in Tasks 1.4.3 and 1.4.4 (2026-12-08); OpenAPI export verified in Task 1.5.1 (2026-12-08); `openapi-typescript` 7.13.0 installed and the generated contract package verified in Task 1.5.2 (TB-005, 2026-12-08); `openapi-fetch` 0.17.0 installed and the typed API client verified in Task 1.5.3 (2026-12-08); Import Linter adopted and frontend boundary rules added to ESLint in Task 1.6.1 (2026-12-08); Playwright installed for browser smoke tests in Task 1.6.2 (2026-12-08) |
-| Version | 1.16 |
+| Version | 1.17 |
 | Last updated | 2026-12-08 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 technology requirements |
 | Related | [Architecture](ARCHITECTURE.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
@@ -152,7 +152,7 @@ General rules:
 
 | Technology | Responsibility | Rationale | Status | Stage | Notes / alternatives |
 |---|---|---|---|---|---|
-| pytest + pytest-asyncio | Backend unit and integration tests | Standard Python testing | Approved | 1 | pytest 9.2.0, pytest-asyncio 1.5.0 (strict mode). Locked in Task 1.2.1. The default run is `tests/unit`; the PostgreSQL integration suite (`tests/integration`) runs explicitly with `AIEL_TEST_DATABASE_URL` against a disposable instance (Task 1.3.3) |
+| pytest + pytest-asyncio | Backend unit and integration tests | Standard Python testing | Approved | 1 | pytest 9.2.0, pytest-asyncio 1.5.0 (strict mode). Locked in Task 1.2.1. The default run is `tests/unit`; the PostgreSQL integration suite (`tests/integration`) runs explicitly against a guarded disposable instance through `scripts/api-integration-tests.sh` (Task 1.3.3; runner, test-only role and guard since Task 1.6.2) |
 | Ruff | Python linting and formatting | Fast, single tool | Approved | 1 | 0.17.6; rule set recorded in [Project Status](PROJECT_STATUS.md#task-121--backend-bootstrap). Locked in Task 1.2.1 |
 | mypy | Python static type checking | Typed backend | Approved | 1 | 2.4.1, strict mode for `app` and `tests`. Locked in Task 1.2.1 |
 | Vitest + React Testing Library | Frontend unit and component tests | Vite-native | Approved | 1 | Vitest **5.1.2**, `@testing-library/react` **16.3.3** with `@testing-library/dom` 10.4.2, DOM environment jsdom **31.0.1** (Task 1.4.1); no Vitest globals; `@testing-library/user-event` **14.6.14** added in Task 1.4.3 prerequisites (keyboard tests); inert `ResizeObserver` shim for Radix in jsdom; `@testing-library/jest-dom` not installed |

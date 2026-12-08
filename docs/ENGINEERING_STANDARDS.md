@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
-| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution and browser smoke tests recorded in Task 1.6.2 (2026-12-08) |
-| Version | 1.11 |
+| Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08) |
+| Version | 1.12 |
 | Last updated | 2026-12-08 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -262,13 +262,27 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 | Real-provider checks | Verify actual provider behavior, streaming and structured outputs | Small, bounded, budgeted | Manually or on an explicit trigger — never per commit | 3+ |
 | AI evaluations | Retrieval, answer, citation, groundedness and agent quality on versioned datasets | Paid, controlled workflow | Explicit runs with recorded configuration | 5–8 |
 
-**Running the backend suites (from Task 1.3.3).** `uv run --locked pytest` runs `tests/unit` only; unit tests need no database. The integration suite runs explicitly with three URLs for the same provisioned database: `AIEL_TEST_DATABASE_URL` (bootstrap superuser), `AIEL_TEST_APP_DATABASE_URL` (`aiel_app`) and `AIEL_TEST_MIGRATION_DATABASE_URL` (`aiel_migrator`), then `uv run --locked pytest tests/integration`. Without them the tests that need them fail (they are never silently skipped). It runs against a **disposable** PostgreSQL only — a separate Compose project with a unique project name, an unused loopback port and synthetic credentials in a scratch env file, provisioned by the regular initialization scripts — never against a development database, and the project is removed with `down -v` afterwards. Engine, session and migration-mechanics tests create objects only in their own `aiel_it_<random>` schema or `aiel_it_mig_<random>` database and drop it; they connect as the disposable instance's bootstrap superuser (`CREATE SCHEMA`, `CREATE DATABASE`, `pg_terminate_backend`) under [Security exception SE-01](SECURITY.md#9-residual-risks-and-security-exceptions). Least-privilege tests (`tests/integration/test_roles.py`, from Task 1.3.5) run as the real `aiel_app` and `aiel_migrator` roles in the provisioned schemas with temporary test-only revisions; the superuser only inspects the catalog and cleans up there. The repeated-provisioning tests re-run the real provisioning script with `docker exec` in the disposable container named by `AIEL_TEST_POSTGRES_CONTAINER` (`<project>-postgres-1`), whose Compose project is `AIEL_TEST_COMPOSE_PROJECT`. The disposable project must be started with the test-only override `infra/compose.test.yaml` (`docker compose -f infra/compose.yaml -f infra/compose.test.yaml --env-file <scratch> up -d --wait`). Before every run, a guard (`tests/support/disposable_postgres.py`) fails closed unless all of these match:
-  - the label `org.aiel.test-infrastructure=disposable`;
-  - the Compose project and the service `postgres`;
-  - the loopback-published port of `AIEL_TEST_DATABASE_URL`;
-  - its database (`POSTGRES_DB`).
+**Running the backend suites (from Task 1.3.3; role model since Task 1.6.2).** `uv run --locked pytest` runs `tests/unit` only; unit tests need no database. The integration suite runs with `scripts/api-integration-tests.sh` (below) or, against a project started the same way, with `uv run --locked pytest tests/integration`.
 
-The guard reads no credentials. The development stack never carries the label.
+It needs five variables for one disposable, provisioned database:
+- `AIEL_TEST_ADMIN_DATABASE_URL`: the test-only role `aiel_test_admin`;
+- `AIEL_TEST_APP_DATABASE_URL`: `aiel_app`;
+- `AIEL_TEST_MIGRATION_DATABASE_URL`: `aiel_migrator`;
+- `AIEL_TEST_POSTGRES_CONTAINER` and `AIEL_TEST_COMPOSE_PROJECT`.
+
+The project uses `infra/compose.yaml` with the test-only override `infra/compose.test.yaml`, which adds the disposable label and creates `aiel_test_admin` (`LOGIN CREATEDB`, `CONNECT` and `CREATE` on the test database only). Responsibilities:
+
+- **Test role:** engine, session and migration-mechanics tests create objects only in their own `aiel_it_<random>` schema or `aiel_it_mig_<random>` database, own them and drop them. Only that role connects to those databases, so forced drops end only its own sessions, without `pg_signal_backend`. The role also reads the catalog for the role tests.
+- **`aiel_app` and `aiel_migrator`:** least-privilege tests (`tests/integration/test_roles.py`) run as the real roles. `aiel_migrator` removes the objects that test migrations created, and runs the read-only checks that name objects in its schemas.
+- **Superuser:** no test uses a superuser credential. The repeated-provisioning tests re-run the real provisioning script with `docker exec` inside the disposable container ([Security §9](SECURITY.md#9-residual-risks-and-security-exceptions)).
+
+**Mandatory guard (Task 1.6.2).** The session-scoped, autouse fixture `disposable_target` runs before the first test's fixtures open any connection, including on a direct `pytest` run. It fails every test, never skips, unless all checks pass:
+1. All five variables are set.
+2. Each URL uses `postgresql+psycopg`, its expected role, a loopback host, and the same host, port and database as the others. The container name belongs to the project.
+3. For each URL, the container (`tests/support/disposable_postgres.py`) has the label `org.aiel.test-infrastructure=disposable`, the Compose project and service `postgres`, is running, publishes the URL's port on loopback and serves its database (`POSTGRES_DB`).
+4. Read-only queries show that each URL connects as its role with the expected attributes. None may be a superuser, and only the test role has `CREATEDB`.
+
+The same container checks run again before every provisioning re-run. Failures are reported without a traceback and never contain URLs or passwords. **Guarantees and limits:** the guard prevents the suite from running against a misconfigured, unlabelled or non-matching target. It compares metadata, so it protects against mistakes, not against a configuration built deliberately to imitate a disposable container.
 
 **Test execution (Task 1.6.2).** Commands, from the repository root unless noted. Node.js 24 (`nvm use`) for every JavaScript command. None of them calls a paid or external AI service.
 
@@ -335,7 +349,7 @@ Script and command names are finalized in Stage 1. "Blocking" means the change c
 | Python types | Static type checking | mypy (Approved) | `uv run mypy` | Yes | 1 | Blocking |
 | TypeScript lint and format | Static analysis | ESLint, Prettier (Approved) | `corepack pnpm` scripts | Yes | 1 | Blocking |
 | TypeScript types | Type checking | TypeScript compiler (Approved) | `corepack pnpm` typecheck script | Yes | 1 | Blocking |
-| Backend unit and integration tests | Test suite | pytest, pytest-asyncio, PostgreSQL + pgvector container (Approved) | `uv run --locked pytest` (unit); `AIEL_TEST_DATABASE_URL=… uv run --locked pytest tests/integration` against a disposable Compose project ([§6.1](#61-test-types)) | Yes | 1 | Blocking |
+| Backend unit and integration tests | Test suite | pytest, pytest-asyncio, PostgreSQL + pgvector container (Approved) | `uv run --locked pytest` (unit); `scripts/api-integration-tests.sh` (integration, disposable Compose project, guarded; [§6.1](#61-test-types)) | Yes | 1 | Blocking |
 | Frontend tests | Test suite | Vitest, RTL (Approved) | `corepack pnpm` test script | Yes | 1 | Blocking |
 | End-to-end critical flows | Browser tests | Playwright (Approved) | `corepack pnpm` E2E script | Yes | 1+ | Blocking for designated critical flows |
 | Frontend build | Production build | Vite (Approved) | `corepack pnpm` build script | Yes | 1 | Blocking |

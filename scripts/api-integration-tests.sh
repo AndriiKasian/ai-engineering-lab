@@ -14,7 +14,9 @@
 #      a private scratch env file and a free loopback port chosen by Docker;
 #   2. waits until PostgreSQL is healthy (initialized, roles provisioned);
 #   3. runs `uv run --locked pytest tests/integration` in apps/api with the five
-#      AIEL_TEST_* variables of that project, passed through the environment only;
+#      AIEL_TEST_* variables of that project, passed through the environment only:
+#      URLs for the test-only role aiel_test_admin (created only in test projects,
+#      not a superuser), aiel_app and aiel_migrator, never a superuser URL;
 #   4. always removes the project's container, network and volume, deletes the
 #      scratch directory and verifies that no resource of the project remains.
 #
@@ -53,6 +55,7 @@ db_name=aiel
 db_password=$(random_hex 24)
 app_password=$(random_hex 24)
 migrator_password=$(random_hex 24)
+test_admin_password=$(random_hex 24)
 (
   umask 077
   cat >"$env_file" <<EOF
@@ -62,6 +65,7 @@ POSTGRES_DB=$db_name
 POSTGRES_PASSWORD=$db_password
 AIEL_APP_DB_PASSWORD=$app_password
 AIEL_MIGRATOR_DB_PASSWORD=$migrator_password
+AIEL_TEST_ADMIN_DB_PASSWORD=$test_admin_password
 POSTGRES_PORT=0
 EOF
 )
@@ -118,9 +122,9 @@ echo "api-integration-tests: running tests/integration against 127.0.0.1:$port"
 set +e
 (
   cd "$repo/apps/api"
-  export AIEL_TEST_DATABASE_URL AIEL_TEST_APP_DATABASE_URL AIEL_TEST_MIGRATION_DATABASE_URL
+  export AIEL_TEST_ADMIN_DATABASE_URL AIEL_TEST_APP_DATABASE_URL AIEL_TEST_MIGRATION_DATABASE_URL
   export AIEL_TEST_POSTGRES_CONTAINER AIEL_TEST_COMPOSE_PROJECT
-  AIEL_TEST_DATABASE_URL=$(url "$db_user" "$db_password")
+  AIEL_TEST_ADMIN_DATABASE_URL=$(url aiel_test_admin "$test_admin_password")
   AIEL_TEST_APP_DATABASE_URL=$(url aiel_app "$app_password")
   AIEL_TEST_MIGRATION_DATABASE_URL=$(url aiel_migrator "$migrator_password")
   AIEL_TEST_POSTGRES_CONTAINER="$project-postgres-1"

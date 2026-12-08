@@ -1,4 +1,4 @@
-"""Unit tests for the disposable-test-infrastructure guard (Task 1.3.5).
+"""Unit tests for the disposable-test-infrastructure guard (Tasks 1.3.5, 1.6.2).
 
 No Docker daemon is needed: the checks are pure, and inspection is exercised
 with fake ``docker`` executables. All credentials are synthetic.
@@ -12,13 +12,18 @@ from pydantic import SecretStr
 
 from tests.support.disposable_postgres import (
     PROJECT_LABEL,
+    REQUIRED_VARIABLES,
     SERVICE_LABEL,
     TEST_LABEL,
     ContainerFacts,
+    IntegrationTargets,
     UnsafeTestTargetError,
+    configuration_problems,
     inspect_container,
     problems,
     require_disposable,
+    require_disposable_targets,
+    targets_from_environment,
 )
 
 MARKER = "Synthetic-Secret-7f3a9c"
@@ -190,4 +195,164 @@ def test_unlabelled_container_is_refused_before_anything_runs(tmp_path: Path) ->
     assert str(caught.value) == (
         "refusing to provision: label org.aiel.test-infrastructure=disposable "
         "is missing"
+    )
+
+
+# --- whole-configuration guard (Task 1.6.2) ---------------------------------------
+
+CONTAINER = f"{PROJECT}-postgres-1"
+_LABELLED = (
+    '{"labels": {"org.aiel.test-infrastructure": "disposable", '
+    f'"com.docker.compose.project": "{PROJECT}", '
+    '"com.docker.compose.service": "postgres"}, "running": true, '
+    '"ports": {"5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": "50123"}]}, '
+    '"database": "aiel"}'
+)
+
+
+def _url(role: str, *, host: str = "127.0.0.1", port: int = 50123) -> str:
+    return f"postgresql+psycopg://{role}:{MARKER}@{host}:{port}/aiel"
+
+
+def _environment(**changes: str | None) -> dict[str, str | None]:
+    environment: dict[str, str | None] = {
+        "AIEL_TEST_ADMIN_DATABASE_URL": _url("aiel_test_admin"),
+        "AIEL_TEST_APP_DATABASE_URL": _url("aiel_app"),
+        "AIEL_TEST_MIGRATION_DATABASE_URL": _url("aiel_migrator"),
+        "AIEL_TEST_POSTGRES_CONTAINER": CONTAINER,
+        "AIEL_TEST_COMPOSE_PROJECT": PROJECT,
+    }
+    environment.update(changes)
+    return environment
+
+
+def _targets(**changes: str | None) -> IntegrationTargets:
+    return targets_from_environment(_environment(**changes))
+
+
+def test_complete_consistent_configuration_is_accepted(tmp_path: Path) -> None:
+    docker = _fake_docker(tmp_path, f"echo '{_LABELLED}'\n")
+
+    assert configuration_problems(_targets()) == []
+    require_disposable_targets(docker, _targets())
+
+
+@pytest.mark.parametrize("missing", REQUIRED_VARIABLES)
+def test_missing_configuration_fails_closed(missing: str) -> None:
+    with pytest.raises(UnsafeTestTargetError) as caught:
+        targets_from_environment(_environment(**{missing: None}))
+
+    assert missing in str(caught.value)
+    assert MARKER not in str(caught.value)
+
+
+def test_the_retired_superuser_variable_does_not_replace_the_test_role() -> None:
+    environment = _environment(AIEL_TEST_ADMIN_DATABASE_URL=None)
+    environment["AIEL_TEST_DATABASE_URL"] = _url("aiel")
+
+    with pytest.raises(UnsafeTestTargetError, match="AIEL_TEST_ADMIN_DATABASE_URL"):
+        targets_from_environment(environment)
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        pytest.param(
+            {"AIEL_TEST_ADMIN_DATABASE_URL": _url("aiel")},
+            "AIEL_TEST_ADMIN_DATABASE_URL does not connect as aiel_test_admin",
+            id="admin-url-as-bootstrap-superuser",
+        ),
+        pytest.param(
+            {"AIEL_TEST_APP_DATABASE_URL": _url("aiel_migrator")},
+            "AIEL_TEST_APP_DATABASE_URL does not connect as aiel_app",
+            id="app-url-wrong-role",
+        ),
+        pytest.param(
+            {"AIEL_TEST_MIGRATION_DATABASE_URL": _url("aiel_migrator", port=55432)},
+            "same host, port and database",
+            id="migration-url-other-port",
+        ),
+        pytest.param(
+            {"AIEL_TEST_APP_DATABASE_URL": _url("aiel_app").replace("/aiel", "/other")},
+            "same host, port and database",
+            id="app-url-other-database",
+        ),
+        pytest.param(
+            {
+                "AIEL_TEST_MIGRATION_DATABASE_URL": _url(
+                    "aiel_migrator", host="db.example"
+                )
+            },
+            "AIEL_TEST_MIGRATION_DATABASE_URL does not use a loopback host",
+            id="migration-url-remote-host",
+        ),
+        pytest.param(
+            {"AIEL_TEST_APP_DATABASE_URL": _url("aiel_app").replace("+psycopg", "")},
+            "AIEL_TEST_APP_DATABASE_URL does not use postgresql+psycopg",
+            id="app-url-other-driver",
+        ),
+        pytest.param(
+            {"AIEL_TEST_ADMIN_DATABASE_URL": "not a url"},
+            "AIEL_TEST_ADMIN_DATABASE_URL is not a database URL",
+            id="admin-url-unparsable",
+        ),
+        pytest.param(
+            {"AIEL_TEST_POSTGRES_CONTAINER": "aiel-main-postgres-1"},
+            "AIEL_TEST_POSTGRES_CONTAINER",
+            id="container-of-another-project",
+        ),
+    ],
+)
+def test_inconsistent_configuration_is_refused_without_docker(
+    tmp_path: Path, changes: dict[str, str], expected: str
+) -> None:
+    calls = tmp_path / "calls"
+    docker = _fake_docker(tmp_path, f'echo called >> "{calls}"\nexit 1\n')
+
+    with pytest.raises(UnsafeTestTargetError) as caught:
+        require_disposable_targets(docker, _targets(**changes))
+
+    assert expected in str(caught.value)
+    assert MARKER not in str(caught.value)
+    assert not calls.exists()  # refused before the container was even inspected
+
+
+def test_every_configured_url_is_checked_against_the_container(
+    tmp_path: Path,
+) -> None:
+    docker = _fake_docker(tmp_path, f"echo '{_LABELLED}'\n")
+    other_port = _url("aiel_test_admin", port=50124)
+    targets = _targets(
+        AIEL_TEST_ADMIN_DATABASE_URL=other_port,
+        AIEL_TEST_APP_DATABASE_URL=_url("aiel_app", port=50124),
+        AIEL_TEST_MIGRATION_DATABASE_URL=_url("aiel_migrator", port=50124),
+    )
+
+    with pytest.raises(UnsafeTestTargetError) as caught:
+        require_disposable_targets(docker, targets)
+
+    message = str(caught.value)
+    for name in (
+        "AIEL_TEST_ADMIN_DATABASE_URL",
+        "AIEL_TEST_APP_DATABASE_URL",
+        "AIEL_TEST_MIGRATION_DATABASE_URL",
+    ):
+        assert f"{name}: the port of the test URL" in message
+    assert MARKER not in message
+
+
+def test_unlabelled_container_refuses_the_whole_suite(tmp_path: Path) -> None:
+    docker = _fake_docker(
+        tmp_path,
+        "echo '"
+        + _LABELLED.replace('"org.aiel.test-infrastructure": "disposable", ', "")
+        + "'\n",
+    )
+
+    with pytest.raises(UnsafeTestTargetError) as caught:
+        require_disposable_targets(docker, _targets())
+
+    assert str(caught.value).startswith("refusing to run the integration suite: ")
+    assert "label org.aiel.test-infrastructure=disposable is missing" in str(
+        caught.value
     )

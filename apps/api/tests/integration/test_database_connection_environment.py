@@ -20,13 +20,13 @@ from app.infrastructure.database import create_database
 UNRESOLVABLE_HOST = "db.invalid"
 
 
-def _with_url_changes(database_url: SecretStr, **changes: object) -> SecretStr:
-    url = make_url(database_url.get_secret_value()).set(**changes)  # type: ignore[arg-type]
+def _with_url_changes(admin_url: SecretStr, **changes: object) -> SecretStr:
+    url = make_url(admin_url.get_secret_value()).set(**changes)  # type: ignore[arg-type]
     return SecretStr(url.render_as_string(hide_password=False))
 
 
-async def _connection_facts(database_url: SecretStr) -> dict[str, str]:
-    database = create_database(database_url)
+async def _connection_facts(admin_url: SecretStr) -> dict[str, str]:
+    database = create_database(admin_url)
     try:
         async with database.engine.connect() as connection:
             row = (
@@ -52,8 +52,8 @@ async def _connection_facts(database_url: SecretStr) -> dict[str, str]:
         await database.dispose()
 
 
-def _expected(database_url: SecretStr) -> dict[str, str]:
-    url = make_url(database_url.get_secret_value())
+def _expected(admin_url: SecretStr) -> dict[str, str]:
+    url = make_url(admin_url.get_secret_value())
     return {
         "statement_timeout": "30s",
         "user": str(url.username),
@@ -66,13 +66,13 @@ def _expected(database_url: SecretStr) -> dict[str, str]:
 
 @pytest.mark.asyncio
 async def test_pghostaddr_cannot_redirect_the_connection(
-    database_url: SecretStr, monkeypatch: pytest.MonkeyPatch
+    admin_url: SecretStr, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Without the explicit empty ``hostaddr`` this connects to PGHOSTADDR."""
-    real_address = make_url(database_url.get_secret_value()).host
+    real_address = make_url(admin_url.get_secret_value()).host
     assert real_address is not None
     monkeypatch.setenv("PGHOSTADDR", real_address)
-    redirected = _with_url_changes(database_url, host=UNRESOLVABLE_HOST)
+    redirected = _with_url_changes(admin_url, host=UNRESOLVABLE_HOST)
 
     with pytest.raises(OperationalError, match="failed to resolve host"):
         await _connection_facts(redirected)
@@ -80,7 +80,7 @@ async def test_pghostaddr_cannot_redirect_the_connection(
 
 @pytest.mark.asyncio
 async def test_environment_and_service_file_cannot_change_target_or_timeouts(
-    database_url: SecretStr, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    admin_url: SecretStr, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     service_file = tmp_path / "pg_service.conf"
     service_file.write_text(
@@ -103,29 +103,29 @@ async def test_environment_and_service_file_cannot_change_target_or_timeouts(
     monkeypatch.setenv("PGOPTIONS", "-c statement_timeout=0")
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "1")
 
-    facts = await _connection_facts(database_url)
+    facts = await _connection_facts(admin_url)
 
-    expected = _expected(database_url)
+    expected = _expected(admin_url)
     assert {key: facts[key] for key in expected} == expected
     assert facts["hostaddr"] == expected["host"]
 
 
 @pytest.mark.asyncio
 async def test_tls_settings_from_the_environment_are_preserved(
-    database_url: SecretStr, monkeypatch: pytest.MonkeyPatch
+    admin_url: SecretStr, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The disposable server has no TLS, so requiring it must fail."""
     monkeypatch.setenv("PGSSLMODE", "require")
 
     with pytest.raises(OperationalError, match="server does not support SSL"):
-        await _connection_facts(database_url)
+        await _connection_facts(admin_url)
 
 
 @pytest.mark.asyncio
 async def test_password_file_is_used_when_the_url_has_no_password(
-    database_url: SecretStr, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    admin_url: SecretStr, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    url = make_url(database_url.get_secret_value())
+    url = make_url(admin_url.get_secret_value())
     password_file = tmp_path / "pgpass"
     password_file.write_text(
         f"{url.host}:{url.port}:{url.database}:{url.username}:{url.password}\n",
@@ -133,7 +133,7 @@ async def test_password_file_is_used_when_the_url_has_no_password(
     )
     password_file.chmod(0o600)
     monkeypatch.setenv("PGPASSFILE", str(password_file))
-    without_password = _with_url_changes(database_url, password=None)
+    without_password = _with_url_changes(admin_url, password=None)
 
     facts = await _connection_facts(without_password)
 

@@ -1,11 +1,14 @@
 """Alembic migrations against a real PostgreSQL (Task 1.3.4).
 
 Each test creates its own empty database (``aiel_it_mig_<random hex>``) on the
-disposable server named by ``AIEL_TEST_DATABASE_URL`` and drops it afterwards, so
-migrations always start from an empty database and nothing outside it changes.
-The database gets the provisioned schema layout (schemas ``aiel`` and
-``aiel_migrations``, ``search_path = aiel, public``) but no roles: these tests
-run as the disposable bootstrap superuser under Security exception SE-01. The
+disposable server as the test-only role ``aiel_test_admin``
+(``AIEL_TEST_ADMIN_DATABASE_URL``: ``CREATEDB``, not a superuser), which owns it,
+and drops it afterwards, so migrations always start from an empty database and
+nothing outside it changes. Only that role connects to the database, so the
+forced drop needs no privilege to terminate other roles' sessions. The database
+gets the provisioned schema layout (schemas ``aiel`` and ``aiel_migrations``,
+``search_path = aiel, public``) but no roles: these tests check migration
+mechanics, not privileges. The
 same behavior under the real least-privilege roles is verified in
 ``test_roles.py``. The migration commands receive only
 ``AIEL_MIGRATION_DATABASE_URL``, pointing at that database. All credentials are
@@ -74,10 +77,10 @@ def _with_changes(url: SecretStr, **changes: object) -> SecretStr:
 
 
 @pytest.fixture
-def migration_url(database_url: SecretStr) -> Iterator[SecretStr]:
+def migration_url(admin_url: SecretStr) -> Iterator[SecretStr]:
     """URL of a new, empty database that is dropped after the test."""
     name = f"aiel_it_mig_{secrets.token_hex(6)}"
-    admin = create_migration_engine(database_url).execution_options(
+    admin = create_migration_engine(admin_url).execution_options(
         isolation_level="AUTOCOMMIT"
     )
     with admin.connect() as connection:
@@ -85,7 +88,7 @@ def migration_url(database_url: SecretStr) -> Iterator[SecretStr]:
         connection.execute(
             text(f'ALTER DATABASE "{name}" SET search_path = aiel, public')
         )
-    url = _with_changes(database_url, database=name)
+    url = _with_changes(admin_url, database=name)
     layout = create_migration_engine(url)
     try:
         with layout.begin() as connection:
@@ -297,7 +300,7 @@ def test_failed_migration_is_rolled_back_and_sanitized(
 
 
 def test_migration_connection_settings_and_cleanup(
-    migration_env: SecretStr, database_url: SecretStr
+    migration_env: SecretStr, admin_url: SecretStr
 ) -> None:
     facts: dict[str, object] = {}
 
@@ -316,7 +319,7 @@ def test_migration_connection_settings_and_cleanup(
     assert facts["database"] == make_url(migration_env.get_secret_value()).database
     # No pool: the backend of the migration connection is gone afterwards.
     remaining = _query(
-        database_url,
+        admin_url,
         f"SELECT 1 FROM pg_stat_activity WHERE pid = {int(str(facts['pid']))}",  # noqa: S608
     )
     assert remaining == []

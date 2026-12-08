@@ -112,8 +112,8 @@ ancestors = ["app"]
 
 [tool.pytest.ini_options]
 # The default run is the unit suite only. The integration suite needs a real
-# PostgreSQL and runs explicitly: `uv run --locked pytest tests/integration`
-# with AIEL_TEST_DATABASE_URL set (see tests/integration/conftest.py).
+# PostgreSQL and runs explicitly against a guarded disposable instance:
+# scripts/api-integration-tests.sh (see tests/integration/conftest.py).
 testpaths = ["tests/unit"]
 # Makes test helpers importable as ``tests.support.*``.
 pythonpath = ["."]

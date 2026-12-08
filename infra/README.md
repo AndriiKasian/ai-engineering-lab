@@ -345,22 +345,33 @@ resolves to the `aiel` schema. Objects it creates without a schema name therefor
 the application schema, owned by the bootstrap role. Always qualify names when working as the
 bootstrap role.
 
-Test-only exception ([Security exception SE-01](../docs/SECURITY.md#9-residual-risks-and-security-exceptions)): the API integration suite
-(`apps/api/tests/integration`) also connects as the bootstrap superuser of a **separate,
-disposable** Compose project with synthetic credentials. It uses that connection for
-engine, session and migration-mechanics tests in schemas and databases it creates and drops
-itself, and for catalog inspection and cleanup around the least-privilege tests. Privilege
-enforcement is verified with the real `aiel_app` and `aiel_migrator` roles, never through
-the superuser. It is never run against this checkout's development database.
+The API integration suite never uses the bootstrap superuser's credentials (Security
+exception SE-01 was retired in Task 1.6.2). Disposable test projects add a test-only role
+`aiel_test_admin` (see [Test-only override](#test-only-override)). The suite re-runs the
+provisioning script inside a guarded disposable container, through the image's own local
+access ([Security §9](../docs/SECURITY.md#9-residual-risks-and-security-exceptions)).
 
 ### Test-only override
 
-`compose.test.yaml` adds the label `org.aiel.test-infrastructure=disposable` and is used only
-for disposable test projects. Start them with
+`compose.test.yaml` is used only for disposable test projects. Never add it to the
+development stack. It:
+
+- adds the label `org.aiel.test-infrastructure=disposable`;
+- requires `AIEL_TEST_ADMIN_DB_PASSWORD`;
+- mounts `postgres/test-initdb` as the initialization directory instead of `postgres/initdb`.
+  That directory links to every regular script (relative symlinks; `postgres/initdb` is
+  mounted at `/initdb`) and adds `90-provision-test-admin.sql`.
+
+The script creates the test-only role `aiel_test_admin`. It has `LOGIN` and `CREATEDB`, plus
+`CONNECT` and `CREATE` on `POSTGRES_DB`, and nothing else: not superuser, no `CREATEROLE`,
+`REPLICATION` or `BYPASSRLS`, no memberships, no access to the `aiel` schemas. The
+development stack never mounts the directory, so the role never exists there.
+
+Start a test project with
 `docker compose -f infra/compose.yaml -f infra/compose.test.yaml --env-file <scratch env file>`.
-The integration suite re-runs the provisioning script only in a container that carries this
-label and matches the configured test project, service, port and database. Never add it to
-the development stack.
+The integration suite runs only after a guard has accepted the container's label, project,
+service, published port and database for every configured URL. It re-runs the provisioning
+script only after the same container checks.
 
 `scripts/api-integration-tests.sh` (Task 1.6.2) automates the whole cycle for the API
 integration suite. It creates a uniquely named project with this override, synthetic

@@ -28,9 +28,9 @@ def _pool(database: Database) -> QueuePool:
     return pool
 
 
-def _with_url_changes(database_url: SecretStr, **changes: object) -> SecretStr:
+def _with_url_changes(admin_url: SecretStr, **changes: object) -> SecretStr:
     """Derive a test URL; ``query`` entries are added to the query string."""
-    url = make_url(database_url.get_secret_value())
+    url = make_url(admin_url.get_secret_value())
     query = changes.pop("query", None)
     url = url.set(**changes)  # type: ignore[arg-type]
     if isinstance(query, dict):
@@ -202,9 +202,9 @@ async def test_closing_a_session_never_commits(
 
 @pytest.mark.asyncio
 async def test_request_sessions_commit_only_when_the_use_case_does(
-    database_url: SecretStr, database: Database, items: Table
+    admin_url: SecretStr, database: Database, items: Table
 ) -> None:
-    application = create_app(Settings(environment="test", database_url=database_url))
+    application = create_app(Settings(environment="test", database_url=admin_url))
 
     async def uncommitted(session: DatabaseSession) -> None:
         await session.execute(insert(items).values(id=1, label="uncommitted"))
@@ -251,11 +251,11 @@ async def test_request_sessions_commit_only_when_the_use_case_does(
 
 @pytest.mark.asyncio
 async def test_sessions_return_connections_and_dispose_closes_them(
-    database_url: SecretStr, database: Database
+    admin_url: SecretStr, database: Database
 ) -> None:
     name = f"aiel-it-{secrets.token_hex(4)}"
     tracked = create_database(
-        _with_url_changes(database_url, query={"application_name": name})
+        _with_url_changes(admin_url, query={"application_name": name})
     )
     try:
         sessions = [tracked.session_factory() for _ in range(3)]
@@ -279,11 +279,11 @@ async def test_sessions_return_connections_and_dispose_closes_them(
 
 @pytest.mark.asyncio
 async def test_cancellation_closes_the_session_and_stops_the_query(
-    database_url: SecretStr, database: Database
+    admin_url: SecretStr, database: Database
 ) -> None:
     name = f"aiel-it-{secrets.token_hex(4)}"
     tracked = create_database(
-        _with_url_changes(database_url, query={"application_name": name})
+        _with_url_changes(admin_url, query={"application_name": name})
     )
     started = asyncio.Event()
     try:
@@ -352,9 +352,9 @@ async def test_pre_ping_replaces_a_terminated_connection(database: Database) -> 
 
 @pytest.mark.asyncio
 async def test_authentication_failure_does_not_disclose_the_password(
-    database_url: SecretStr,
+    admin_url: SecretStr,
 ) -> None:
-    wrong = create_database(_with_url_changes(database_url, password=MARKER))
+    wrong = create_database(_with_url_changes(admin_url, password=MARKER))
     try:
         with pytest.raises(OperationalError) as exc_info:
             async with wrong.session_factory() as session:
@@ -368,11 +368,11 @@ async def test_authentication_failure_does_not_disclose_the_password(
 
 @pytest.mark.asyncio
 async def test_unreachable_server_does_not_disclose_the_password(
-    database_url: SecretStr,
+    admin_url: SecretStr,
 ) -> None:
     # Port 1 on loopback: nothing listens there, the connection is refused.
     unreachable = create_database(
-        _with_url_changes(database_url, password=MARKER, host="127.0.0.1", port=1)
+        _with_url_changes(admin_url, password=MARKER, host="127.0.0.1", port=1)
     )
     try:
         with pytest.raises(OperationalError) as exc_info:
@@ -386,11 +386,11 @@ async def test_unreachable_server_does_not_disclose_the_password(
 
 @pytest.mark.asyncio
 async def test_connection_failure_in_a_request_returns_a_generic_error(
-    database_url: SecretStr,
+    admin_url: SecretStr,
 ) -> None:
     settings = Settings(
         environment="test",
-        database_url=_with_url_changes(database_url, password=MARKER),
+        database_url=_with_url_changes(admin_url, password=MARKER),
     )
     application = create_app(settings)
 

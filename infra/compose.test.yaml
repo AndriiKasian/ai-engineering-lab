@@ -1,10 +1,11 @@
 # Test-only Compose override: marks a PostgreSQL container as disposable test
-# infrastructure. Never use it for the development stack.
+# infrastructure and adds the test-only role aiel_test_admin. Never use it for
+# the development stack.
 #
-# The API integration suite re-runs the provisioning script only in a container
-# that carries this label and matches the configured test project and database
-# (apps/api/tests/support/disposable_postgres.py). Start a disposable project with
-# both files and a scratch env file, for example:
+# The API integration suite runs only against a container that carries this
+# label and matches the configured test project, service, port and database
+# (apps/api/tests/support/disposable_postgres.py). scripts/api-integration-tests.sh
+# starts and removes such a project; by hand:
 #
 #   docker compose -f infra/compose.yaml -f infra/compose.test.yaml \
 #     --env-file <scratch env file> up -d --wait
@@ -15,3 +16,14 @@ services:
   postgres:
     labels:
       org.aiel.test-infrastructure: disposable
+    environment:
+      # Password of the test-only role aiel_test_admin, read by
+      # postgres/test-initdb/90-provision-test-admin.sql on first initialization.
+      AIEL_TEST_ADMIN_DB_PASSWORD: ${AIEL_TEST_ADMIN_DB_PASSWORD:?AIEL_TEST_ADMIN_DB_PASSWORD must be set for a disposable test project}
+    volumes:
+      # Replaces the development mount at the same target: the regular scripts
+      # (linked from postgres/initdb, mounted at /initdb) followed by the
+      # test-only role. The links keep the documented path
+      # /docker-entrypoint-initdb.d/02-provision-roles.sql valid.
+      - ./postgres/initdb:/initdb:ro
+      - ./postgres/test-initdb:/docker-entrypoint-initdb.d:ro
