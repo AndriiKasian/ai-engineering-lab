@@ -3,7 +3,14 @@
 // new-york-v4), 2026-12-07. Registry content SHA-256:
 // 79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb
 // Local changes: `cn` imported from @/shared/lib/utils instead of the "cn"
-// npm package; Prettier formatting, one documented lint exception.
+// npm package; Prettier formatting, one documented lint exception. Colors use
+// the approved tokens (UI Design Specification §3.1) instead of the undefined
+// shadcn names (primary-foreground, secondary, accent-foreground): filled
+// primary on --primary-strong, outline boundary in --input, link text in
+// --primary-text, hover on --surface-elevated, destructive label in
+// --background, a solid --ring focus indicator. The `dark:` variants are
+// removed because the application is dark only while Tailwind's `dark:`
+// follows the operating system's color scheme.
 // shadcn/ui is MIT licensed, Copyright (c) 2023 shadcn; full notice:
 // public/licenses/shadcn-ui.txt
 
@@ -13,20 +20,18 @@ import { cn } from "@/shared/lib/utils";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
+        default: "bg-primary-strong text-foreground hover:bg-primary-strong/90",
+        destructive: "bg-destructive text-background hover:bg-destructive/90",
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border border-input bg-background shadow-xs hover:bg-surface-elevated hover:text-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-surface-elevated text-foreground hover:bg-surface-elevated/80",
+        ghost: "hover:bg-surface-elevated hover:text-foreground",
+        link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
