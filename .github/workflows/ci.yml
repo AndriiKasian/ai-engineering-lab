@@ -204,10 +204,20 @@ jobs:
           restore-keys: pnpm-store-${{ runner.os }}-node-${{ env.NODE_VERSION }}-
       - name: pnpm install --frozen-lockfile
         run: corepack pnpm install --frozen-lockfile
+      # The browser-to-API test starts the real FastAPI application (Task 1.7.2).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - name: uv sync --locked (FastAPI for the browser-to-API test)
+        working-directory: apps/api
+        run: uv sync --locked
       - name: Install Chromium and its Linux dependencies (locked Playwright version)
         working-directory: apps/web
         run: corepack pnpm exec playwright install --with-deps chromium
-      - name: Playwright smoke tests (production build, test-owned server)
+      - name: Playwright tests (smoke and browser-to-API; test-owned servers)
         working-directory: apps/web
         run: |
           set -o pipefail
