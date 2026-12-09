@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
-| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05 |
-| Version | 1.1 |
-| Last updated | 2026-12-05 |
+| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance) |
+| Version | 1.2 |
+| Last updated | 2026-12-09 |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -181,6 +181,7 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Objective:** authenticated access with server-side authorization and isolation.
 - **Deliverables:** identity provider; login and token validation; ownership; authorization; private and demo access; quotas; isolation tests.
 - **Acceptance:** isolation tests in place and passing.
+- **Isolation testing scope (approved 2026-12-09):** Stage 2 isolation tests (Block 2.7) verify only the identity and access mechanisms implemented by then: distinct internal identities for different authenticated users; no caller-controlled principal substitution; authentication enforcement and bypass prevention; private and demo principal separation; private and demo endpoint access boundaries; isolation of the implemented user and demo quota scopes. Business-resource isolation (documents, collections, embeddings, retrieval, conversations, RAG context, agent tools, evaluation results) is implemented and verified incrementally by each resource-owning module, with negative authorization and cross-user isolation tests when its resources are introduced; no artificial business resources or speculative authorization abstractions are created for Stage 2, and Stage 2 closure does not claim business-resource isolation.
 - **Brief reference:** [§5.8](PROJECT_BRIEF.md#58-identity-and-access).
 - **Depends on:** Stage 1.
 
