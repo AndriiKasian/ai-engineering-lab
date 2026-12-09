@@ -9,7 +9,7 @@ them empty (``downgrade base``). All identities are synthetic.
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from datetime import datetime
 
 import pytest
@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.infrastructure.database import Database, create_database
 from app.infrastructure.database.migrations import create_migration_engine
 from app.modules.identity.infrastructure.users import add_user_if_absent, find_user
-from tests.support.alembic_runner import ALEMBIC_INI
 from tests.support.identity import SYNTHETIC_ISSUER
 
 BASELINE_REVISION = "73f479f7159c"
@@ -60,33 +59,6 @@ def _schema_objects(admin_url: SecretStr) -> list[tuple[object, ...]]:
 def _versions(url: SecretStr) -> list[str]:
     rows = _query(url, "SELECT version_num FROM aiel_migrations.alembic_version")
     return [str(row[0]) for row in rows]
-
-
-@pytest.fixture
-def migrated(
-    monkeypatch: pytest.MonkeyPatch, migrator_url: SecretStr, admin_url: SecretStr
-) -> Iterator[Config]:
-    """Apply the repository's migrations as ``aiel_migrator``; remove them after."""
-    assert _schema_objects(admin_url) == [], "application schemas are not empty"
-    monkeypatch.setenv("AIEL_MIGRATION_DATABASE_URL", migrator_url.get_secret_value())
-    config = Config(str(ALEMBIC_INI))
-    config.attributes["configure_logging"] = False
-    command.upgrade(config, "head")
-    try:
-        yield config
-    finally:
-        command.downgrade(config, "base")
-        assert _schema_objects(admin_url) == [
-            ("aiel_migrations", "alembic_version"),
-            ("aiel_migrations", "alembic_version_pkc"),
-        ]
-        engine = create_migration_engine(migrator_url)
-        try:
-            with engine.begin() as connection:
-                connection.execute(text("DROP TABLE aiel_migrations.alembic_version"))
-        finally:
-            engine.dispose()
-        assert _schema_objects(admin_url) == []
 
 
 @pytest_asyncio.fixture

@@ -39,11 +39,13 @@ import os
 import secrets
 import shutil
 import subprocess
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import NoReturn
 
 import pytest
 import pytest_asyncio
+from alembic import command
+from alembic.config import Config
 from pydantic import SecretStr
 from sqlalchemy import Column, Integer, MetaData, String, Table, text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -51,6 +53,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.infrastructure.database import Database, create_database
 from app.infrastructure.database.migrations import create_migration_engine
+from tests.support.alembic_runner import ALEMBIC_INI
 from tests.support.disposable_postgres import (
     ADMIN_ROLE,
     APP_ROLE,
@@ -241,3 +244,50 @@ async def items(admin_url: SecretStr) -> AsyncIterator[Table]:
         async with admin.engine.connect() as connection:
             assert not await _schema_exists(connection, schema)
         await admin.dispose()
+
+
+def _application_relations(admin_url: SecretStr) -> list[tuple[object, ...]]:
+    engine = create_migration_engine(admin_url)
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT n.nspname, c.relname FROM pg_class c "
+                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "WHERE n.nspname IN ('aiel', 'aiel_migrations') ORDER BY 1, 2"
+                )
+            )
+            return [tuple(row) for row in rows]
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def migrated(
+    monkeypatch: pytest.MonkeyPatch, migrator_url: SecretStr, admin_url: SecretStr
+) -> Iterator[Config]:
+    """Apply the repository's migrations as ``aiel_migrator``; remove them after.
+
+    Requires empty application schemas and leaves them empty: ``downgrade base``
+    drops the tables, then the migration role drops the version table.
+    """
+    assert _application_relations(admin_url) == [], "application schemas not empty"
+    monkeypatch.setenv("AIEL_MIGRATION_DATABASE_URL", migrator_url.get_secret_value())
+    config = Config(str(ALEMBIC_INI))
+    config.attributes["configure_logging"] = False
+    command.upgrade(config, "head")
+    try:
+        yield config
+    finally:
+        command.downgrade(config, "base")
+        assert _application_relations(admin_url) == [
+            ("aiel_migrations", "alembic_version"),
+            ("aiel_migrations", "alembic_version_pkc"),
+        ]
+        engine = create_migration_engine(migrator_url)
+        try:
+            with engine.begin() as connection:
+                connection.execute(text("DROP TABLE aiel_migrations.alembic_version"))
+        finally:
+            engine.dispose()
+        assert _application_relations(admin_url) == []

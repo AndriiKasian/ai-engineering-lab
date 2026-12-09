@@ -1,4 +1,6 @@
-"""FastAPI authentication dependency (HTTP edge of the identity module).
+"""FastAPI dependencies of the identity module (its HTTP edge).
+
+Authentication (Block 2.2):
 
 ``get_verified_identity`` reads exactly one ``Authorization: Bearer <token>``
 header, verifies the token with the process's ``AccessTokenVerifier`` and returns
@@ -17,6 +19,17 @@ Rejections are logged with a fixed reason code only. Authorization decisions
 
 The verifier is stored on the application state by the API lifespan
 (``app.main_api``), so each application instance has its own key cache.
+
+Private principal (Task 2.3.2): ``get_private_principal`` depends on
+``get_verified_identity``, so authentication completes (or the request is
+rejected with the responses above) before the database is used. It then runs
+just-in-time provisioning (``provisioning``) in its own short-lived session from
+the process's session factory. That session is closed, and its connection
+returned to the pool, before the endpoint runs; the provisioning transaction is
+never part of the endpoint's unit of work. FastAPI caches the result per
+request, so several consumers in one request share one provisioning. Database
+failures propagate to the API's sanitized database error boundary (generic
+``500``); no principal is returned.
 """
 
 import logging
@@ -25,12 +38,15 @@ from typing import Annotated, Final
 from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.infrastructure.database.session import get_database
 from app.modules.identity.access_tokens import (
     AccessTokenVerifier,
     InvalidAccessTokenError,
     RejectionReason,
     VerifiedIdentity,
 )
+from app.modules.identity.principals import PrivatePrincipal
+from app.modules.identity.provisioning import provision_private_principal
 from app.modules.identity.signing_keys import SigningKeysUnavailableError
 
 _logger = logging.getLogger(__name__)
@@ -116,3 +132,15 @@ async def get_verified_identity(
 
 CurrentIdentity = Annotated[VerifiedIdentity, Depends(get_verified_identity)]
 """Endpoint parameter type for an authenticated caller."""
+
+
+async def get_private_principal(
+    request: Request, identity: CurrentIdentity
+) -> PrivatePrincipal:
+    """Resolve the authenticated caller into a private principal (see above)."""
+    async with get_database(request).session_factory() as session:
+        return await provision_private_principal(session, identity)
+
+
+CurrentPrincipal = Annotated[PrivatePrincipal, Depends(get_private_principal)]
+"""Endpoint parameter type for an authenticated private user."""

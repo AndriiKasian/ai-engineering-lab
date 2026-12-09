@@ -109,6 +109,19 @@ source_modules = ["app.main_api", "app.openapi_export", "app.api", "app.modules"
 forbidden_modules = ["alembic", "app.infrastructure.database.migrations"]
 
 [[tool.importlinter.contracts]]
+id = "identity-internals-private"
+name = "Identity persistence and provisioning are private to the identity module"
+type = "forbidden"
+# Consumers use the public interface (app.modules.identity); Task 2.3.2.
+source_modules = ["app.main_api", "app.openapi_export", "app.api"]
+forbidden_modules = [
+    "app.modules.identity.infrastructure",
+    "app.modules.identity.provisioning",
+]
+# Direct imports only: the public interface itself uses these internals.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 id = "no-package-cycles"
 name = "No dependency cycles between sibling packages or modules"
 type = "acyclic_siblings"
