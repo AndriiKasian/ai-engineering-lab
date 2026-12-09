@@ -86,14 +86,14 @@ def test_building_the_application_creates_no_database() -> None:
     application = create_app(_settings())
 
     assert _state_database(application) is None
-    assert set(application.openapi()["paths"]) == {"/health"}
+    assert set(application.openapi()["paths"]) == {"/health", "/api/v1/me"}
 
 
 def test_application_and_openapi_build_without_database_url() -> None:
     application = create_app(Settings(environment="test"))
 
     assert _state_database(application) is None
-    assert set(application.openapi()["paths"]) == {"/health"}
+    assert set(application.openapi()["paths"]) == {"/health", "/api/v1/me"}
 
 
 @pytest.mark.asyncio
@@ -287,7 +287,7 @@ async def test_health_and_openapi_are_unchanged_by_database_configuration() -> N
         openapi = await _request(application, "GET", "/openapi.json")
 
     assert openapi.status_code == 200
-    assert set(openapi.json()["paths"]) == {"/health"}
+    assert set(openapi.json()["paths"]) == {"/health", "/api/v1/me"}
     assert MARKER not in openapi.text
 
 

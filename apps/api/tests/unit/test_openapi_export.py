@@ -81,8 +81,9 @@ def _schema_routes(application: FastAPI) -> set[tuple[str, str]]:
 
     FastAPI 0.165 keeps an included router behind a wrapper that references the
     original router (``original_router``, an internal attribute; see the TB-002
-    lessons learned). Assumes routers are included without a prefix, which holds
-    today; recheck when prefixed routers (``/api/v1``) are introduced.
+    lessons learned). Assumes ``include_router`` adds no prefix: a router that
+    needs one carries it itself (``APIRouter(prefix="/api/v1")``, Task 2.3.3), so
+    its stored route paths are the real paths.
     """
     found: set[tuple[str, str]] = set()
     pending: list[Any] = list(application.routes)
@@ -106,6 +107,7 @@ def test_document_covers_exactly_the_real_routes() -> None:
 
     assert operations == routes
     assert ("/health", "get") in operations
+    assert ("/api/v1/me", "get") in operations
 
 
 def test_health_contract_is_exported() -> None:

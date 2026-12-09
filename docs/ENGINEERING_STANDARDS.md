@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
-| Version | 1.18 |
+| Version | 1.19 |
 | Last updated | 2026-12-09 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -184,6 +184,10 @@ Job handlers must follow [Architecture §8](ARCHITECTURE.md#8-background-process
 ### 4.1 Conventions
 
 - Resources live under `/api/v1`; paths use plural nouns; HTTP methods follow their standard semantics.
+  - **Exception (approved 2026-12-09, Task 2.3.3):** `GET /api/v1/me` names the authenticated caller's own singleton resource. Other singleton paths need an explicit approval.
+- Domain module routes live in the owning module's API layer and carry the `/api/v1` prefix on their own `APIRouter`; the composition root includes them without adding a prefix ([Architecture §6.1](ARCHITECTURE.md#61-rest-api-approved-scope)).
+- Responses that identify the authenticated caller are sent with `Cache-Control: no-store` (first applied to `GET /api/v1/me`).
+- Ownership is derived from the server-side principal (`PrivatePrincipal.user_id`), never from caller-supplied owner fields; owner scope is enforced inside the database query ([Architecture §6.2](ARCHITECTURE.md#62-authentication-and-authorization-boundaries)).
 - Within `v1`, changes are additive. A breaking change requires a new version or an explicit, documented migration.
 - Collection endpoints are paginated; the pagination style is decided with the first list endpoint.
 - Identifiers are opaque to clients. Authorization never relies on identifiers being hard to guess.

@@ -574,4 +574,4 @@ async def test_configured_secret_changes_neither_health_nor_openapi(
     assert health.json() == {"status": "ok"}
     assert openapi.status_code == 200
     assert MARKER not in openapi.text
-    assert set(openapi.json()["paths"]) == {"/health"}
+    assert set(openapi.json()["paths"]) == {"/health", "/api/v1/me"}

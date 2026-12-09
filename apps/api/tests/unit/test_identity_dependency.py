@@ -302,7 +302,7 @@ async def test_startup_requires_the_authentication_settings(missing: str) -> Non
 def test_building_the_application_needs_no_authentication_settings() -> None:
     application = create_app(Settings(environment="test"))
 
-    assert application.openapi()["paths"].keys() == {"/health"}
+    assert application.openapi()["paths"].keys() == {"/health", "/api/v1/me"}
 
 
 @pytest.mark.asyncio
@@ -341,6 +341,7 @@ def test_public_interface_is_limited_to_its_consumers() -> None:
         "VERIFIER_STATE_ATTRIBUTE",
         "create_access_token_verifier",
         "create_key_set_http_client",
+        "create_identity_router",
     }
 
 

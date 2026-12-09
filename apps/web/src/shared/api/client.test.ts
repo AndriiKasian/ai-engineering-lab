@@ -9,6 +9,7 @@ import {
 } from "@/shared/api";
 
 type HealthResponse = components["schemas"]["HealthResponse"];
+type CurrentUserResponse = components["schemas"]["CurrentUserResponse"];
 
 const API_ORIGIN = "http://api.test";
 
@@ -183,6 +184,37 @@ describe("GET /health", () => {
   });
 });
 
+describe("GET /api/v1/me", () => {
+  const userId = "5d2f1a0e-7b3c-4e8a-9f61-2c4d8b7a6e10";
+
+  it("sends GET to the namespaced path and returns the typed body", async () => {
+    const fetchMock = fetchReturning(jsonResponse({ user_id: userId }));
+    const client = createApiClient({ baseUrl: API_ORIGIN, fetch: fetchMock });
+
+    const result = await client.GET("/api/v1/me");
+
+    const request = onlyRequest(fetchMock);
+    expect(request.method).toBe("GET");
+    expect(request.url).toBe(`${API_ORIGIN}/api/v1/me`);
+    expectTypeOf(result.data).toEqualTypeOf<CurrentUserResponse | undefined>();
+    expectTypeOf<CurrentUserResponse>().toEqualTypeOf<{ user_id: string }>();
+    expect(result.data).toEqual({ user_id: userId });
+  });
+
+  it("returns 401 as an error without data", async () => {
+    const client = createApiClient({
+      baseUrl: API_ORIGIN,
+      fetch: fetchReturning(jsonResponse({ detail: "Not authenticated" }, 401)),
+    });
+
+    const result = await client.GET("/api/v1/me");
+
+    expect(result.data).toBeUndefined();
+    expect(result.error).toEqual({ detail: "Not authenticated" });
+    expect(result.response.status).toBe(401);
+  });
+});
+
 describe("compile-time contract", () => {
   it("accepts only contract paths and their defined methods", () => {
     const client: ApiClient = createApiClient({
@@ -190,7 +222,9 @@ describe("compile-time contract", () => {
       fetch: fetchReturning(jsonResponse({ status: "ok" })),
     });
 
-    expectTypeOf<Parameters<ApiClient["GET"]>[0]>().toEqualTypeOf<"/health">();
+    expectTypeOf<Parameters<ApiClient["GET"]>[0]>().toEqualTypeOf<
+      "/health" | "/api/v1/me"
+    >();
     expectTypeOf<Parameters<ApiClient["POST"]>[0]>().toBeNever();
 
     // Never called: these lines exist for the type checker only.
@@ -203,7 +237,11 @@ describe("compile-time contract", () => {
       () => client.POST("/health"),
       // @ts-expect-error /health defines no DELETE operation.
       () => client.DELETE("/health"),
+      // @ts-expect-error the client adds no namespace: "/me" is not a contract path.
+      () => client.GET("/me"),
+      // @ts-expect-error /api/v1/me defines no POST operation.
+      () => client.POST("/api/v1/me"),
     ];
-    expect(invalidCalls).toHaveLength(4);
+    expect(invalidCalls).toHaveLength(6);
   });
 });

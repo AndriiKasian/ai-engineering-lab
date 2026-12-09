@@ -29,6 +29,7 @@ from app.infrastructure.database.session import DATABASE_STATE_ATTRIBUTE
 from app.modules.identity import (
     VERIFIER_STATE_ATTRIBUTE,
     create_access_token_verifier,
+    create_identity_router,
     create_key_set_http_client,
 )
 
@@ -114,4 +115,5 @@ def create_app(
     for error_type in DATABASE_ERRORS:
         application.add_exception_handler(error_type, database_error_handler)
     application.include_router(create_health_router())
+    application.include_router(create_identity_router())
     return application

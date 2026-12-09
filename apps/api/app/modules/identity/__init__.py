@@ -5,12 +5,14 @@ Public interface (Architecture §4.4). Other modules import only from here:
 ``get_private_principal`` and ``PrivatePrincipal``; ``CurrentIdentity``,
 ``get_verified_identity`` and ``VerifiedIdentity`` for authentication alone. The
 composition root (``app.main_api``) also uses the construction functions,
-``IdentityConfigurationError`` and the state attribute. Token-validation
+``IdentityConfigurationError``, the state attribute and the module's router
+(``create_identity_router``, Task 2.3.3). Token-validation
 internals (policy, verifier, key source, reason codes), provisioning, ORM models
 and data access stay private to the module.
 """
 
 from app.modules.identity.access_tokens import VerifiedIdentity
+from app.modules.identity.api import create_identity_router
 from app.modules.identity.configuration import (
     IdentityConfigurationError,
     create_access_token_verifier,
@@ -33,6 +35,7 @@ __all__ = [
     "PrivatePrincipal",
     "VerifiedIdentity",
     "create_access_token_verifier",
+    "create_identity_router",
     "create_key_set_http_client",
     "get_private_principal",
     "get_verified_identity",

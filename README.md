@@ -9,7 +9,7 @@ An AI Knowledge & Research Assistant built as an applied AI engineering portfoli
 > - **contract and client:** a generated OpenAPI → TypeScript contract with a drift check, and a typed API client;
 > - **verification:** architecture enforcement, unit, PostgreSQL integration and browser tests (including a real browser-to-API test), secret scanning and dependency audits, all running in GitHub Actions.
 >
-> Apart from the identity module (access-token validation and the `users` table), no business features or end-to-end authentication exist yet; the capabilities below are planned. Stage 2 — Identity & Access is in progress. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> Apart from the identity module (access-token validation, the `users` table, private principals and the first authenticated endpoint, `GET /api/v1/me`), no business features or end-to-end authentication exist yet; the capabilities below are planned. Stage 2 — Identity & Access is in progress. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 
