@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Index, conventions and template for Architecture Decision Records (ADRs) |
 | Status | Approved (Stage 0, Block 0.3) |
-| Version | 1.3 |
-| Last updated | 2026-12-07 |
+| Version | 1.4 |
+| Last updated | 2026-12-09 |
 | Related | [Architecture](../ARCHITECTURE.md) · [Tech Stack](../TECH_STACK.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) |
 
 ADRs record **why** a significant architectural decision was made, which alternatives were considered and what consequences follow. The current design itself is described in [Architecture](../ARCHITECTURE.md); ADRs do not duplicate it.
@@ -30,14 +30,14 @@ ADRs record **why** a significant architectural decision was made, which alterna
 | [ADR-0005](0005-async-database-access.md) | Asynchronous database access with SQLAlchemy 2 and psycopg 3 | Accepted | Approved |
 | [ADR-0006](0006-model-registry-and-routing.md) | Project-owned Model Registry and Model Router in front of the LLM Gateway | Accepted | Approved |
 | [ADR-0007](0007-database-roles-schemas-and-privilege-ownership.md) | Database roles, application schemas and privilege ownership | Accepted | Approved |
+| [ADR-0008](0008-auth0-managed-identity-provider.md) | Auth0 as the managed identity provider, with application-owned authorization | Accepted | Approved |
 
-The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision. ADR-0006 separates model selection policy from provider execution for the Automatic Model Routing scope; it was accepted with clarifications (mandatory policy enforcement, budget reservation, LLM-based classifier, fallback and escalation, provider data handling) on 2026-12-05. ADR-0007 records the local database roles, application schemas, default privilege policy, privilege ownership and local credential provisioning implemented in Task 1.3.5. It implements ADR-0005's role separation without changing ADR-0005; decision and text were approved at the final acceptance of Task 1.3.5 (2026-12-07).
+The decisions in ADR-0001 to ADR-0004 were approved in the Project Brief and accepted in [Architecture](../ARCHITECTURE.md) v1.0; the ADRs record their rationale. ADR-0005 resolves the Stage 1 sync vs async database access decision (accepted in Task 1.3.1); its pending-verification items resolved by Task 1.3.3 are recorded in [Project Status](../PROJECT_STATUS.md#task-133--sqlalchemy-engine-connection-pool--async-sessions) without changing the decision. ADR-0006 separates model selection policy from provider execution for the Automatic Model Routing scope; it was accepted with clarifications (mandatory policy enforcement, budget reservation, LLM-based classifier, fallback and escalation, provider data handling) on 2026-12-05. ADR-0007 records the local database roles, application schemas, default privilege policy, privilege ownership and local credential provisioning implemented in Task 1.3.5. It implements ADR-0005's role separation without changing ADR-0005; decision and text were approved at the final acceptance of Task 1.3.5 (2026-12-07). ADR-0008 resolves the Stage 2 identity-provider and token-transport decision: Auth0 (Supabase Auth rejected), RFC 9068 bearer access tokens validated by the API, in-memory browser tokens, application-owned authorization, demo principal and insert-only security audit; accepted at the Task 2.1.2 architecture review (2026-12-09).
 
 ## Expected future ADRs
 
 Created when the corresponding decision is made (see [Architecture §13](../ARCHITECTURE.md#13-deferred-decisions)), for example:
 
-- Identity provider and token transport (Stage 2).
 - Job claiming, lease and fencing mechanism (Stage 4).
 - Knowledge search contract mechanism (Stage 5).
 - Ownership of the reusable citation/evidence-validation contract (Stage 6).

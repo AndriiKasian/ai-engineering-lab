@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1 — **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.41 |
-| Last updated | 2026-12-08 |
+| Status | Approved through Stage 1 — **Stage 2 in progress: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md))**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
+| Version | 1.42 |
+| Last updated | 2026-12-09 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
 Only verified work is recorded as completed. Planned work is labeled as planned. Actual effort is recorded only when measured.
@@ -14,9 +14,9 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 | Item | Value |
 |---|---|
-| Current stage | Stage 2 — Identity & Access (next, not started; begins only on explicit instruction) |
-| Current block | — (no block in progress) |
-| Last completed block | Block 1.7 — Vertical Slice & Final Verification: Tasks 1.7.1 — Full-stack Startup & Integration Verification, 1.7.2 — Browser-to-API Vertical Slice (`3bc9af8`), 1.7.3 — Final Quality & Architecture Verification and 1.7.4 — Documentation & Stage 1 Closure (completed 2026-12-08). Previous: Block 1.6 — Architecture Enforcement, Testing & CI: Tasks 1.6.1 — Architecture Enforcement (`47f0360`), 1.6.2 — Testing Infrastructure (`4aac1a8`, `d3ac224`; SE-01 retired), 1.6.3 — Security & Dependency Checks (`32fb679`), 1.6.4 — GitHub Actions CI (`9dedfba`–`d89a7f9`) and 1.6.5 — Verification & Documentation (completed 2026-12-08). Previous: Block 1.5 — OpenAPI & Type-Safe API Integration: Tasks 1.5.1 — OpenAPI Schema Export (`5ebac43`), 1.5.2 — Generated TypeScript API Contract with the drift detection of 1.5.4 (TB-005 `Success`, `85bc2c6`), 1.5.3 — Typed API Client (`33431bb`) and 1.5.5 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.4 — React Application Foundation: Tasks 1.4.1 — React & TypeScript Toolchain (`0481f64`), 1.4.2 — Application Structure & Routing (`4b9640b`), [UI Design Specification](UI_DESIGN_SPECIFICATION.md) v1.1 (`8fe6ac4`), 1.4.3 — Application Shell & UI Foundation (UI toolchain prerequisites `32b2ab7`; shell measured as TB-004, integrated as `3531ca3`) and 1.4.4 — Integration Verification & Documentation (completed 2026-12-08). Previous: Block 1.3 — PostgreSQL, SQLAlchemy & Alembic (`af700e6`) |
+| Current stage | Stage 2 — Identity & Access (in progress since 2026-12-09) |
+| Current block | — (no block in progress; next: Block 2.2 — Backend Identity & Token Validation, not started) |
+| Last completed block | Block 2.1 — Identity Provider & Authentication Architecture: Tasks 2.1.1 — Auth0 Integration Architecture and 2.1.2 — Architecture Decision & Documentation (completed 2026-12-09; [ADR-0008](adr/0008-auth0-managed-identity-provider.md)). Previous: Block 1.7 — Vertical Slice & Final Verification (completed 2026-12-08; Stage 1 closure) |
 | Last completed stage | Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`). Previous: Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); no application tables, business endpoints, frontend API calls, authentication or feature pages |
 | Track B measurements | Five baseline runs. TB-005 / A-R001: `Success`, compliant with observations — first completion after 4.2 min with gates 15/15 and checks 17/18 (three explanatory YAML comments rejected by frozen CHECK 02; no functional defect), one correction iteration, final acceptance after 29.0 of 40 min with checks 18/18, quality 13/14 at the first claim and 14/14 final, token accounting partial; first-pass metrics and full lifecycle eligible with caveats; see [TB-005 result](benchmarks/results/TB-005-R001.md). TB-004 / A-R001: `Aborted` — time limit (overnight developer interruption before manual acceptance; not an agent implementation failure) — first completion after 5.4 min with gates 7/7, checks 20/20 and 37 tests, no correction within the limit, quality 12/14 at the first claim; protocol deviated; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a separately accounted post-limit continuation; see [TB-004 result](benchmarks/results/TB-004-R001.md). TB-003 / A-R001: `Success`, compliant with observations — first completion after 2.4 min, one correction iteration, final acceptance after 12.3 of 40 min, quality 13/14, token accounting partial; first-pass metrics eligible for comparison with caveats, full lifecycle exploratory only (reviewer-induced confounder); see [TB-003 result](benchmarks/results/TB-003-R001.md). TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
@@ -25,20 +25,20 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at the start of Task 1.7.3 (2026-12-08), before the Stage 1 closure commit:
+Verified at the start of Task 2.1.2 (2026-12-09), before the Block 2.1 closure commit:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `3bc9af8` — `test(e2e): verify browser-to-API integration`; CI run 48164908114: all five jobs passed |
-| Previous verified commits | `88b0815` — `docs: close Block 1.6 — verification and documentation` (CI run 48152686341, all jobs passed); `d452650` — `docs: finalize Python and FastAPI foundation` (Block 1.2 checkpoint) |
+| Latest verified commit | `5ad65e7` — `docs: finalize Stage 1 application foundation`; CI run 48167978256: all five jobs passed |
+| Previous verified commits | `3bc9af8` — `test(e2e): verify browser-to-API integration` (CI run 48164908114, all jobs passed); `88b0815` — `docs: close Block 1.6 — verification and documentation` (CI run 48152686341, all jobs passed); `d452650` — `docs: finalize Python and FastAPI foundation` (Block 1.2 checkpoint) |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Private material | `.local/`, `infra/.env` and `apps/api/.env` are git-ignored and untracked |
 
-The closure commit itself is verified in [Tasks 1.7.3–1.7.4](#tasks-173174--stage-1-final-verification--closure) and its CI run is reported with the closure.
+The Block 2.1 closure commit and its CI run are reported with the closure of [Task 2.1.2](#task-212--architecture-decision--documentation).
 
 ## Stage progress
 
@@ -47,7 +47,7 @@ The closure commit itself is verified in [Tasks 1.7.3–1.7.4](#tasks-173174--st
 | −1 | Repository Setup | Completed (verified) | 1 | Not recorded |
 | 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
 | 1 | Application Foundation | Completed (verified 2026-12-08) | 16 | Not recorded |
-| 2 | Identity & Access | Planned | 12 | — |
+| 2 | Identity & Access | In progress — Block 2.1 completed (2026-12-09) | 12 | Not recorded |
 | 3 | LLM Engineering | Planned | 24 (was 14) | — |
 | 4 | Document Ingestion | Planned | 20 | — |
 | 5 | Embeddings & Vector Search | Planned | 20 | — |
@@ -831,6 +831,63 @@ Benchmark outcomes and technical acceptance are separate classifications. No ben
 - Exact Node.js and Python patch policies for CI and Docker images are deferred to their implementation (Blocks 1.6 and Stage 10). The local PostgreSQL image is pinned by tag and digest (Task 1.3.2); upgrades change both together.
 - Local infrastructure isolation between checkouts relies on a unique `COMPOSE_PROJECT_NAME` per checkout and correct configuration; Docker does not enforce it ([`infra/README.md`](../infra/README.md#project-isolation)).
 
+### Stage 2 — Identity & Access
+
+Operational block breakdown of [Implementation Roadmap — Stage 2](IMPLEMENTATION_ROADMAP.md#stage-2--identity--access-12-h-cumulative-34-h) (12 h), approved by the developer at the Task 2.1.2 architecture review (2026-12-09). It covers the approved deliverables (identity provider; login and token validation; ownership; authorization; private and demo access; quotas; isolation tests) and the acceptance criterion (isolation tests in place and passing) without changing scope, estimate or learning depths. The blocks are not merged.
+
+| Block | Name | Work status | Review status | Planned h | Actual h |
+|---|---|---|---|---:|---|
+| 2.1 | Identity Provider & Authentication Architecture | Completed — Tasks 2.1.1 and 2.1.2; [ADR-0008](adr/0008-auth0-managed-identity-provider.md); closure commit `docs: approve Auth0 identity architecture` | Approved (architecture review 2026-12-09) | 1 | Not recorded |
+| 2.2 | Backend Identity & Token Validation | Not started | — | 2 | — |
+| 2.3 | User Persistence & Resource Authorization | Not started | — | 2 | — |
+| 2.4 | Frontend Authentication & Session Management | Not started | — | 2 | — |
+| 2.5 | Private & Public Demo Access | Not started | — | 1.5 | — |
+| 2.6 | Quotas & Security Audit Foundation | Not started | — | 2 | — |
+| 2.7 | Isolation Tests & Stage Closure | Not started | — | 1.5 | — |
+| | **Total** | | | **12** | |
+
+Estimates, not deadlines. No Track B candidate is assigned to Stage 2 blocks yet.
+
+#### Task 2.1.1 — Auth0 Integration Architecture
+
+**Completed and reviewed** (2026-12-09). Architecture report only: no repository change, installation, account, tenant or credential. Starting checkpoint verified: `main` at `5ad65e7`, clean, 0/0.
+
+- **Scope:** verification of Auth0 capabilities against current official documentation, the npm and PyPI registries and the PyJWT source (read 2026-12-09), and a proposed backend, frontend, identity, testing and setup design.
+- **Verified:** Free plan (25,000 monthly active users, database connections, one included tenant, custom domain only with credit-card verification, 1-day log retention, no Account Linking or Role Management); Free rate limits (key-set endpoint 20 requests per second); Authorization Code Flow with PKCE and mandatory Refresh Token Rotation for browser applications; ID tokens not for API access; Auth0 and RFC 9068 token profiles; API identifier and algorithm fixed at creation; key-set caching and rotation guidance; refresh tokens revocable, no documented access-token revocation; in-memory SDK cache by default; silent renewal without refresh tokens fails when third-party cookies are blocked; consent cannot be skipped on `localhost`. `@auth0/auth0-react` 2.31.0 declares React `^19.2.1`; PyJWT's `PyJWKClient` uses synchronous `urllib`.
+- **Not verified:** whether Auth0 deletes or suspends inactive Free tenants (no such policy found in the official pages reviewed; neither its absence nor any specific period is confirmed); what logout does to refresh tokens; the exact PyJWT behaviour when `algorithms` is omitted.
+- **Effort:** Not recorded.
+
+#### Task 2.1.2 — Architecture Decision & Documentation
+
+**Completed** (2026-12-09). The developer's architecture review decided D1–D10 and additional corrections; recorded in [ADR-0008](adr/0008-auth0-managed-identity-provider.md) (Accepted / Approved).
+
+| # | Decision (summary; ADR-0008 is authoritative) |
+|---|---|
+| D1 | One Auth0 Free development tenant; production tenant and environment separation in Stage 10; inactivity and deletion policy unverified (residual risk); reproducible tenant configuration |
+| D2 | SDK in-memory cache with Refresh Token Rotation; no `localStorage`, no custom domain |
+| D3 | RFC 9068, RS256, `typ: at+jwt` (profile availability to be confirmed on the tenant); signature, issuer, audience, `exp`, `iat`, `sub`, `client_id`, `jti`, `nbf` when present; ID tokens and untrusted key sources rejected |
+| D4 | `@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography` (resolved), `httpx` for asynchronous key retrieval; versions verified at installation |
+| D5 | Trusted HTTPS key-set endpoint; TTL 10 minutes (proposed); 30-second unknown-key cooldown; bounded size, key count and timeouts; single-flight refresh; no extension of an expired cache; `503` when trusted keys are unavailable |
+| D6 | `DemoPrincipal` from a server-issued, high-entropy opaque session stored as a hash; expiry, per-session and demo-wide limits, issuance abuse protection; schema finalized in Block 2.5 |
+| D7 | Insert-only runtime audit persistence through telemetry, explicit grants; reason codes, correlation IDs and necessary identifiers only; bounded recording; not absolute immutability |
+| D8 | 15-minute access tokens; bounded, rotating refresh tokens; issued access tokens survive logout and revocation |
+| D9 | Universal Login with email and password; self-registration disabled; private test users provisioned in the provider; Google and GitHub deferred; email never used for identity or authorization |
+| D10 | API audience `https://api.ai-engineering-lab.example` (logical identifier) |
+
+Additional corrections: no unconditional retry after `401` (only bounded retries of safe or idempotent operations; paid operations never duplicated); SDK-provided `state`, nonce and PKCE; CSRF not declared universally inapplicable; post-login returns only to internal routes; routine CI independent of hosted Auth0; hosted verification at the relevant integration checkpoint; Stage 2 builds quota foundations and Stage 3 the atomic paid-operation reservation.
+
+- **Documentation:** [ADR-0008](adr/0008-auth0-managed-identity-provider.md) (new); [ADR index](adr/README.md) 1.4; [Architecture](ARCHITECTURE.md) 1.15 (§2.2, §6.2 accepted identity design, §10 demo row, §11.3 audit decision, §12.1 local identity, §13); [Tech Stack](TECH_STACK.md) 1.22 (§9: Auth0 Approved, Supabase Auth Rejected, libraries Approved and not installed); [Security](SECURITY.md) 1.3 (§5 authentication and CSRF, T06, T26, §9 residual risks). Every identity control remains **Planned**: nothing is implemented or verified.
+- **Verification:** see the change log entry for version 1.42.
+- **Effort:** Not recorded.
+
+#### Stage 2 open items
+
+- Auth0 development tenant: to be created and configured by the developer before the hosted verification checkpoint (setup instructions given with Task 2.1.2; no credentials or tenant values are recorded in tracked files).
+- RFC 9068 profile availability on the actual tenant: confirm in Block 2.2.
+- Key-set cache TTL (10 minutes) is proposed; confirm in Block 2.2.
+- Demo session schema and mechanism: Block 2.5. Audit schema and grants: Block 2.6; access model reviewed in Stage 9.
+- Auth0 Free tenant inactivity and deletion policy: unverified residual risk.
+
 ## Open decisions and blockers
 
 ### Blockers
@@ -849,8 +906,8 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 
 | Decision | Current state |
 |---|---|
-| Identity provider | Supabase Auth is a candidate |
-| Portfolio hosting | Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage are candidates; prices, streaming, worker and pgvector support not yet verified |
+| Identity integration details | Decided in [ADR-0008](adr/0008-auth0-managed-identity-provider.md); pending verification at implementation: RFC 9068 profile availability on the tenant and the 10-minute key-set TTL (Block 2.2); demo session schema (Block 2.5); audit schema and grants (Block 2.6). Auth0 Free tenant inactivity policy unverified |
+| Portfolio hosting | Vercel (frontend), Render (API/worker), managed Postgres/object storage and the Auth0 production tenant configuration are candidates; prices, streaming, worker and pgvector support not yet verified |
 | Exact library versions and model IDs | To be verified at implementation |
 | Pull-request workflow with required status checks | Deferred (Task 1.6.5). Development continues directly on `main`; the ruleset protects deletion, linear history and force pushes; CI verifies after each push |
 | Dependabot version updates | Non-blocking follow-up: the `uv` and `npm` failure causes are unknown, and a successful run is not yet confirmed (`github-actions` failed with `dependency_file_not_found` before the workflow existed) |
@@ -908,13 +965,14 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 | 2026-12-08 | **Dependabot version updates failing** (observed in Task 1.6.4). After the configuration was pushed, the `uv`, `npm` and `github-actions` update jobs failed; the logs require write access. Open owner action; no configuration change without the cause | [Task 1.6.4](#task-164--github-actions-ci) |
 | 2026-12-08 | **Direct-to-main workflow and ruleset** (Task 1.6.5, developer decision). The ruleset Main Branch Protection (ID 29048409) is active on `main`: restrict deletions, require linear history, block force pushes; no bypass. Required status checks and mandatory pull requests are intentionally disabled, a deviation from the original branch-protection plan. Local gates are mandatory before every push; CI runs after every push; a failed run stops further implementation until resolved. A pull-request workflow is deferred | [Engineering Standards §7.6](ENGINEERING_STANDARDS.md#76-continuous-integration) |
 | 2026-12-08 | **Dependabot `github-actions` failure explained** (owner inspection): `dependency_file_not_found` at `32fb679`, before any workflow existed. The `uv` and `npm` causes remain unknown; non-blocking follow-up | [Task 1.6.5](#task-165--verification--documentation-block-16-closure) |
+| 2026-12-09 | **Auth0 identity architecture approved (Block 2.1).** Auth0 is the managed identity provider; Supabase Auth rejected (free-tier inactivity and project suspension). Architecture review decisions D1–D10: one Free development tenant (production Stage 10); in-memory tokens with Refresh Token Rotation; RFC 9068 RS256 access tokens with full claim validation; `@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography`, `httpx`; bounded, fail-closed key-set cache; opaque hashed `DemoPrincipal` sessions; insert-only security audit; 15-minute access tokens; email and password only, no self-registration; audience `https://api.ai-engineering-lab.example`. Stage 2 operational block breakdown approved (7 blocks, 12 h, unchanged) | [ADR-0008](adr/0008-auth0-managed-identity-provider.md) · [Stage 2](#stage-2--identity--access) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
 
 ## Next implementation action
 
-1. Stage 2 — Identity & Access. Not started; begins only on explicit instruction. Non-blocking follow-ups: Dependabot version updates (the `uv` and `npm` failure causes, and a successful run); the deferred decision on a pull-request workflow with required status checks.
+1. Stage 2 — Block 2.2 — Backend Identity & Token Validation. Not started; begins only on explicit instruction. The hosted Auth0 development tenant (developer action) is needed before the hosted verification checkpoint, not for the deterministic Block 2.2 tests. Non-blocking follow-ups: Dependabot version updates (the `uv` and `npm` failure causes, and a successful run); the deferred decision on a pull-request workflow with required status checks.
 
-Stages −1, 0 and 1 are completed (Stage 1 on 2026-12-08); Stage 2 is next. Track B: five baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md), [TB-003 result](benchmarks/results/TB-003-R001.md), [TB-004 result](benchmarks/results/TB-004-R001.md), [TB-005 result](benchmarks/results/TB-005-R001.md)); TB-001 and TB-002 are not eligible for strict comparison; the first-pass metrics of TB-003, TB-004 and TB-005 are eligible with caveats; the full lifecycles of TB-003 and TB-004 are exploratory only, and TB-005's is eligible with caveats; no comparisons yet.
+Stages −1, 0 and 1 are completed (Stage 1 on 2026-12-08); Stage 2 is in progress (Block 2.1 completed 2026-12-09). Track B: five baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md), [TB-003 result](benchmarks/results/TB-003-R001.md), [TB-004 result](benchmarks/results/TB-004-R001.md), [TB-005 result](benchmarks/results/TB-005-R001.md)); TB-001 and TB-002 are not eligible for strict comparison; the first-pass metrics of TB-003, TB-004 and TB-005 are eligible with caveats; the full lifecycles of TB-003 and TB-004 are exploratory only, and TB-005's is eligible with caveats; no comparisons yet.
 
 ## Change log
 
@@ -978,3 +1036,4 @@ Stages −1, 0 and 1 are completed (Stage 1 on 2026-12-08); Stage 2 is next. Tra
 | 2026-12-08 | 1.39 | **Task 1.6.4 completed.** Three successful CI runs; Linux evidence from annotations: 351 unit, 151 integration (plus failure-path cleanup), 4 Playwright tests, contract up to date, scans and audits clean. Vitest annotation fixed. E2E browser-installation time variable (18–514 s). Owner actions: Dependabot failure logs; branch protection with the five checks |
 | 2026-12-08 | 1.40 | **Task 1.6.5 completed; Block 1.6 completed.** Checkpoint verified at `d89a7f9`. Fourth successful CI run recorded (`d89a7f9`, run-level success). Local consolidated gates passed: backend 351, integration 151, web 63, E2E 4, contract, scans, audits, actionlint. Ruleset Main Branch Protection recorded; required status checks intentionally disabled (direct-to-main decision; Definition of Done item 9: CI must pass). Dependabot follow-up recorded (`github-actions` cause known; `uv` and `npm` unknown). Documentation reconciled across Engineering Standards 1.15, Architecture 1.13, Security, Tech Stack 1.20 and README. Next: Block 1.7 (not started) |
 | 2026-12-08 | 1.41 | **Stage 1 — Application Foundation completed.**<br>- Task 1.7.1: persistent development environment, PostgreSQL 18.7 and pgvector 0.8.7, role separation, baseline migration and `alembic check`, FastAPI and React startup, `/health` without database connections, proxy and Chromium navigation, contract check.<br>- Task 1.7.2: browser-to-API test (`3bc9af8`, CI run 48164908114).<br>- Task 1.7.3: consolidated gates, 570 tests (351 + 151 + 63 + 5), scans and audits clean, cleanup verified.<br>- Task 1.7.4: documentation reconciled (Engineering Standards 1.16, Architecture 1.14, Tech Stack 1.21, Security, README); Track B baseline and learning checkpoint recorded.<br>- Next: Stage 2 — Identity & Access (not started). |
+| 2026-12-09 | 1.42 | **Block 2.1 — Identity Provider & Authentication Architecture completed.** Tasks 2.1.1 (Auth0 capability verification and integration proposal) and 2.1.2 (architecture decision and documentation) completed. [ADR-0008](adr/0008-auth0-managed-identity-provider.md) Accepted / Approved; ADR index 1.4, Architecture 1.15, Tech Stack 1.22, Security 1.3 updated. Auth0 Approved, Supabase Auth Rejected; authentication libraries Approved, not installed; every identity control Planned. Stage 2 operational block breakdown recorded. Checkpoint verified at `5ad65e7`. Verification: documentation link check, secret scan and `git diff --check` passed. |

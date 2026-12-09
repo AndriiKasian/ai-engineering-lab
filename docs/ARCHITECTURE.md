@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for system architecture: components, responsibilities, dependencies, boundaries and data flows |
-| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Stage 1 (completed 2026-12-08) (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08; generated contract package and drift check 2026-12-08; typed API client 2026-12-08; Block 1.5 integration verified 2026-12-08; architecture enforcement 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07) |
-| Version | 1.14 |
-| Last updated | 2026-12-08 |
+| Status | Approved (Stage 0, Block 0.2; three constraints accepted in the Block 0.3 review); implementation details recorded through Stage 1 (completed 2026-12-08) (Block 1.4 completed 2026-12-08; OpenAPI export 2026-12-08; generated contract package and drift check 2026-12-08; typed API client 2026-12-08; Block 1.5 integration verified 2026-12-08; architecture enforcement 2026-12-08); application shell, navigation and Security Lab placement recorded with the UI Design Specification (2026-12-07); identity architecture decided in Block 2.1 ([ADR-0008](adr/0008-auth0-managed-identity-provider.md), 2026-12-09; not implemented) |
+| Version | 1.15 |
+| Last updated | 2026-12-09 |
 | Baseline | [Project Brief](PROJECT_BRIEF.md) (approved) and Project Brief v2.0 architecture requirements |
 | Related | [Tech Stack](TECH_STACK.md) · [UI Design Specification](UI_DESIGN_SPECIFICATION.md) · [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -148,7 +148,7 @@ flowchart TB
 | MCP knowledge server | Independently running process, same codebase | Exposes authorized knowledge search, metadata and project context to Claude Code | Approved as P1 scope; separate restricted API-client process **Accepted** |
 | PostgreSQL | Data store | System of record, vector and full-text indexes, job queue | Approved |
 | Object storage | Data store | Original uploaded files | Approved |
-| Identity provider | External service | User sign-in, token issuance | Approved (provider is a candidate) |
+| Identity provider | External service | User sign-in, token issuance | Approved — Auth0 ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); not yet integrated |
 | OpenAI / Anthropic | External services | LLM completions, tool calls, embeddings (OpenAI) | Approved |
 | External MCP servers | External services | Restricted tools consumed by the MCP client | Approved as P1 extended scope |
 
@@ -493,6 +493,16 @@ The four primary sections — **Workspace**, **Documents**, **Agent Research**, 
 2. **Principal resolution (identity module):** maps the token subject to the application user and access mode (private or demo).
 3. **Resource authorization (owning module, application layer):** ownership and collection scope are enforced server-side on every request — including inside retrieval, citation resolution and tool execution. Client-provided IDs are never trusted.
 4. **Quotas and budgets:** decided by identity and application policies before costly operations (LLM calls, uploads, research runs). Concurrent costly operations use atomic budget reservation or an equivalent concurrency-safe mechanism, reconciled afterwards against actual usage ([§11.3](#113-usage-quotas-and-security-audit)).
+
+**Accepted identity design (Block 2.1, [ADR-0008](adr/0008-auth0-managed-identity-provider.md); planned, not implemented):**
+
+- **Provider:** Auth0 authenticates (Universal Login, email and password, no public self-registration); the application owns identity mapping, authorization, isolation, the demo principal, quotas and the security audit. No Auth0 Organizations, RBAC, Fine-Grained Authorization, Token Vault or Auth0 for AI Agents.
+- **Token transport:** RFC 9068 access tokens (RS256, `typ: at+jwt`) in the `Authorization: Bearer` header, obtained by the browser through `@auth0/auth0-react` (Authorization Code Flow with PKCE, in-memory cache, Refresh Token Rotation); access-token lifetime 15 minutes.
+- **Validation (identity module, FastAPI dependency):** signature with the RS256 allowlist; exact issuer; audience `https://api.ai-engineering-lab.example` (a logical identifier, not a deployment URL); `exp`, `iat`, `sub`, `client_id` (the expected SPA client) and `jti`; `nbf` when present. ID tokens, other algorithms, malformed claims and token-supplied key sources are rejected. Library: PyJWT with keys fetched asynchronously by `httpx`.
+- **Keys:** only from the configured HTTPS key-set endpoint; bounded cache (TTL 10 minutes proposed), 30-second unknown-key cooldown, single-flight refresh, bounded size, key count and timeouts; an expired cache is never extended after a failed refresh.
+- **Failure semantics:** invalid or missing token → `401` with `WWW-Authenticate: Bearer`; trusted keys unavailable → controlled `503`; authenticated but not permitted → `403`; inaccessible resource → `404`; quota exceeded → `429`. Tokens, claims and authorization headers are never logged.
+- **Identity mapping:** application users are keyed by the issuer and subject pair, never by email. Principal types: private (from a validated Auth0 token) and demo (`DemoPrincipal`, from a server-issued opaque demo session; mechanism finalized in Block 2.5). Ambiguous credentials are rejected.
+- **Frontend:** the provider wraps the router in `src/app`; protected routes guard the private workspace; post-login return destinations are restricted to internal routes; authenticated requests are not retried automatically after `401` — only safe or idempotent operations, under a bounded policy, so paid operations are never duplicated.
 
 ### 6.3 SSE event contracts (approved event set)
 
@@ -880,7 +890,7 @@ Authorization points: run scope at creation; for every tool call, allowlist and 
 | Concern | Architectural responsibility |
 |---|---|
 | Authentication vs authorization | The identity provider authenticates; the application authorizes every resource access server-side (identity + owning module) |
-| Private workspace vs public demo | Demo access mode is a separate principal type bound to pre-indexed sanitized or synthetic collections; no unrestricted upload; per-session limits plus a demo-wide resource and cost budget with abuse protection (mechanisms deferred to Stages 2–3 and 10); never reaches private data |
+| Private workspace vs public demo | Demo access mode is a separate principal type (`DemoPrincipal`, backed by a server-issued opaque session stored only as a hash; [ADR-0008](adr/0008-auth0-managed-identity-provider.md)) bound to pre-indexed sanitized or synthetic collections; no unrestricted upload; per-session limits plus a demo-wide resource and cost budget with abuse protection (mechanisms deferred to Stages 2–3 and 10); never reaches private data |
 | Untrusted retrieved content | Uploaded and retrieved text is data, never instructions; delimited in prompts; outputs validated; no claim of complete injection prevention |
 | Restricted tools and MCP | Allowlisted, read-only tools; validated arguments and results; explicit MCP credentials and permissions; least privilege |
 | Execution and cost budgets | Per-run limits on iterations, tool calls, time, tokens and cost; per-principal quotas with concurrency-safe reservation ([§11.3](#113-usage-quotas-and-security-audit)); bounded demo |
@@ -923,6 +933,7 @@ Accepted responsibility separation:
 - No new backend module is introduced for these responsibilities.
 - Every paid model invocation — including routing classification, retries, escalation and an authorized fallback — is admitted through this reservation by the LLM Gateway, which enforces the Identity and module quota contracts rather than owning them ([§9.5](#95-model-selection-and-routing)).
 - **Deferred:** reservation and reconciliation mechanism (Stage 2–3), audit persistence schema and access model (Stage 2 and Stage 9).
+- **Decided (Block 2.1, [ADR-0008](adr/0008-auth0-managed-identity-provider.md)):** the security audit is written through telemetry with insert-only runtime access (no read, update, delete or truncate), set by explicit grants; records hold reason codes, correlation IDs and necessary identifiers only; recording is bounded against flooding. Runtime append-only permissions are not absolute immutability. Stage 2 builds quota foundations; Stage 3 adds atomic reservation and reconciliation before any paid LLM invocation.
 
 ### 11.4 Observability
 
@@ -959,7 +970,7 @@ flowchart LR
     worker --> llm
 ```
 
-The local storage adapter replaces managed object storage. How the identity provider is used locally (hosted development project or a local equivalent) is **Deferred** to Stage 2.
+The local storage adapter replaces managed object storage. Local development uses a hosted Auth0 Free development tenant ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); routine CI uses synthetic keys and never the hosted tenant. A production tenant is configured in Stage 10.
 
 ### 12.2 Proposed managed deployment topology (candidates)
 
@@ -1004,7 +1015,7 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Database schema, constraints and indexes | Before migrations in each stage |
 | Endpoint paths, payloads and error format | Implementing stage |
 | SSE client, reconnection and replay, disconnect policy, cancellation endpoint and event delivery ([§6.4](#64-streaming-lifecycle-cancellation-and-errors)) | Before Stage 3 implementation |
-| Identity provider selection and local development setup | Stage 2 |
+| Identity provider selection and local development setup | **Decided:** Auth0, one hosted Free development tenant ([ADR-0008](adr/0008-auth0-managed-identity-provider.md), Block 2.1); production tenant and environment separation Stage 10 |
 | Budget reservation and reconciliation mechanism; audit persistence schema and access ([§11.3](#113-usage-quotas-and-security-audit)) | Stage 2–3; audit reviewed in Stage 9 |
 | Job schema, claiming and locking, lease, heartbeat, fencing, backoff and concurrency ([§8](#8-background-processing)) | Stage 4 |
 | Version-selection and activation concurrency algorithm; orphan-cleanup grace period ([§7.3](#73-document-versioning-and-activation-approved-behavior), [§7.5](#75-consistency-boundaries)) | Stage 4 |
