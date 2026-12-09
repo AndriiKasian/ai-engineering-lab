@@ -18,6 +18,7 @@ from pydantic import ValidationError
 import app as app_package
 from app.config import Settings
 from app.main_api import create_app
+from tests.support.identity import AUTH_ENVIRONMENT
 
 SOURCE_PACKAGE = Path(app_package.__file__).resolve().parent
 DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
@@ -316,7 +317,9 @@ def test_uvicorn_starts_and_stops_while_the_database_is_unavailable(
     """
     port = _unused_loopback_port()
     url = f"postgresql+psycopg://u:{SYNTHETIC_MARKER}@127.0.0.1:{port}/aiel"
-    command, env = _isolated_uvicorn_command(tmp_path, {"AIEL_DATABASE_URL": url}, None)
+    command, env = _isolated_uvicorn_command(
+        tmp_path, {"AIEL_DATABASE_URL": url, **AUTH_ENVIRONMENT}, None
+    )
     # Fixed argv without a shell; only test-controlled paths are interpolated.
     process = subprocess.Popen(  # noqa: S603
         command,

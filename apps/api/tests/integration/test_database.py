@@ -18,6 +18,7 @@ from sqlalchemy.pool import QueuePool
 from app.config import Settings
 from app.infrastructure.database import Database, DatabaseSession, create_database
 from app.main_api import create_app
+from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 
@@ -204,7 +205,9 @@ async def test_closing_a_session_never_commits(
 async def test_request_sessions_commit_only_when_the_use_case_does(
     admin_url: SecretStr, database: Database, items: Table
 ) -> None:
-    application = create_app(Settings(environment="test", database_url=admin_url))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=admin_url)
+    )
 
     async def uncommitted(session: DatabaseSession) -> None:
         await session.execute(insert(items).values(id=1, label="uncommitted"))
@@ -390,6 +393,7 @@ async def test_connection_failure_in_a_request_returns_a_generic_error(
 ) -> None:
     settings = Settings(
         environment="test",
+        **AUTH_SETTINGS,
         database_url=_with_url_changes(admin_url, password=MARKER),
     )
     application = create_app(settings)

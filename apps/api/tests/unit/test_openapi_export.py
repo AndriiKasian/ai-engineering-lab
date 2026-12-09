@@ -37,6 +37,10 @@ HOSTILE_ENVIRONMENT = {
     "AIEL_API_DOCS_ENABLED": "true",
     # Unreachable on purpose: the export must never connect.
     "AIEL_DATABASE_URL": "postgresql+psycopg://user:secret@192.0.2.1:5432/db",
+    # Invalid on purpose: authentication settings are not needed for the export.
+    "AIEL_AUTH_ISSUER": "http://hostile.example",
+    "AIEL_AUTH_AUDIENCE": "hostile audience",
+    "AIEL_AUTH_CLIENT_ID": "hostile/client",
 }
 
 
@@ -204,6 +208,9 @@ def test_contract_settings_are_the_validated_production_defaults() -> None:
     assert settings.api_docs_enabled is False
     assert settings.database_url is None
     assert settings.migration_database_url is None
+    assert settings.auth_issuer is None
+    assert settings.auth_audience is None
+    assert settings.auth_client_id is None
 
 
 def test_export_never_creates_the_database(monkeypatch: pytest.MonkeyPatch) -> None:

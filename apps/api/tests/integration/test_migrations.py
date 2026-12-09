@@ -44,6 +44,7 @@ from tests.support.alembic_runner import (
     prepare_isolated_project,
     run_alembic,
 )
+from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 DATABASE_MARKER = "synthetic_missing_db_9b2c"
@@ -368,7 +369,9 @@ def test_connection_errors_from_the_server_are_sanitized(
 
 @pytest.mark.asyncio
 async def test_api_startup_does_not_run_migrations(migration_url: SecretStr) -> None:
-    application = create_app(Settings(environment="test", database_url=migration_url))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=migration_url)
+    )
 
     async with application.router.lifespan_context(application):
         transport = httpx.ASGITransport(app=application)

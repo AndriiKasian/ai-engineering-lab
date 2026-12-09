@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.infrastructure.database import DatabaseSession, describe_database_error
 from app.main_api import create_app
+from tests.support.identity import AUTH_ENVIRONMENT, AUTH_SETTINGS
 from tests.support.uvicorn_runner import serve_database_error_app
 
 MARKER = "Synthetic-Secret-7f3a9c"
@@ -49,7 +50,11 @@ def _url() -> str:
 
 
 def _settings(**overrides: Any) -> Settings:
-    values: dict[str, Any] = {"environment": "test", "database_url": SecretStr(_url())}
+    values: dict[str, Any] = {
+        "environment": "test",
+        "database_url": SecretStr(_url()),
+        **AUTH_SETTINGS,
+    }
     values.update(overrides)
     return Settings(**values)
 
@@ -268,6 +273,7 @@ def test_uvicorn_logs_and_responses_do_not_contain_database_error_messages(
             "AIEL_ENVIRONMENT": "development",
             "AIEL_DEBUG": "true" if debug else "false",
             "AIEL_DATABASE_URL": _url(),
+            **AUTH_ENVIRONMENT,
             "DATABASE_ERROR_APP_MARKER": MARKER,
             "UNRELATED_ERROR_APP_MARKER": UNRELATED_MARKER,
         },

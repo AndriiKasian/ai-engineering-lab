@@ -84,6 +84,16 @@ _RULE_MESSAGES: dict[str, str] = {
     "migration_database_url_format": (
         f"AIEL_MIGRATION_DATABASE_URL {_DATABASE_URL_SHAPE}"
     ),
+    "auth_issuer_format": (
+        "AIEL_AUTH_ISSUER must be an https://host/ URL with a lowercase host, "
+        "no port, user information, path, query or fragment, and a trailing slash"
+    ),
+    "auth_audience_format": (
+        "AIEL_AUTH_AUDIENCE must be 1 to 255 printable characters without whitespace"
+    ),
+    "auth_client_id_format": (
+        "AIEL_AUTH_CLIENT_ID must be 1 to 128 characters from [A-Za-z0-9._-]"
+    ),
     "production_debug": (
         "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
     ),
@@ -104,6 +114,15 @@ _BUILTIN_MESSAGES: dict[str, str] = {
     "string_type": "Input should be a valid string",
     "missing": "Field required",
 }
+
+# Access-token configuration (ADR-0008): public values, but validated strictly
+# because they decide which tokens the API trusts.
+_AUTH_HOST_PATTERN = re.compile(
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+    re.ASCII,
+)
+_AUTH_CLIENT_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}", re.ASCII)
+_AUTH_AUDIENCE_MAX_LENGTH = 255
 
 _UNKNOWN_ERROR_TYPE = "invalid_setting"
 _UNKNOWN_ERROR_MESSAGE = "Invalid value"
@@ -176,6 +195,17 @@ class Settings(BaseSettings):
     # falling back to ``database_url`` (ADR-0005).
     migration_database_url: SecretStr | None = Field(
         default=None, validation_alias="AIEL_MIGRATION_DATABASE_URL"
+    )
+
+    # Access-token validation (ADR-0008). Public, non-secret values of the Auth0
+    # development tenant, the API and the SPA. Optional here; the API server
+    # requires all three at startup (``app.main_api``).
+    auth_issuer: str | None = Field(default=None, validation_alias="AIEL_AUTH_ISSUER")
+    auth_audience: str | None = Field(
+        default=None, validation_alias="AIEL_AUTH_AUDIENCE"
+    )
+    auth_client_id: str | None = Field(
+        default=None, validation_alias="AIEL_AUTH_CLIENT_ID"
     )
 
     @classmethod
@@ -284,6 +314,51 @@ class Settings(BaseSettings):
         database = parts.path.removeprefix("/")
         if not parts.hostname or not database or "/" in database or port == 0:
             raise _rule_error(error_type)
+        return value
+
+    @field_validator("auth_issuer")
+    @classmethod
+    def _auth_issuer_format(cls, value: str | None) -> str | None:
+        """Accept only ``https://<host>/``: the exact issuer and key-set origin.
+
+        The trusted key-set URL is derived from this value only, never from a
+        token, so the shape is strict: lowercase DNS host name (not an IP
+        address), no port, user information, path, query or fragment.
+        """
+        if value is None:
+            return None
+        prefix, suffix = "https://", "/"
+        host = value.removeprefix(prefix).removesuffix(suffix)
+        if (
+            not value.startswith(prefix)
+            or not value.endswith(suffix)
+            or len(host) > 253
+            or _AUTH_HOST_PATTERN.fullmatch(host) is None
+            or host.rsplit(".", 1)[-1].isdigit()  # an IP address, not a host name
+        ):
+            raise _rule_error("auth_issuer_format")
+        return value
+
+    @field_validator("auth_audience")
+    @classmethod
+    def _auth_audience_format(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if (
+            not value
+            or len(value) > _AUTH_AUDIENCE_MAX_LENGTH
+            or any(char.isspace() or not char.isprintable() for char in value)
+        ):
+            raise _rule_error("auth_audience_format")
+        return value
+
+    @field_validator("auth_client_id")
+    @classmethod
+    def _auth_client_id_format(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if _AUTH_CLIENT_ID_PATTERN.fullmatch(value) is None:
+            raise _rule_error("auth_client_id_format")
         return value
 
     def _production_rule_violation(self) -> str | None:

@@ -17,6 +17,9 @@ DEFAULTS = {
     "api_docs_enabled": False,
     "database_url": None,
     "migration_database_url": None,
+    "auth_issuer": None,
+    "auth_audience": None,
+    "auth_client_id": None,
 }
 
 
@@ -53,6 +56,9 @@ def test_environment_variables_are_loaded(monkeypatch: pytest.MonkeyPatch) -> No
         "api_docs_enabled": True,
         "database_url": None,
         "migration_database_url": None,
+        "auth_issuer": None,
+        "auth_audience": None,
+        "auth_client_id": None,
     }
 
 

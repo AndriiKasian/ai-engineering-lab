@@ -44,6 +44,12 @@ const API_ENVIRONMENT = {
     "postgresql+psycopg://aiel_app:not-a-secret@127.0.0.1:1/aiel_e2e",
   AIEL_MIGRATION_DATABASE_URL:
     "postgresql+psycopg://aiel_migrator:not-a-secret@127.0.0.1:1/aiel_e2e",
+  // Synthetic, reserved-domain authentication settings (required at startup,
+  // ADR-0008). No key set is fetched: GET /health is public and never
+  // authenticates, so no identity provider is contacted.
+  AIEL_AUTH_ISSUER: "https://aiel-e2e-tenant.auth.example/",
+  AIEL_AUTH_AUDIENCE: "https://api.ai-engineering-lab.example",
+  AIEL_AUTH_CLIENT_ID: "SyntheticE2eSpaClient",
 };
 
 export default defineConfig({

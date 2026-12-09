@@ -57,6 +57,7 @@ from tests.support.disposable_postgres import (
     UnsafeTestTargetError,
     require_disposable,
 )
+from tests.support.identity import AUTH_SETTINGS
 
 APP_ROLE = "aiel_app"
 MIGRATOR_ROLE = "aiel_migrator"
@@ -1164,7 +1165,9 @@ async def _get(application: FastAPI, path: str) -> httpx.Response:
 async def test_api_starts_and_serves_health_with_the_runtime_role(
     app_url: SecretStr, admin_url: SecretStr
 ) -> None:
-    application = create_app(Settings(environment="test", database_url=app_url))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=app_url)
+    )
 
     response = await _get(application, "/health")
 
@@ -1177,7 +1180,9 @@ async def test_api_starts_and_serves_health_with_the_runtime_role(
 async def test_api_session_writes_permitted_data(
     probe_schema: Config, app_url: SecretStr, migrator_url: SecretStr
 ) -> None:
-    application = create_app(Settings(environment="test", database_url=app_url))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=app_url)
+    )
 
     async def write(session: DatabaseSession) -> dict[str, str]:
         async with session.begin():
@@ -1202,7 +1207,9 @@ async def test_api_permission_error_is_sanitized(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    application = create_app(Settings(environment="test", database_url=app_url))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=app_url)
+    )
 
     async def tamper(session: DatabaseSession) -> None:
         async with session.begin():
@@ -1233,7 +1240,9 @@ async def test_api_wrong_runtime_password_is_sanitized(
         .set(password=MARKER)
         .render_as_string(hide_password=False)
     )
-    application = create_app(Settings(environment="test", database_url=wrong))
+    application = create_app(
+        Settings(environment="test", **AUTH_SETTINGS, database_url=wrong)
+    )
 
     async def probe(session: DatabaseSession) -> None:
         await session.execute(text("SELECT 1"))

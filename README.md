@@ -65,6 +65,7 @@ Run from `apps/api` with [uv](https://docs.astral.sh/uv/). Configuration is desc
 | Apply database migrations | `uv run --locked alembic upgrade head` (other commands: [Engineering Standards §3.9](docs/ENGINEERING_STANDARDS.md#39-migrations-and-schema-evolution)) |
 
 - **Startup requires `AIEL_DATABASE_URL`** (format `postgresql+psycopg://user:password@host:port/database`, with explicit user name and port). The database itself does not need to be reachable: connections are opened on first use, and `GET /health` never touches the database. Building the application or its OpenAPI document does not need the setting.
+- **Startup also requires `AIEL_AUTH_ISSUER`, `AIEL_AUTH_AUDIENCE` and `AIEL_AUTH_CLIENT_ID`** (public values of the Auth0 development tenant, API and SPA; [ADR-0008](docs/adr/0008-auth0-managed-identity-provider.md)). The identity provider is contacted only when an authenticated request arrives, so startup and `GET /health` never depend on it; tests use synthetic keys and never the hosted tenant.
 - **Migrations require `AIEL_MIGRATION_DATABASE_URL`** (same format) for every command that connects to the database; they never use `AIEL_DATABASE_URL`, and the API never runs them. Both URLs are loaded and validated by the shared settings in every process, so a malformed migration URL also stops API startup; each process connects only with its own URL. `alembic.ini` contains no credentials.
 - **Database roles:** the local stack provisions `aiel_app` (runtime: data access only) and `aiel_migrator` (owns the `aiel` schema, runs migrations); use them in `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL`, never the bootstrap superuser. Existing volumes need one explicit provisioning step: [`infra/README.md`](infra/README.md#roles-and-privileges).
 - **Unit tests** (`uv run --locked pytest`) need no database; the default run covers `tests/unit` only.
@@ -107,7 +108,7 @@ Local integration check (Node.js 24, prepared environments as above):
 
 | Step | Command |
 |---|---|
-| 1. Start the API (`apps/api`; `AIEL_DATABASE_URL` set, the database need not be reachable for `/health`) | `uv run --locked uvicorn --factory app.main_api:create_app` |
+| 1. Start the API (`apps/api`; `AIEL_DATABASE_URL` and the `AIEL_AUTH_*` settings set, neither the database nor Auth0 need be reachable for `/health`) | `uv run --locked uvicorn --factory app.main_api:create_app` |
 | 2. Start the frontend dev server (`apps/web`) | `corepack pnpm run dev` |
 | 3. Call the API through the dev proxy | `curl http://localhost:5173/health` → `{"status":"ok"}` |
 

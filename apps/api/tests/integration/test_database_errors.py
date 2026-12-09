@@ -13,6 +13,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from app.config import Settings
 from app.infrastructure.database import Database, DatabaseSession, create_database
 from app.main_api import create_app
+from tests.support.identity import AUTH_ENVIRONMENT, AUTH_SETTINGS
 from tests.support.uvicorn_runner import serve_database_error_app
 
 MARKER = "Synthetic-Secret-7f3a9c"
@@ -59,7 +60,12 @@ async def test_echoed_value_is_not_logged_or_returned_in_process(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     application = create_app(
-        Settings(environment="development", debug=True, database_url=admin_url)
+        Settings(
+            environment="development",
+            debug=True,
+            database_url=admin_url,
+            **AUTH_SETTINGS,
+        )
     )
 
     async def echo(session: DatabaseSession) -> None:
@@ -92,6 +98,7 @@ def test_uvicorn_does_not_log_or_return_values_echoed_by_postgresql(
         {
             "AIEL_ENVIRONMENT": "development",
             "AIEL_DEBUG": "true" if debug else "false",
+            **AUTH_ENVIRONMENT,
             "AIEL_DATABASE_URL": admin_url.get_secret_value(),
             "DATABASE_ERROR_APP_MARKER": MARKER,
             "UNRELATED_ERROR_APP_MARKER": UNRELATED_MARKER,
@@ -121,6 +128,7 @@ def test_uvicorn_does_not_log_or_return_connection_errors_echoed_by_postgresql(
         {
             "AIEL_ENVIRONMENT": "development",
             "AIEL_DEBUG": "true" if debug else "false",
+            **AUTH_ENVIRONMENT,
             "AIEL_DATABASE_URL": _with_database(
                 admin_url, MISSING_DATABASE
             ).get_secret_value(),

@@ -27,6 +27,7 @@ from app.infrastructure.database import (
     get_database,
 )
 from app.main_api import create_app
+from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 
@@ -43,7 +44,11 @@ def _url() -> str:
 
 
 def _settings(**overrides: Any) -> Settings:
-    values: dict[str, Any] = {"environment": "test", "database_url": SecretStr(_url())}
+    values: dict[str, Any] = {
+        "environment": "test",
+        "database_url": SecretStr(_url()),
+        **AUTH_SETTINGS,
+    }
     values.update(overrides)
     return Settings(**values)
 
