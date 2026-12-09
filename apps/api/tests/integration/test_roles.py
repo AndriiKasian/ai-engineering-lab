@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-BASELINE_REVISION = "73f479f7159c"
+HEAD_REVISION = "c80d1a7929f1"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "73f479f7159c"
+down_revision = "c80d1a7929f1"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "73f479f7159c"
+down_revision = "c80d1a7929f1"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "73f479f7159c"
+down_revision = "c80d1a7929f1"
 branch_labels = None
 depends_on = None
 
@@ -585,7 +585,7 @@ def test_roles_cannot_connect_to_other_databases(
 # --- migrations as aiel_migrator ----------------------------------------------------
 
 
-def test_migrator_applies_the_baseline_without_drift(
+def test_migrator_applies_the_migrations_without_drift(
     as_migrator: SecretStr, scripts: Path, admin_url: SecretStr
 ) -> None:
     config = _config(scripts)
@@ -593,8 +593,11 @@ def test_migrator_applies_the_baseline_without_drift(
     command.upgrade(config, "head")
     command.check(config)  # raises on drift
 
-    assert _versions(as_migrator) == [BASELINE_REVISION]
+    assert _versions(as_migrator) == [HEAD_REVISION]
     assert _schema_objects(admin_url) == [
+        (APPLICATION_SCHEMA, "pk_users", "i"),
+        (APPLICATION_SCHEMA, "uq_users_issuer_subject", "i"),
+        (APPLICATION_SCHEMA, "users", "r"),
         (VERSION_SCHEMA, "alembic_version", "r"),
         (VERSION_SCHEMA, "alembic_version_pkc", "i"),
     ]
@@ -632,6 +635,9 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("aiel_it_probe_id_seq", "S", MIGRATOR_ROLE),
         ("aiel_it_probe_pkey", "i", MIGRATOR_ROLE),
         ("ix_aiel_it_probe_label", "i", MIGRATOR_ROLE),
+        ("pk_users", "i", MIGRATOR_ROLE),
+        ("uq_users_issuer_subject", "i", MIGRATOR_ROLE),
+        ("users", "r", MIGRATOR_ROLE),
     ]
     assert columns == [("id",), ("label",), ("note",)]
 
@@ -704,8 +710,8 @@ def test_administrative_migration_fails_sanitized_and_rolls_back(
     assert caught.value.__context__ is None
     for value in (SYNTHETIC_ROLE, MIGRATOR_ROLE, as_migrator.get_secret_value()):
         assert value not in str(caught.value)
-    # One transaction per run: neither the version table, the baseline nor the
-    # partial table remains.
+    # One transaction per run: neither the version table, the earlier revisions
+    # nor the partial table remains.
     assert _schema_objects(admin_url) == []
 
 
@@ -726,7 +732,7 @@ def test_cli_migrations_with_the_migration_role(
         assert result.returncode == 0, result.stdout
         assert password not in result.stdout
     assert "No new upgrade operations detected." in check.stdout
-    assert f"{BASELINE_REVISION} (head)" in current.stdout
+    assert f"{HEAD_REVISION} (head)" in current.stdout
 
 
 def test_cli_wrong_migrator_password_is_sanitized(

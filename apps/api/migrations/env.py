@@ -16,9 +16,9 @@ Tables are created in the application schema ``aiel`` (the migration role's
 the runtime role cannot access. Both schemas come from the database provisioning
 (Task 1.3.5), not from migrations.
 
-Target metadata: ``app.infrastructure.database.base.metadata``. Import each
-module's model package below once it defines tables, so that autogeneration
-sees them.
+Target metadata: ``app.infrastructure.database.base.metadata``. Each module's
+model package is imported below, so that autogeneration and ``alembic check``
+see its tables.
 """
 
 from logging.config import fileConfig
@@ -26,6 +26,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import Connection
 
+# Model packages of the modules: importing them registers their tables.
+import app.modules.identity.infrastructure.models  # noqa: F401
 from app.infrastructure.database.base import metadata
 from app.infrastructure.database.migrations import (
     MIGRATION_DIALECT,
@@ -34,8 +36,6 @@ from app.infrastructure.database.migrations import (
     require_application_schema,
     run_online_migrations,
 )
-
-# Model packages of the modules are imported here once they exist.
 
 config = context.config
 reject_configured_url(config)

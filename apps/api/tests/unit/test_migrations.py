@@ -54,6 +54,7 @@ from app.infrastructure.database.migrations import (
     run_online_migrations,
 )
 from app.main_api import create_app
+from app.modules.identity.infrastructure.models import User
 from tests.support.alembic_runner import (
     ALEMBIC_INI,
     prepare_isolated_project,
@@ -72,6 +73,8 @@ UNREACHABLE_URL = (
 )
 RUNTIME_URL = f"postgresql+psycopg://aiel_app:{MARKER}@127.0.0.1:1/aiel"
 BASELINE_REVISION = "73f479f7159c"
+USERS_REVISION = "c80d1a7929f1"
+HEAD_REVISION = USERS_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -282,14 +285,18 @@ def test_database_url_in_alembic_configuration_is_refused_unread() -> None:
     _assert_safe(caught.value)
 
 
-def test_migration_history_has_one_baseline_root_and_head() -> None:
+def test_migration_history_is_linear_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
-    assert script.get_heads() == [BASELINE_REVISION]
+    assert script.get_heads() == [HEAD_REVISION]
     assert script.get_bases() == [BASELINE_REVISION]
-    revisions = list(script.walk_revisions())
-    assert [revision.revision for revision in revisions] == [BASELINE_REVISION]
-    assert revisions[0].down_revision is None
+    revisions = list(script.walk_revisions())  # newest first
+    assert [revision.revision for revision in revisions] == [
+        USERS_REVISION,
+        BASELINE_REVISION,
+    ]
+    assert revisions[0].down_revision == BASELINE_REVISION
+    assert revisions[1].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -298,8 +305,9 @@ def test_migration_history_has_one_baseline_root_and_head() -> None:
 def test_declarative_base_uses_the_shared_metadata() -> None:
     assert Base.metadata is metadata
     assert dict(metadata.naming_convention) == NAMING_CONVENTION
-    # No application tables are defined yet (no speculative models).
-    assert metadata.tables == {}
+    # Only the tables of the model packages that migrations/env.py imports.
+    assert set(metadata.tables) == {"users"}
+    assert metadata.tables["users"] is User.__table__
 
 
 def test_naming_convention_names_every_constraint() -> None:
@@ -519,9 +527,13 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
     heads = run_alembic(project, ["heads"], {})
 
     assert history.returncode == 0, history.stdout
-    assert f"<base> -> {BASELINE_REVISION} (head), baseline" in history.stdout
+    assert f"<base> -> {BASELINE_REVISION}, baseline" in history.stdout
+    assert (
+        f"{BASELINE_REVISION} -> {USERS_REVISION} (head), create identity users"
+        in history.stdout
+    )
     assert heads.returncode == 0, heads.stdout
-    assert heads.stdout.strip() == f"{BASELINE_REVISION} (head)"
+    assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"
 
 
 def test_cli_offline_sql_needs_no_url(project: Path) -> None:
@@ -536,6 +548,13 @@ def test_cli_offline_sql_needs_no_url(project: Path) -> None:
         f"VALUES ('{BASELINE_REVISION}')"
     )
     assert insert in result.stdout
+    # Rendering is deterministic and needs no database: the users table and the
+    # runtime restriction (ADR-0007) are part of the rendered SQL.
+    assert "CREATE TABLE users (" in result.stdout
+    assert "REVOKE UPDATE, DELETE ON users FROM aiel_app;" in result.stdout
+    assert run_alembic(project, ["upgrade", "head", "--sql"], {}).stdout == (
+        result.stdout
+    )
 
 
 @pytest.mark.parametrize("command", [["upgrade", "head"], ["current"], ["check"]])
@@ -613,9 +632,7 @@ def test_new_revisions_follow_the_template_and_lint_rules(project: Path) -> None
     ]
     assert len(created) == 1
     source = created[0].read_text(encoding="utf-8")
-    assert f'down_revision: str | Sequence[str] | None = "{BASELINE_REVISION}"' in (
-        source
-    )
+    assert f'down_revision: str | Sequence[str] | None = "{HEAD_REVISION}"' in (source)
     lint = subprocess.run(  # noqa: S603
         [sys.executable, "-m", "ruff", "check", "--no-cache", str(created[0])],
         capture_output=True,
