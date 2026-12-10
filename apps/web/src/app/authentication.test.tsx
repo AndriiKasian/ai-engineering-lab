@@ -16,7 +16,8 @@ import {
   vi,
 } from "vitest";
 
-import { AuthActionsProvider } from "@/features/auth";
+import { AuthActionsProvider, CurrentUserProvider } from "@/features/auth";
+import { jsonResponse, stubApi, SYNTHETIC_USER_ID } from "@/testing/api";
 import {
   loginWithRedirect,
   logout,
@@ -40,7 +41,9 @@ function renderAt(path: string) {
   routers.push(router);
   render(
     <AuthActionsProvider>
-      <RouterProvider router={router} />
+      <CurrentUserProvider>
+        <RouterProvider router={router} />
+      </CurrentUserProvider>
     </AuthActionsProvider>,
   );
   return router;
@@ -64,11 +67,13 @@ function deferred() {
 
 beforeEach(() => {
   resetAuth0();
+  stubApi();
   consoleError = vi.spyOn(console, "error");
   consoleWarn = vi.spyOn(console, "warn");
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   for (const router of routers.splice(0)) {
     router.dispose();
@@ -347,5 +352,132 @@ describe("authentication errors", () => {
       name: "Sign-in could not be completed",
     });
     expect(router.state.location.search).toBe("?view=compact");
+  });
+});
+
+describe("application identity", () => {
+  it("keeps the Workspace hidden until the application user is loaded", async () => {
+    let respond: (response: Response) => void = () => undefined;
+    stubApi(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    renderAt("/workspace");
+
+    expect(await screen.findByText("Loading your workspace…")).toBeDefined();
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    // Signed in with the SDK already: the header offers sign-out.
+    expect(header().getByRole("button", { name: "Sign out" })).toBeDefined();
+
+    await act(async () => {
+      respond(jsonResponse({ user_id: SYNTHETIC_USER_ID }));
+      await Promise.resolve();
+    });
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    // The internal identifier is not displayed.
+    expect(document.body.textContent).not.toContain(SYNTHETIC_USER_ID);
+  });
+
+  it("asks for an interactive sign-in after a 401, without redirecting by itself", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi(() =>
+      jsonResponse({ detail: "Invalid access token" }, 401),
+    );
+    renderAt("/workspace");
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Your session has expired",
+      }),
+    ).toBeDefined();
+    expect(loginWithRedirect).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain("Invalid access token");
+
+    await user.click(page().getByRole("button", { name: "Sign in again" }));
+    expect(loginWithRedirect).toHaveBeenCalledExactlyOnceWith({
+      appState: { returnTo: "/workspace" },
+    });
+  });
+
+  it("reports an unavailable backend without claiming a signed-out session", async () => {
+    const user = userEvent.setup();
+    const responses = [
+      jsonResponse(
+        { detail: "Authentication is temporarily unavailable" },
+        503,
+      ),
+      jsonResponse({ user_id: SYNTHETIC_USER_ID }),
+    ];
+    const fetchMock = stubApi(() => responses.shift() ?? jsonResponse({}, 500));
+    renderAt("/workspace");
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "The workspace is temporarily unavailable",
+      }),
+    ).toBeDefined();
+    expect(header().getByRole("button", { name: "Sign out" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.click(page().getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [() => jsonResponse({}, 500), "The workspace could not be loaded", true],
+    [
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      "The server could not be reached",
+      true,
+    ],
+    [() => jsonResponse({}, 403), "Access to the workspace was denied", false],
+  ] as const)(
+    "shows a specific failure with the right recovery (%#)",
+    async (handler, title, retryable) => {
+      stubApi(handler);
+      renderAt("/workspace");
+
+      expect(
+        await screen.findByRole("heading", { level: 1, name: title }),
+      ).toBeDefined();
+      expect(screen.queryByText("No conversations yet")).toBeNull();
+      expect(page().queryByRole("button", { name: "Try again" }) !== null).toBe(
+        retryable,
+      );
+      expect(page().queryByRole("button", { name: /sign in/i })).toBeNull();
+    },
+  );
+
+  it("removes the Workspace when the SDK session ends", async () => {
+    stubApi();
+    renderAt("/workspace");
+    await screen.findByRole("heading", { level: 1, name: "Workspace" });
+
+    act(() => {
+      setAuth0({ isAuthenticated: false });
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Sign in to open your workspace",
+      }),
+    ).toBeDefined();
+    expect(screen.queryByText("No conversations yet")).toBeNull();
   });
 });

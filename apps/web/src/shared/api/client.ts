@@ -81,7 +81,7 @@ function apiOrigin(baseUrl: string): string {
   return url.origin;
 }
 
-/** Create a typed API client. */
+/** Create a typed API client for public requests: no credentials are sent. */
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = apiOrigin(options.baseUrl ?? defaultApiBaseUrl());
   return createClient<paths>(
@@ -89,4 +89,97 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ? { baseUrl }
       : { baseUrl, fetch: options.fetch },
   );
+}
+
+/**
+ * Supplies an access token for one request (Task 2.4.3). The API layer knows
+ * nothing about how it is obtained; the application passes the Auth0 SDK's
+ * `getAccessTokenSilently`. It must reject when no token is available, with an
+ * `AccessTokenError` when it can say whether interactive sign-in is required.
+ */
+export type AccessTokenProvider = () => Promise<string>;
+
+/**
+ * No access token could be obtained, so the request was not sent. The message
+ * is fixed: no provider detail or token is ever included.
+ */
+export class AccessTokenError extends Error {
+  override readonly name = "AccessTokenError";
+
+  /** True when only an interactive sign-in can provide a new token. */
+  readonly interactionRequired: boolean;
+
+  constructor(interactionRequired: boolean) {
+    super("No access token is available; the request was not sent");
+    this.interactionRequired = interactionRequired;
+  }
+}
+
+/**
+ * The request's destination is not the client's API origin, so it was not
+ * sent and no token was requested.
+ */
+export class UnexpectedDestinationError extends Error {
+  override readonly name = "UnexpectedDestinationError";
+
+  constructor() {
+    super("Authenticated requests go only to the configured API origin");
+  }
+}
+
+export interface AuthenticatedApiClientOptions extends ApiClientOptions {
+  readonly getAccessToken: AccessTokenProvider;
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw signal.reason;
+  }
+}
+
+/**
+ * Create a typed API client for private requests (Task 2.4.3, ADR-0008).
+ *
+ * Each request obtains a token from `getAccessToken` just before it is sent and
+ * carries it as `Authorization: Bearer`; nothing caches or stores the token.
+ * Containment, checked on the final request openapi-fetch prepares (after any
+ * per-request `baseUrl`, header or middleware):
+ * - only requests to the client's API origin are sent; anything else rejects
+ *   with `UnexpectedDestinationError` before a token is requested;
+ * - redirects are refused (`redirect: "error"`), so the token never follows a
+ *   redirect to another URL;
+ * - a token-provider failure rejects with `AccessTokenError` and nothing is sent.
+ *
+ * Cancellation: an aborted signal, before or while the token is obtained,
+ * rejects with the signal's reason (an `AbortError`) and nothing is sent; an
+ * abort during the request rejects as `fetch` does. Network failures reject
+ * with `fetch`'s `TypeError`. HTTP statuses are results, as for public calls.
+ */
+export function createAuthenticatedApiClient(
+  options: AuthenticatedApiClientOptions,
+): ApiClient {
+  const origin = apiOrigin(options.baseUrl ?? defaultApiBaseUrl());
+  const send: ApiFetch = options.fetch ?? ((...args) => fetch(...args));
+  const { getAccessToken } = options;
+
+  const authenticatedFetch: ApiFetch = async (request, ...rest) => {
+    if (new URL(request.url).origin !== origin) {
+      throw new UnexpectedDestinationError();
+    }
+    throwIfAborted(request.signal);
+    let token: string;
+    try {
+      token = await getAccessToken();
+    } catch (error) {
+      throw error instanceof AccessTokenError
+        ? error
+        : new AccessTokenError(false);
+    }
+    throwIfAborted(request.signal);
+    const headers = new Headers(request.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return send(new Request(request, { headers, redirect: "error" }), ...rest);
+  };
+
+  return createClient<paths>({ baseUrl: origin, fetch: authenticatedFetch });
 }

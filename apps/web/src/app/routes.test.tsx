@@ -15,7 +15,8 @@ import {
   vi,
 } from "vitest";
 
-import { AuthActionsProvider } from "@/features/auth";
+import { AuthActionsProvider, CurrentUserProvider } from "@/features/auth";
+import { stubApi } from "@/testing/api";
 import { resetAuth0 } from "@/testing/auth0";
 
 import { routes } from "./routes";
@@ -32,7 +33,9 @@ function renderAt(path: string, routeObjects: RouteObject[] = routes) {
   routers.push(router);
   render(
     <AuthActionsProvider>
-      <RouterProvider router={router} />
+      <CurrentUserProvider>
+        <RouterProvider router={router} />
+      </CurrentUserProvider>
     </AuthActionsProvider>,
   );
   return router;
@@ -56,10 +59,12 @@ function withFailingRoute(): RouteObject[] {
 
 beforeEach(() => {
   resetAuth0();
+  stubApi();
   consoleError = vi.spyOn(console, "error");
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   // Unmount first, then dispose the routers the unmounted trees used. File-level
   // hooks run before the global cleanup in vitest.setup.ts, so call it here.
   cleanup();
