@@ -45,11 +45,21 @@ vi.mock("react-router", async (importOriginal) => {
   };
 });
 
+// Synthetic configuration on a reserved domain; no tenant is contacted.
+const AUTH_ENVIRONMENT = {
+  VITE_AUTH0_DOMAIN: "aiel-test-tenant.auth.example",
+  VITE_AUTH0_CLIENT_ID: "SyntheticSpaClient0001",
+  VITE_AUTH0_AUDIENCE: "https://api.ai-engineering-lab.example",
+};
+
 describe("bootstrap", () => {
   let consoleError: MockInstance<typeof console.error>;
 
   beforeEach(() => {
     vi.resetModules();
+    for (const [name, value] of Object.entries(AUTH_ENVIRONMENT)) {
+      vi.stubEnv(name, value);
+    }
     window.history.replaceState(null, "", "/");
     consoleError = vi.spyOn(console, "error");
   });
@@ -68,6 +78,7 @@ describe("bootstrap", () => {
     expect(document.getElementById("root")?.childElementCount ?? 0).toBe(0);
     document.body.replaceChildren();
     window.history.replaceState(null, "", "/");
+    vi.unstubAllEnvs();
     // No act() warnings or React errors were logged.
     expect(consoleError).not.toHaveBeenCalled();
   });
@@ -88,6 +99,32 @@ describe("bootstrap", () => {
     expect(container.querySelector("main")).not.toBeNull();
     expect(roots).toHaveLength(1);
     expect(routers).toHaveLength(1);
+  });
+
+  it("shows a configuration error, naming variables but no values", async () => {
+    vi.stubEnv("VITE_AUTH0_CLIENT_ID", "invalid client id");
+    vi.stubEnv("VITE_AUTH0_AUDIENCE", "");
+    const container = document.createElement("div");
+    container.id = "root";
+    document.body.append(container);
+
+    await act(async () => {
+      await import("./main");
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Application not configured",
+      }),
+    ).toBeDefined();
+    expect(container.textContent).not.toContain("VITE_");
+    expect(routers).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      "Authentication is not configured: missing or invalid " +
+        "VITE_AUTH0_CLIENT_ID, VITE_AUTH0_AUDIENCE",
+    );
+    consoleError.mockClear(); // the expected log, checked above
   });
 
   it("fails clearly when #root is missing", async () => {

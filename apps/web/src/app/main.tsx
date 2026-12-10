@@ -3,18 +3,44 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
+import { AuthConfigError, readAuthConfig } from "@/shared/config";
+
 import "./index.css";
+import { AuthProvider } from "./AuthProvider";
+import { ConfigurationErrorPage } from "./ConfigurationErrorPage";
 import { routes } from "./routes";
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {
   throw new Error("Root element #root not found");
 }
+const root = createRoot(rootElement);
 
-const router = createBrowserRouter(routes);
+let authConfig;
+try {
+  authConfig = readAuthConfig();
+} catch (error) {
+  if (!(error instanceof AuthConfigError)) {
+    throw error;
+  }
+  // Names of the variables only, never their values.
+  console.error(error.message);
+}
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-);
+if (authConfig === undefined) {
+  root.render(
+    <StrictMode>
+      <ConfigurationErrorPage />
+    </StrictMode>,
+  );
+} else {
+  // The authentication provider wraps the router (Architecture §6.2).
+  const router = createBrowserRouter(routes);
+  root.render(
+    <StrictMode>
+      <AuthProvider config={authConfig}>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </StrictMode>,
+  );
+}

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Decision status | Accepted |
-| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09) |
+| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09); D2 clarified and scopes specified in the Task 2.4.1 review (2026-12-10) |
 | Date | 2026-12-09 |
 | Related | [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries) · [Architecture §11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Tech Stack §9](../TECH_STACK.md#9-authentication) · [Security T01, T06, T12, T26](../SECURITY.md#8-threats-controls-and-verification) · [ADR-0007](0007-database-roles-schemas-and-privilege-ownership.md) · [Project Status — Block 2.1](../PROJECT_STATUS.md#stage-2--identity--access) |
 
@@ -51,6 +51,13 @@ Supabase Auth was the candidate. The developer rejected it because of its free-t
 - Bearer tokens in the `Authorization` header reduce CSRF exposure but do not make CSRF universally inapplicable; any cookie-based or browser-ambient credential introduced later needs its own CSRF analysis.
 - Routine CI never depends on hosted Auth0 availability, real credentials or paid operations. Real hosted verification happens at the relevant integration checkpoint, not after every backend block.
 - Stage 2 implements quota foundations; Stage 3 implements atomic reservation and reconciliation before any paid LLM invocation.
+
+### Clarification (Task 2.4.1 review, 2026-12-10)
+
+D2 is unchanged and stays in force: the SDK's in-memory cache with Refresh Token Rotation, no `localStorage` persistence, no custom domain. The developer approved two details D2 and D4 left open:
+
+- **Session restoration:** `useRefreshTokensFallback: true`. When no refresh token is in memory — after a full page reload, which clears the in-memory cache — the official SDK may attempt silent authentication through its hidden-iframe fallback (`prompt=none`) against the tenant's session. This depends on the browser's cookie policy and on an existing Auth0 session, so seamless session restoration is not guaranteed; browsers that block third-party cookies still need an interactive login. Interactive recovery belongs to Task 2.4.2. No automatic redirect loop and no custom session-restoration mechanism is introduced.
+- **Scopes:** only `openid` and `offline_access` (the latter for Refresh Token Rotation). `profile` and `email` are not requested: the application needs neither names, avatars nor email addresses, and email is never used for identity (D9).
 
 ## Alternatives considered
 

@@ -52,6 +52,17 @@ const API_ENVIRONMENT = {
   AIEL_AUTH_CLIENT_ID: "SyntheticE2eSpaClient",
 };
 
+// Synthetic, reserved-domain Auth0 configuration for the production build and
+// the development server (Task 2.4.1). Explicit process variables take
+// precedence over a developer's apps/web/.env.local, so the real tenant is never
+// configured in these tests. Nothing is fetched from it: without a login the
+// SDK contacts no tenant on page load.
+const WEB_ENVIRONMENT = {
+  VITE_AUTH0_DOMAIN: "aiel-e2e-tenant.auth.example",
+  VITE_AUTH0_CLIENT_ID: "SyntheticE2eSpaClient",
+  VITE_AUTH0_AUDIENCE: "https://api.ai-engineering-lab.example",
+};
+
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./.e2e/results",
@@ -89,6 +100,7 @@ export default defineConfig({
       command:
         "corepack pnpm exec vite build --outDir .e2e/dist --emptyOutDir && " +
         `corepack pnpm exec vite preview --outDir .e2e/dist --host 127.0.0.1 --port ${PORT.toString()} --strictPort`,
+      env: WEB_ENVIRONMENT,
       url: BASE_URL,
       reuseExistingServer: false,
       timeout: 120_000,
@@ -98,6 +110,7 @@ export default defineConfig({
     },
     {
       command: `corepack pnpm exec vite --host 127.0.0.1 --port ${DEV_PORT.toString()} --strictPort`,
+      env: WEB_ENVIRONMENT,
       url: DEV_URL,
       reuseExistingServer: false,
       timeout: 60_000,

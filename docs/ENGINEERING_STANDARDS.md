@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
-| Version | 1.19 |
-| Last updated | 2026-12-09 |
+| Version | 1.20 |
+| Last updated | 2026-12-10 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -42,6 +42,8 @@ The approved dependency rules ([Architecture §5.2](ARCHITECTURE.md#52-dependenc
 - No circular dependencies.
 - Feature-to-feature imports are kept to a minimum; composition happens in `app`.
 - Network access goes only through `shared/api` (generated client and SSE client). Ad-hoc `fetch` calls in features are prohibited. The typed client exists since Task 1.5.3 (`createApiClient` from `@/shared/api`, [§4.4](#44-contracts)); the SSE client does not exist yet.
+- **Exception (Task 2.4.1):** the approved Auth0 SDK (`@auth0/auth0-react`) communicates with the identity provider itself (authorize redirect, token endpoint). Application code never calls the identity provider directly and never stores tokens itself.
+- Public frontend configuration comes only from `VITE_*` variables read and validated in `@/shared/config`. Vite substitutes them at build time (or when the dev server compiles a module); the browser validates the embedded values at startup. They are not runtime configuration: changing one requires a rebuild. Every `VITE_*` value is embedded in the bundle and is public: never a secret, credential or client secret. A sanitized `apps/web/.env.example` documents each variable; local values live in the git-ignored `apps/web/.env.local`. Configuration errors name variables, never values.
 
 ### 2.3 State ownership
 

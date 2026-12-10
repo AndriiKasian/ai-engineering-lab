@@ -110,10 +110,10 @@ Local integration check (Node.js 24, prepared environments as above):
 | Step | Command |
 |---|---|
 | 1. Start the API (`apps/api`; `AIEL_DATABASE_URL` and the `AIEL_AUTH_*` settings set, neither the database nor Auth0 need be reachable for `/health`) | `uv run --locked uvicorn --factory app.main_api:create_app` |
-| 2. Start the frontend dev server (`apps/web`) | `corepack pnpm run dev` |
+| 2. Start the frontend dev server (`apps/web`; `apps/web/.env.local` created from `.env.example`) | `corepack pnpm run dev` |
 | 3. Call the API through the dev proxy | `curl http://localhost:5173/health` → `{"status":"ok"}` |
 
-The dev server proxies only `/health` and `/api/v1/*`, unchanged, to `http://127.0.0.1:8000`. The production build contains no proxy: production hosting must route `/health` and `/api/v1/*` to the API on the application's origin (Stage 10).
+The frontend requires `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID` and `VITE_AUTH0_AUDIENCE` in the git-ignored `apps/web/.env.local` (template: `apps/web/.env.example`; public values matching the backend's `AIEL_AUTH_*` settings); without them it shows a configuration error. Use `http://localhost:5173` for local authentication. The dev server proxies only `/health` and `/api/v1/*`, unchanged, to `http://127.0.0.1:8000`. The production build contains no proxy: production hosting must route `/health` and `/api/v1/*` to the API on the application's origin (Stage 10).
 
 Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contracts) · [Architecture §5.4](docs/ARCHITECTURE.md#54-api-contract-integration).
 
