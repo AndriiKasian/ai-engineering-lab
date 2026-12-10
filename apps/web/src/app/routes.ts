@@ -1,5 +1,7 @@
 import { redirect, type RouteObject } from "react-router";
 
+import { RequireAuth } from "@/features/auth";
+
 import { AppShell } from "./AppShell";
 import { NotFoundPage } from "./NotFoundPage";
 import { RootErrorBoundary } from "./RootErrorBoundary";
@@ -13,6 +15,12 @@ import { WorkspacePage } from "./WorkspacePage";
 // Two error boundaries: the top-level route's boundary handles failures of the
 // shell itself and renders without it; the pathless content route's boundary
 // handles errors of route content inside the shell (its Outlet).
+//
+// The private Workspace is wrapped in RequireAuth (Task 2.4.2), a pathless
+// layout route that renders it only for an authenticated session; Not Found
+// stays public. The index redirect keeps the query, because Auth0 returns to
+// the application's origin with the authorization response (`code`, `state`)
+// in it, and the SDK reads it from the address after the redirect.
 export const routes: RouteObject[] = [
   {
     id: "root",
@@ -24,8 +32,15 @@ export const routes: RouteObject[] = [
         id: "content",
         ErrorBoundary: RouteErrorBoundary,
         children: [
-          { index: true, loader: () => redirect("/workspace") },
-          { path: "workspace", Component: WorkspacePage },
+          {
+            index: true,
+            loader: ({ request }) =>
+              redirect(`/workspace${new URL(request.url).search}`),
+          },
+          {
+            Component: RequireAuth,
+            children: [{ path: "workspace", Component: WorkspacePage }],
+          },
           { path: "*", Component: NotFoundPage },
         ],
       },

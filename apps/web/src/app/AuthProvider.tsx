@@ -1,6 +1,7 @@
-import { Auth0Provider } from "@auth0/auth0-react";
+import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import type { ReactNode } from "react";
 
+import { AuthActionsProvider } from "@/features/auth";
 import type { AuthConfig } from "@/shared/config";
 
 /** Requested scopes: the minimum for login and Refresh Token Rotation. */
@@ -8,6 +9,11 @@ const AUTH_SCOPE = "openid offline_access";
 
 interface AuthProviderProps {
   readonly config: AuthConfig;
+  /**
+   * Called after a successful login callback with the SDK's `appState`; it
+   * must leave the callback address (main.tsx navigates the router there).
+   */
+  readonly onRedirectCallback: (appState: AppState | undefined) => void;
   readonly children: ReactNode;
 }
 
@@ -38,7 +44,11 @@ interface AuthProviderProps {
  * Nothing is fetched while no login has happened: the SDK contacts the tenant
  * on mount only after a login (marker cookie) or on a login callback.
  */
-export function AuthProvider({ config, children }: AuthProviderProps) {
+export function AuthProvider({
+  config,
+  onRedirectCallback,
+  children,
+}: AuthProviderProps) {
   return (
     <Auth0Provider
       domain={config.domain}
@@ -51,8 +61,9 @@ export function AuthProvider({ config, children }: AuthProviderProps) {
       cacheLocation="memory"
       useRefreshTokens
       useRefreshTokensFallback
+      onRedirectCallback={onRedirectCallback}
     >
-      {children}
+      <AuthActionsProvider>{children}</AuthActionsProvider>
     </Auth0Provider>
   );
 }

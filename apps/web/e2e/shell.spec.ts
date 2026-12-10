@@ -1,7 +1,10 @@
 // Browser smoke tests of the application shell (Task 1.6.2) in real Chromium,
 // against the production build. The detailed behavior is covered by the
 // component tests (src/app/*.test.tsx); these confirm that the built
-// application routes, renders and responds in a browser.
+// application routes, renders and responds in a browser. Since Task 2.4.2 the
+// Workspace requires a session: these tests run signed out, where the shell
+// and navigation are public and the Workspace shows the sign-in prompt
+// (signed-in flows: auth.spec.ts).
 import { expect, test } from "@playwright/test";
 
 const UNAVAILABLE = [
@@ -10,7 +13,7 @@ const UNAVAILABLE = [
   "Evaluations",
 ];
 
-test("redirects / to the Workspace inside the application shell", async ({
+test("redirects / to the guarded Workspace inside the application shell", async ({
   page,
 }) => {
   await page.goto("/");
@@ -19,7 +22,14 @@ test("redirects / to the Workspace inside the application shell", async ({
   await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Workspace" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Sign in to open your workspace",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("No conversations yet")).toHaveCount(0);
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Sign in" }),
   ).toBeVisible();
 
   const nav = page.getByRole("navigation", { name: "Primary" });
@@ -45,10 +55,11 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
 
   // Fresh page, so that keyboard focus starts at the top of the document.
   await page.goto("/workspace");
-  // Keyboard: Tab reaches the skip link, the sidebar toggle and the Workspace
-  // link, then leaves the page; it never focuses an unavailable entry.
+  // Keyboard: Tab reaches the skip link, the sidebar toggle, the header's
+  // sign-in, the Workspace link and the page's sign-in, then leaves the page;
+  // it never focuses an unavailable entry.
   const focused: string[] = [];
-  for (let step = 0; step < 4; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Tab");
     focused.push(
       await page.evaluate(() => {
@@ -63,7 +74,9 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
   expect(focused).toEqual([
     "Skip to main content",
     "Toggle sidebar",
+    "Sign in",
     "Workspace",
+    "Sign in",
     "(page)",
   ]);
 });
@@ -81,7 +94,10 @@ test("shows Not Found inside the shell and links back to the Workspace", async (
   await page.getByRole("link", { name: "Go to the workspace" }).click();
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Workspace" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Sign in to open your workspace",
+    }),
   ).toBeVisible();
 });
 

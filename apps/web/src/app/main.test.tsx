@@ -83,7 +83,7 @@ describe("bootstrap", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("mounts the router into #root and redirects to /workspace", async () => {
+  it("mounts the router inside the real Auth0 provider and guards /workspace", async () => {
     const container = document.createElement("div");
     container.id = "root";
     document.body.append(container);
@@ -92,9 +92,16 @@ describe("bootstrap", () => {
       await import("./main");
     });
 
+    // The real SDK starts without a session: the Workspace stays hidden behind
+    // the sign-in prompt, and the header offers sign-in.
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Sign in to open your workspace",
+      }),
     ).toBeDefined();
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
     expect(window.location.pathname).toBe("/workspace");
     expect(container.querySelector("main")).not.toBeNull();
     expect(roots).toHaveLength(1);

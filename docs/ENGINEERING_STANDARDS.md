@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
-| Version | 1.20 |
+| Version | 1.21 |
 | Last updated | 2026-12-10 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -302,10 +302,12 @@ The same container checks run again before every provisioning re-run. Failures a
 | API contract | `corepack pnpm run contract:check`; `corepack pnpm --filter @aiel/api-contract --fail-if-no-match run typecheck` | Prepared environments ([§4.4](#44-contracts)) | Writes nothing |
 
 **Browser smoke tests** (`apps/web/e2e/`, Playwright with real Chromium in new headless mode, production build). They check:
-- the `/` → `/workspace` redirect inside the shell;
+- the `/` → `/workspace` redirect inside the shell, signed out: the Workspace shows the sign-in prompt (Task 2.4.2);
 - that unavailable sections are not interactive (no `href`, a real click does not navigate, Tab skips them);
 - Not Found inside the shell, with its link back;
 - the mobile drawer at 390 × 844 opening and closing with Escape, with focus returned.
+
+**Authentication tests** (Task 2.4.2). `e2e/auth.spec.ts` runs the real application and Auth0 SDK in Chromium against a **test-owned simulation of the synthetic tenant** (`e2e/support/syntheticTenant.ts`): Playwright routes the reserved E2E domain, answers `/authorize` (code with the request's `state`; `login_required` by `postMessage` for silent authentication), checks the PKCE verifier at `/oauth/token`, returns unsigned synthetic tokens and handles `/v2/logout`. It covers sign-in, the guarded Workspace, sign-out and a reload without a tenant session. Component tests replace the SDK with the stand-in `src/testing/auth0.ts` (`vi.mock("@auth0/auth0-react", () => import("@/testing/auth0"))`), which is never imported by application code. There is no authentication bypass or test flag in the application.
 
 They confirm the built application in a browser and do not repeat the component tests. Timeouts are bounded: 15 s per test, 5 s per assertion and action, 10 s per navigation, 120 s for server start, 5 minutes per run. `retries: 0` and `forbidOnly`.
 

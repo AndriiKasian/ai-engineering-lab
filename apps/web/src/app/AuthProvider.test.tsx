@@ -65,7 +65,7 @@ describe("AuthProvider", () => {
 
   it("starts anonymous without contacting the tenant or storing anything", async () => {
     render(
-      <AuthProvider config={CONFIG}>
+      <AuthProvider config={CONFIG} onRedirectCallback={() => undefined}>
         <SessionProbe />
       </AuthProvider>,
     );
@@ -84,7 +84,7 @@ describe("AuthProvider", () => {
     // in-memory cache, and with it the refresh token, is empty.
     document.cookie = `auth0.${CONFIG.clientId}.is.authenticated=true; path=/`;
     render(
-      <AuthProvider config={CONFIG}>
+      <AuthProvider config={CONFIG} onRedirectCallback={() => undefined}>
         <SessionProbe />
       </AuthProvider>,
     );
@@ -138,7 +138,7 @@ describe("AuthProvider", () => {
   it("starts Universal Login with the Authorization Code Flow, PKCE and the API audience", async () => {
     let authorizeUrl: string | undefined;
     render(
-      <AuthProvider config={CONFIG}>
+      <AuthProvider config={CONFIG} onRedirectCallback={() => undefined}>
         <SessionProbe
           onLogin={(url) => {
             authorizeUrl = url;

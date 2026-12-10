@@ -1,5 +1,6 @@
 import { BrainCircuit, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
+import { AccountControl } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 
@@ -12,7 +13,8 @@ interface AppHeaderProps {
   onToggleSidebar: () => void;
 }
 
-// The single banner landmark: navigation controls and the one wordmark.
+// The single banner landmark: navigation controls, the one wordmark and the
+// account control (Task 2.4.2) at the end.
 export function AppHeader({
   sidebarId,
   sidebarExpanded,
@@ -39,6 +41,9 @@ export function AppHeader({
         <span className="text-sm font-semibold tracking-tight">
           AI Engineering Lab
         </span>
+      </div>
+      <div className="ml-auto flex items-center">
+        <AccountControl />
       </div>
     </header>
   );

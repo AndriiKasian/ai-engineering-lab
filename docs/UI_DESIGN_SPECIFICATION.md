@@ -5,7 +5,7 @@
 | Purpose | Canonical visual direction, application shell, navigation and screen composition for the web application |
 | Status | **Approved / Accepted** — visual direction approved by the developer and project architect, review questions resolved, final architectural acceptance (all 2026-12-07) |
 | Version | 1.1 |
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-10 |
 | Supersedes | Private design handoff v1.0 (2026-12-07), incorporated here with the approved architectural clarifications |
 | Related | [Project Brief §4](PROJECT_BRIEF.md#4-core-product-capabilities) · [Architecture §5](ARCHITECTURE.md#5-frontend-architecture) · [Tech Stack §2](TECH_STACK.md#2-frontend) · [Engineering Standards §2](ENGINEERING_STANDARDS.md#2-frontend-standards) · [Security](SECURITY.md) · [ADR-0006](adr/0006-model-registry-and-routing.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -23,7 +23,7 @@ Every element is labeled with one of the following:
 | **IL** — illustrative | Sample content in the reference images (names, numbers, models, documents, results); never shipped as data |
 | **UN** — unsupported | Shown in the reference images but not approved; must not be built or implied |
 
-Implementation status (2026-12-08, Block 1.4 completed): the design tokens and typography (§3), the application shell and primary navigation with three visibly unavailable destinations (§4), the honest Workspace empty state, and the shell's loading and error states are implemented (Task 1.4.3, measured as [TB-004](benchmarks/results/TB-004-R001.md)). Section content (Workspace conversation, Documents & Collections, Agent Research, Evaluations) is not implemented.
+Implementation status (2026-12-08, Block 1.4 completed): the design tokens and typography (§3), the application shell and primary navigation with three visibly unavailable destinations (§4), the honest Workspace empty state, and the shell's loading and error states are implemented (Task 1.4.3, measured as [TB-004](benchmarks/results/TB-004-R001.md)). Section content (Workspace conversation, Documents & Collections, Agent Research, Evaluations) is not implemented. Since Task 2.4.2 (completed 2026-12-10) the header ends with the account control (§4: "Sign in" or "Sign out", no profile data), and the Workspace shows a sign-in prompt, a session check or an error state until a session exists ([Architecture §6.2](ARCHITECTURE.md#62-authentication-and-authorization-boundaries)); no design change.
 
 ## 2. Visual references
 

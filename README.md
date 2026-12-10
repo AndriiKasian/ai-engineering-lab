@@ -119,7 +119,7 @@ Details: [Engineering Standards §4.4](docs/ENGINEERING_STANDARDS.md#44-contract
 
 ## Frontend tests
 
-From `apps/web` under Node.js 24: `corepack pnpm run test` (Vitest component tests) and `corepack pnpm run test:e2e` (Playwright browser smoke tests against the production build, plus the browser-to-API test against a test-owned FastAPI on port 8000; install Chromium once with `corepack pnpm exec playwright install chromium`, and prepare `apps/api` with `uv sync --locked`). Commands, requirements and diagnostics: [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
+From `apps/web` under Node.js 24: `corepack pnpm run test` (Vitest component tests) and `corepack pnpm run test:e2e` (Playwright browser smoke tests against the production build, the authentication flows against a test-owned simulation of the synthetic Auth0 tenant, plus the browser-to-API test against a test-owned FastAPI on port 8000; install Chromium once with `corepack pnpm exec playwright install chromium`, and prepare `apps/api` with `uv sync --locked`). Commands, requirements and diagnostics: [Engineering Standards §6.1](docs/ENGINEERING_STANDARDS.md#61-test-types).
 
 ## Development approach
 

@@ -1,0 +1,351 @@
+// Authentication UI and route protection in the real routes (Task 2.4.2), with
+// the SDK replaced by the test-owned stand-in (src/testing/auth0.ts). The real
+// SDK integration is tested in AuthProvider.test.tsx, the browser flows in
+// e2e/auth.spec.ts.
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, type DataRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
+
+import { AuthActionsProvider } from "@/features/auth";
+import {
+  loginWithRedirect,
+  logout,
+  resetAuth0,
+  setAuth0,
+} from "@/testing/auth0";
+
+import { routes } from "./routes";
+
+vi.mock("@auth0/auth0-react", () => import("@/testing/auth0"));
+
+// Synthetic marker in a simulated SDK error; it must never reach the page.
+const ERROR_MARKER = "Synthetic-Auth-Error-5d1e";
+
+const routers: DataRouter[] = [];
+let consoleError: MockInstance<typeof console.error>;
+let consoleWarn: MockInstance<typeof console.warn>;
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  routers.push(router);
+  render(
+    <AuthActionsProvider>
+      <RouterProvider router={router} />
+    </AuthActionsProvider>,
+  );
+  return router;
+}
+
+function header() {
+  return within(screen.getByRole("banner"));
+}
+
+function page() {
+  return within(screen.getByRole("main"));
+}
+
+function deferred() {
+  let reject: (reason: Error) => void = () => undefined;
+  const promise = new Promise<void>((_resolve, rejectPromise) => {
+    reject = rejectPromise;
+  });
+  return { promise, reject };
+}
+
+beforeEach(() => {
+  resetAuth0();
+  consoleError = vi.spyOn(console, "error");
+  consoleWarn = vi.spyOn(console, "warn");
+});
+
+afterEach(() => {
+  cleanup();
+  for (const router of routers.splice(0)) {
+    router.dispose();
+  }
+  // Nothing about authentication is logged.
+  expect(consoleError).not.toHaveBeenCalled();
+  expect(consoleWarn).not.toHaveBeenCalled();
+});
+
+describe("initialization", () => {
+  it("shows a neutral status, no private content and no account action", async () => {
+    resetAuth0({ isLoading: true, isAuthenticated: false });
+    renderAt("/workspace");
+
+    expect(await screen.findByText("Checking your session…")).toBeDefined();
+    expect(screen.queryByRole("heading", { name: "Workspace" })).toBeNull();
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    // No premature signed-out prompt.
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
+  });
+
+  it("goes straight from initializing to the Workspace for a restored session", async () => {
+    resetAuth0({ isLoading: true, isAuthenticated: false });
+    renderAt("/workspace");
+    await screen.findByText("Checking your session…");
+
+    act(() => {
+      setAuth0({ isLoading: false, isAuthenticated: true });
+    });
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    expect(header().getByRole("button", { name: "Sign out" })).toBeDefined();
+  });
+
+  it("offers interactive sign-in after a failed silent restoration, without redirecting", async () => {
+    resetAuth0({ isLoading: true, isAuthenticated: false });
+    renderAt("/workspace");
+    await screen.findByText("Checking your session…");
+
+    // The SDK reports a recoverable `login_required` as "not authenticated".
+    act(() => {
+      setAuth0({ isLoading: false, isAuthenticated: false });
+    });
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Sign in to open your workspace",
+      }),
+    ).toBeDefined();
+    expect(loginWithRedirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("signed out", () => {
+  beforeEach(() => {
+    resetAuth0({ isAuthenticated: false });
+  });
+
+  it("hides the Workspace and offers sign-in in the page and the header", async () => {
+    renderAt("/workspace");
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Sign in to open your workspace",
+      }),
+    ).toBeDefined();
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    expect(header().getByRole("button", { name: "Sign in" })).toBeDefined();
+    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
+  });
+
+  it("starts Universal Login once, returning to the current page", async () => {
+    const user = userEvent.setup();
+    renderAt("/workspace");
+    const pageButton = await page().findByRole("button", { name: "Sign in" });
+    const headerButton = header().getByRole("button", { name: "Sign in" });
+
+    await user.click(pageButton);
+
+    expect(loginWithRedirect).toHaveBeenCalledExactlyOnceWith({
+      appState: { returnTo: "/workspace" },
+    });
+    // Both controls show the pending action and cannot start another one.
+    const pending = screen.getAllByRole("button", { name: "Signing in…" });
+    expect(pending).toHaveLength(2);
+    for (const button of pending) {
+      expect(button).toHaveProperty("disabled", true);
+    }
+    await user.click(headerButton);
+    expect(loginWithRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a second click before the controls are disabled", async () => {
+    renderAt("/workspace");
+    const button = await page().findByRole("button", { name: "Sign in" });
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    expect(loginWithRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed sign-in start without details and allows a retry", async () => {
+    const user = userEvent.setup();
+    const attempt = deferred();
+    loginWithRedirect.mockImplementationOnce(() => attempt.promise);
+    renderAt("/workspace");
+    const button = await page().findByRole("button", { name: "Sign in" });
+
+    await user.click(button);
+    await act(async () => {
+      attempt.reject(new Error(ERROR_MARKER));
+      await attempt.promise.catch(() => undefined);
+    });
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Sign-in could not be started. Try again.",
+    );
+    expect(document.body.textContent).not.toContain(ERROR_MARKER);
+    await user.click(page().getByRole("button", { name: "Sign in" }));
+    expect(loginWithRedirect).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-enables sign-in when the page returns from the back-forward cache", async () => {
+    const user = userEvent.setup();
+    renderAt("/workspace");
+    const button = await page().findByRole("button", { name: "Sign in" });
+    await user.click(button);
+    expect(screen.getAllByRole("button", { name: "Signing in…" })).toHaveLength(
+      2,
+    );
+
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+
+    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+  });
+
+  it("keeps Not Found public", async () => {
+    renderAt("/no/such/page");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Page not found" }),
+    ).toBeDefined();
+    expect(header().getByRole("button", { name: "Sign in" })).toBeDefined();
+  });
+});
+
+describe("signed in", () => {
+  it("shows the Workspace and a sign-out action, without profile data", async () => {
+    renderAt("/workspace");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    expect(header().getByRole("button", { name: "Sign out" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("signs out once through the tenant, returning to the application's origin", async () => {
+    const user = userEvent.setup();
+    renderAt("/workspace");
+    const button = await screen.findByRole("button", { name: "Sign out" });
+
+    await user.click(button);
+    await user.click(screen.getByRole("button", { name: "Signing out…" }));
+
+    expect(logout).toHaveBeenCalledExactlyOnceWith({
+      logoutParams: { returnTo: window.location.origin },
+    });
+    expect(screen.getByRole("button", { name: "Signing out…" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    // Nothing claims a completed sign-out: the page leaves for the tenant.
+    expect(screen.queryByText(/signed out/i)).toBeNull();
+  });
+
+  it("reports a failed sign-out honestly and keeps the session's interface", async () => {
+    const user = userEvent.setup();
+    const attempt = deferred();
+    logout.mockImplementationOnce(() => attempt.promise);
+    renderAt("/workspace");
+
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    await act(async () => {
+      attempt.reject(new Error(ERROR_MARKER));
+      await attempt.promise.catch(() => undefined);
+    });
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Sign-out failed. You may still be signed in.",
+    );
+    expect(document.body.textContent).not.toContain(ERROR_MARKER);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Sign out" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+});
+
+describe("authentication errors", () => {
+  it("shows a generic error with recovery and removes callback parameters", async () => {
+    const user = userEvent.setup();
+    resetAuth0({
+      isAuthenticated: false,
+      error: new Error(`access_denied ${ERROR_MARKER}`),
+    });
+    const router = renderAt(
+      "/workspace?error=access_denied&error_description=Denied&state=synthetic-state",
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Sign-in could not be completed",
+      }),
+    ).toBeDefined();
+    expect(document.body.textContent).not.toContain(ERROR_MARKER);
+    expect(document.body.textContent).not.toContain("access_denied");
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    await vi.waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(router.state.location.pathname).toBe("/workspace");
+
+    await user.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(loginWithRedirect).toHaveBeenCalledExactlyOnceWith({
+      appState: { returnTo: "/workspace" },
+    });
+  });
+
+  it("removes a failed callback's parameters after the root redirect", async () => {
+    // Auth0 returns to the origin; the index redirect keeps the response for
+    // the SDK, and the guard removes it once the SDK has reported the error.
+    resetAuth0({ isAuthenticated: false, error: new Error(ERROR_MARKER) });
+    const router = renderAt("/?error=access_denied&state=synthetic-state");
+
+    await screen.findByRole("heading", {
+      name: "Sign-in could not be completed",
+    });
+    await vi.waitFor(() => {
+      expect(router.state.location.search).toBe("");
+    });
+    expect(router.state.location.pathname).toBe("/workspace");
+    // React Router's development warnings for the loader-only index route
+    // (existing behavior, not about authentication) are the only console output.
+    for (const [message] of consoleWarn.mock.calls) {
+      expect(String(message)).toMatch(
+        /^(Matched leaf route at location "\/\?|No `HydrateFallback` element provided)/,
+      );
+    }
+    consoleWarn.mockClear();
+  });
+
+  it("keeps the address when the error is not a login callback", async () => {
+    resetAuth0({ isAuthenticated: false, error: new Error(ERROR_MARKER) });
+    const router = renderAt("/workspace?view=compact");
+
+    await screen.findByRole("heading", {
+      name: "Sign-in could not be completed",
+    });
+    expect(router.state.location.search).toBe("?view=compact");
+  });
+});

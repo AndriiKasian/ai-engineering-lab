@@ -15,7 +15,14 @@ import {
   vi,
 } from "vitest";
 
+import { AuthActionsProvider } from "@/features/auth";
+import { resetAuth0 } from "@/testing/auth0";
+
 import { routes } from "./routes";
+
+// The SDK is replaced by the test-owned stand-in: authenticated by default
+// (resetAuth0), so these tests cover the shell and routes behind the guard.
+vi.mock("@auth0/auth0-react", () => import("@/testing/auth0"));
 
 const routers: DataRouter[] = [];
 let consoleError: MockInstance<typeof console.error>;
@@ -23,7 +30,11 @@ let consoleError: MockInstance<typeof console.error>;
 function renderAt(path: string, routeObjects: RouteObject[] = routes) {
   const router = createMemoryRouter(routeObjects, { initialEntries: [path] });
   routers.push(router);
-  render(<RouterProvider router={router} />);
+  render(
+    <AuthActionsProvider>
+      <RouterProvider router={router} />
+    </AuthActionsProvider>,
+  );
   return router;
 }
 
@@ -44,6 +55,7 @@ function withFailingRoute(): RouteObject[] {
 }
 
 beforeEach(() => {
+  resetAuth0();
   consoleError = vi.spyOn(console, "error");
 });
 
