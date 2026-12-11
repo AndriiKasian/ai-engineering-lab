@@ -136,7 +136,7 @@ describe("signed out", () => {
     resetAuth0({ isAuthenticated: false });
   });
 
-  it("hides the Workspace and offers sign-in in the page and the header", async () => {
+  it("hides the Workspace and offers sign-in in the page only", async () => {
     renderAt("/workspace");
 
     expect(
@@ -146,29 +146,27 @@ describe("signed out", () => {
       }),
     ).toBeDefined();
     expect(screen.queryByText("No conversations yet")).toBeNull();
-    expect(header().getByRole("button", { name: "Sign in" })).toBeDefined();
-    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+    expect(page().getByRole("button", { name: "Sign in" })).toBeDefined();
+    // One sign-in action: the header has none while signed out.
+    expect(screen.getAllByRole("button", { name: /sign in/i })).toHaveLength(1);
+    expect(header().queryByRole("button", { name: /sign/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
   });
 
   it("starts Universal Login once, returning to the current page", async () => {
     const user = userEvent.setup();
     renderAt("/workspace");
-    const pageButton = await page().findByRole("button", { name: "Sign in" });
-    const headerButton = header().getByRole("button", { name: "Sign in" });
+    const button = await page().findByRole("button", { name: "Sign in" });
 
-    await user.click(pageButton);
+    await user.click(button);
 
     expect(loginWithRedirect).toHaveBeenCalledExactlyOnceWith({
       appState: { returnTo: "/workspace" },
     });
-    // Both controls show the pending action and cannot start another one.
-    const pending = screen.getAllByRole("button", { name: "Signing in…" });
-    expect(pending).toHaveLength(2);
-    for (const button of pending) {
-      expect(button).toHaveProperty("disabled", true);
-    }
-    await user.click(headerButton);
+    // The control shows the pending action and cannot start another one.
+    const pending = page().getByRole("button", { name: "Signing in…" });
+    expect(pending).toHaveProperty("disabled", true);
+    await user.click(pending);
     expect(loginWithRedirect).toHaveBeenCalledTimes(1);
   });
 
@@ -210,9 +208,7 @@ describe("signed out", () => {
     renderAt("/workspace");
     const button = await page().findByRole("button", { name: "Sign in" });
     await user.click(button);
-    expect(screen.getAllByRole("button", { name: "Signing in…" })).toHaveLength(
-      2,
-    );
+    expect(page().getByRole("button", { name: "Signing in…" })).toBeDefined();
 
     act(() => {
       window.dispatchEvent(
@@ -220,7 +216,10 @@ describe("signed out", () => {
       );
     });
 
-    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+    expect(page().getByRole("button", { name: "Sign in" })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
 
   it("keeps Not Found public", async () => {
@@ -229,7 +228,8 @@ describe("signed out", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeDefined();
-    expect(header().getByRole("button", { name: "Sign in" })).toBeDefined();
+    // No account action while signed out; the Workspace link leads to sign-in.
+    expect(screen.queryByRole("button", { name: /sign/i })).toBeNull();
   });
 });
 

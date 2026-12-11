@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Decision status | Accepted |
-| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09); D2 clarified and scopes specified in the Task 2.4.1 review (2026-12-10) |
+| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09); D2 clarified and scopes specified in the Task 2.4.1 review (2026-12-10); hosted verification recorded (Task 2.4.4, 2026-12-11) |
 | Date | 2026-12-09 |
 | Related | [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries) · [Architecture §11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Tech Stack §9](../TECH_STACK.md#9-authentication) · [Security T01, T06, T12, T26](../SECURITY.md#8-threats-controls-and-verification) · [ADR-0007](0007-database-roles-schemas-and-privilege-ownership.md) · [Project Status — Block 2.1](../PROJECT_STATUS.md#stage-2--identity--access) |
 
@@ -59,6 +59,16 @@ D2 is unchanged and stays in force: the SDK's in-memory cache with Refresh Token
 - **Session restoration:** `useRefreshTokensFallback: true`. When no refresh token is in memory — after a full page reload, which clears the in-memory cache — the official SDK may attempt silent authentication through its hidden-iframe fallback (`prompt=none`) against the tenant's session. This depends on the browser's cookie policy and on an existing Auth0 session, so seamless session restoration is not guaranteed; browsers that block third-party cookies still need an interactive login. Interactive recovery belongs to Task 2.4.2. No automatic redirect loop and no custom session-restoration mechanism is introduced.
 - **Scopes:** only `openid` and `offline_access` (the latter for Refresh Token Rotation). `profile` and `email` are not requested: the application needs neither names, avatars nor email addresses, and email is never used for identity (D9).
 
+### Verification status (Task 2.4.4, 2026-12-11)
+
+Recorded without changing the decisions above:
+
+- **D3:** the tenant issues RFC 9068 access tokens signed with RS256 (API configuration confirmed by the developer); the API accepted a hosted user access token end to end.
+- **D2 and the clarification:** in-memory cache with Refresh Token Rotation (idle 86400 s, maximum 604800 s, overlap 0 s); a page reload restored the session without interactive login in the developer's browser. Restoration in browsers that block third-party cookies remains unverified and not guaranteed.
+- **D8:** access tokens last 900 s.
+- **D9:** database-connection self-registration is disabled; additional profile scopes are not allowed.
+- Manual evidence by the developer on the development tenant; automated tests stay independent of the tenant.
+
 ## Alternatives considered
 
 | Alternative | Why not chosen |
@@ -85,8 +95,8 @@ D2 is unchanged and stays in force: the SDK's in-memory cache with Refresh Token
 - **Positive:** credentials and login UI stay with a managed provider; the API trusts only validated access tokens; authorization stays in application code and is testable with synthetic keys.
 - **Negative:** a single development tenant is a single point of failure; access tokens cannot be revoked before expiry; reloads may require login in privacy-focused browsers; new dependencies (`@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography`).
 - **Follow-up obligations:**
-  - Block 2.2: validation with synthetic keys and a controlled key-set fixture, including the negative token matrix; confirm RFC 9068 availability on the tenant.
-  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests.
+  - Block 2.2: validation with synthetic keys and a controlled key-set fixture, including the negative token matrix; confirm RFC 9068 availability on the tenant. *(Done: Block 2.2; RFC 9068 confirmed in Task 2.4.4.)*
+  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests. *(Done: user persistence (Block 2.3), frontend integration with hosted verification (Block 2.4). Open: demo principal (2.5), quotas and audit (2.6), isolation tests (2.7).)*
   - Stage 9: audit access model review. Stage 10: production tenant, custom domain, environment separation and URLs.
 
 ## Related documentation

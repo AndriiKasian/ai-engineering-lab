@@ -28,9 +28,11 @@ test("redirects / to the guarded Workspace inside the application shell", async 
     }),
   ).toBeVisible();
   await expect(page.getByText("No conversations yet")).toHaveCount(0);
+  // One sign-in action, in the page; the header has none while signed out.
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(1);
   await expect(
-    page.getByRole("banner").getByRole("button", { name: "Sign in" }),
-  ).toBeVisible();
+    page.getByRole("banner").getByRole("button", { name: /sign/i }),
+  ).toHaveCount(0);
 
   const nav = page.getByRole("navigation", { name: "Primary" });
   await expect(nav.getByRole("link", { name: "Workspace" })).toHaveAttribute(
@@ -55,11 +57,11 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
 
   // Fresh page, so that keyboard focus starts at the top of the document.
   await page.goto("/workspace");
-  // Keyboard: Tab reaches the skip link, the sidebar toggle, the header's
-  // sign-in, the Workspace link and the page's sign-in, then leaves the page;
-  // it never focuses an unavailable entry.
+  // Keyboard: Tab reaches the skip link, the sidebar toggle, the Workspace
+  // link and the page's sign-in, then leaves the page; it never focuses an
+  // unavailable entry.
   const focused: string[] = [];
-  for (let step = 0; step < 6; step += 1) {
+  for (let step = 0; step < 5; step += 1) {
     await page.keyboard.press("Tab");
     focused.push(
       await page.evaluate(() => {
@@ -74,7 +76,6 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
   expect(focused).toEqual([
     "Skip to main content",
     "Toggle sidebar",
-    "Sign in",
     "Workspace",
     "Sign in",
     "(page)",

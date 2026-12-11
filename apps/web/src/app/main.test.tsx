@@ -93,7 +93,7 @@ describe("bootstrap", () => {
     });
 
     // The real SDK starts without a session: the Workspace stays hidden behind
-    // the sign-in prompt, and the header offers sign-in.
+    // the sign-in prompt, which holds the only sign-in action.
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -101,7 +101,7 @@ describe("bootstrap", () => {
       }),
     ).toBeDefined();
     expect(screen.queryByText("No conversations yet")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Sign in" })).toHaveLength(1);
     expect(window.location.pathname).toBe("/workspace");
     expect(container.querySelector("main")).not.toBeNull();
     expect(roots).toHaveLength(1);
