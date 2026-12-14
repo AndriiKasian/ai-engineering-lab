@@ -2,14 +2,14 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stages 0 and 1 are complete. Stage 1 — Application Foundation delivered:
+> **Status:** Stages 0, 1 and 2 are complete. Stage 1 — Application Foundation delivered:
 > - **backend** (`apps/api`): FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint, the asynchronous database engine and sessions, the Alembic migration foundation (empty baseline revision) and least-privilege runtime and migration roles;
 > - **local PostgreSQL 18 + pgvector stack** (`infra/`);
 > - **frontend** (`apps/web`): React, TypeScript and Vite, React Router, and the accessible application shell with four primary destinations (Workspace functional, the others visibly unavailable) and loading, empty and error states;
 > - **contract and client:** a generated OpenAPI → TypeScript contract with a drift check, and a typed API client;
 > - **verification:** architecture enforcement, unit, PostgreSQL integration and browser tests (including a real browser-to-API test), secret scanning and dependency audits, all running in GitHub Actions.
 >
-> Identity and access exist end to end: Auth0 sign-in in the frontend (verified against the hosted development tenant), access-token validation, the `users` table, private principals and the first authenticated endpoint, `GET /api/v1/me`. No business features exist yet; the capabilities below are planned. Stage 2 — Identity & Access is in progress. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+> Stage 2 — Identity & Access is complete: Auth0 sign-in in the frontend (verified against the hosted development tenant), access-token validation, the `users` table, private principals and the first authenticated endpoint, `GET /api/v1/me`; a separate, anonymous public demo session; persistent quota enforcement with issuance limits; insert-only security audit records; and isolation tests of these mechanisms. Nothing is deployed, and completing Stage 2 is not a production deployment approval. No business features exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 
 ## Planned capabilities
 

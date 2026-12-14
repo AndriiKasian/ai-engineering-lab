@@ -28,6 +28,7 @@ from app.infrastructure.database import Database, create_database
 from app.infrastructure.database.migrations import create_migration_engine
 from app.infrastructure.database.session import DATABASE_STATE_ATTRIBUTE
 from app.main_api import create_app
+from app.modules.identity.demo_sessions import resolve_demo_principal
 from tests.support.identity import (
     AUTH_SETTINGS,
     KeySetServer,
@@ -275,6 +276,55 @@ async def test_concurrent_creation_issues_distinct_sessions(
     assert _query(
         migrator_url, "SELECT count(DISTINCT token_hash) FROM aiel.demo_sessions"
     ) == [(10,)]
+
+
+@pytest.mark.asyncio
+async def test_sessions_are_independent_principals(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    """Each token resolves to its own session, and one session's expiry leaves
+    the other usable (Block 2.7)."""
+    async with _api(app_url) as api:
+        first, second = [
+            (await api.client.post(CREATE)).json()["token"] for _ in range(2)
+        ]
+
+    rows = dict(_query(migrator_url, "SELECT token_hash, id FROM aiel.demo_sessions"))
+    database = create_database(app_url)
+    try:
+        resolved = []
+        for token in (first, second):
+            async with database.session_factory() as session:
+                resolved.append(await resolve_demo_principal(session, token))
+    finally:
+        await database.dispose()
+    assert [principal.session_id if principal else None for principal in resolved] == [
+        rows[hashlib.sha256(token.encode()).digest()] for token in (first, second)
+    ]
+    assert resolved[0] != resolved[1]
+
+    # Expire only the first session (as the table owner; the runtime cannot update).
+    engine = create_migration_engine(migrator_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE aiel.demo_sessions SET created_at = now() - interval "
+                    "'3 hours', expires_at = now() - interval '1 hour' "
+                    "WHERE token_hash = :hash"
+                ),
+                {"hash": hashlib.sha256(first.encode()).digest()},
+            )
+    finally:
+        engine.dispose()
+
+    async with _api(app_url) as api:
+        expired = await api.client.get(CURRENT, headers=_demo(first))
+        active = await api.client.get(CURRENT, headers=_demo(second))
+
+    assert expired.status_code == 401
+    assert expired.headers["WWW-Authenticate"] == 'Demo error="invalid_token"'
+    assert active.status_code == 200
 
 
 @pytest.mark.asyncio
