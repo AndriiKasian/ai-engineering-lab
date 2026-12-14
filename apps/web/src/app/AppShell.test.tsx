@@ -23,7 +23,11 @@ import {
   vi,
 } from "vitest";
 
-import { AuthActionsProvider, CurrentUserProvider } from "@/features/auth";
+import {
+  AuthActionsProvider,
+  CurrentUserProvider,
+  DemoSessionProvider,
+} from "@/features/auth";
 import { stubApi } from "@/testing/api";
 import { resetAuth0 } from "@/testing/auth0";
 
@@ -77,7 +81,9 @@ function renderAt(path: string, routeObjects: RouteObject[] = routes) {
   render(
     <AuthActionsProvider>
       <CurrentUserProvider>
-        <RouterProvider router={router} />
+        <DemoSessionProvider>
+          <RouterProvider router={router} />
+        </DemoSessionProvider>
       </CurrentUserProvider>
     </AuthActionsProvider>,
   );

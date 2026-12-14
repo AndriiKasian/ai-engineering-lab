@@ -16,7 +16,11 @@ import {
   vi,
 } from "vitest";
 
-import { AuthActionsProvider, CurrentUserProvider } from "@/features/auth";
+import {
+  AuthActionsProvider,
+  CurrentUserProvider,
+  DemoSessionProvider,
+} from "@/features/auth";
 import { jsonResponse, stubApi, SYNTHETIC_USER_ID } from "@/testing/api";
 import {
   loginWithRedirect,
@@ -42,7 +46,9 @@ function renderAt(path: string) {
   render(
     <AuthActionsProvider>
       <CurrentUserProvider>
-        <RouterProvider router={router} />
+        <DemoSessionProvider>
+          <RouterProvider router={router} />
+        </DemoSessionProvider>
       </CurrentUserProvider>
     </AuthActionsProvider>,
   );
@@ -479,5 +485,118 @@ describe("application identity", () => {
       }),
     ).toBeDefined();
     expect(screen.queryByText("No conversations yet")).toBeNull();
+  });
+});
+
+describe("public demo", () => {
+  const DEMO_TOKEN = "SyntheticDemoToken_0123456789abcdefghijklmn";
+  const demoApi = (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST" && path === "/api/v1/auth/demo-sessions") {
+      return jsonResponse(
+        { token: DEMO_TOKEN, expires_at: "2099-01-01T00:00:00Z" },
+        201,
+      );
+    }
+    if (path === "/api/v1/auth/demo-sessions/current") {
+      return jsonResponse({ expires_at: "2099-01-01T00:00:00Z" });
+    }
+    return jsonResponse({ detail: "unexpected" }, 500);
+  };
+
+  beforeEach(() => {
+    resetAuth0({ isAuthenticated: false, user: undefined });
+  });
+
+  it("enters demo mode only on request, with a visible indicator and no private identity", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi(demoApi);
+    renderAt("/workspace");
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Sign in to open your workspace",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(page().getByRole("button", { name: "Explore the demo" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Workspace" }),
+    ).toBeDefined();
+    expect(header().getByText("Demo")).toBeDefined();
+    expect(header().getByRole("button", { name: "End demo" })).toBeDefined();
+    expect(header().queryByRole("button", { name: "Sign out" })).toBeNull();
+    const paths = fetchMock.mock.calls.map(
+      ([request]) => new URL((request as Request).url).pathname,
+    );
+    expect(paths).not.toContain("/api/v1/me");
+    expect(document.body.textContent).not.toContain(DEMO_TOKEN);
+  });
+
+  it("returns to the sign-in prompt when the demo ends", async () => {
+    const user = userEvent.setup();
+    stubApi(demoApi);
+    renderAt("/workspace");
+    await user.click(
+      await page().findByRole("button", { name: "Explore the demo" }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Workspace" });
+
+    await user.click(header().getByRole("button", { name: "End demo" }));
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Sign in to open your workspace",
+      }),
+    ).toBeDefined();
+    expect(header().queryByText("Demo")).toBeNull();
+  });
+
+  it("reports a failed start and stays signed out", async () => {
+    const user = userEvent.setup();
+    stubApi(() => jsonResponse({}, 500));
+    renderAt("/workspace");
+
+    await user.click(
+      await page().findByRole("button", { name: "Explore the demo" }),
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The demo could not be started. Try again.",
+    );
+    expect(screen.queryByText("No conversations yet")).toBeNull();
+    expect(
+      page().getByRole("button", { name: "Explore the demo" }),
+    ).toHaveProperty("disabled", false);
+  });
+
+  it("is never offered as a fallback for a failed private sign-in", async () => {
+    stubApi(demoApi);
+    resetAuth0({
+      isAuthenticated: false,
+      user: undefined,
+      error: new Error("synthetic callback failure"),
+    });
+    renderAt("/workspace");
+
+    await screen.findByRole("heading", {
+      name: "Sign-in could not be completed",
+    });
+    expect(
+      screen.queryByRole("button", { name: "Explore the demo" }),
+    ).toBeNull();
+  });
+
+  it("is not offered to a signed-in user", async () => {
+    stubApi();
+    resetAuth0();
+    renderAt("/workspace");
+
+    await screen.findByRole("heading", { level: 1, name: "Workspace" });
+    expect(
+      screen.queryByRole("button", { name: "Explore the demo" }),
+    ).toBeNull();
+    expect(header().queryByText("Demo")).toBeNull();
   });
 });

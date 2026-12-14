@@ -31,6 +31,7 @@ from typing import Final
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -70,3 +71,37 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# SHA-256 digest of a demo session token (Block 2.5).
+DEMO_TOKEN_HASH_LENGTH: Final = 32
+
+
+class DemoSession(Base):
+    """An anonymous public demo session (Block 2.5, ADR-0008 D6).
+
+    Only the SHA-256 hash of the session token is stored; the token itself is
+    returned once at creation and never persisted. Sessions expire at a fixed
+    time (no renewal). The runtime role may read and insert rows only: sessions
+    are never updated, and expired rows are rejected by every lookup until a
+    retention and cleanup policy exists (Stage 10).
+    """
+
+    __tablename__ = "demo_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash"),
+        CheckConstraint(
+            f"octet_length(token_hash) = {DEMO_TOKEN_HASH_LENGTH}",
+            name="token_hash_length",
+        ),
+        CheckConstraint("expires_at > created_at", name="expires_after_creation"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=func.gen_random_uuid()
+    )
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(DEMO_TOKEN_HASH_LENGTH))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

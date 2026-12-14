@@ -1,6 +1,7 @@
 import { useAuth0 } from "@auth0/auth0-react";
 import {
   CloudOff,
+  Compass,
   LoaderCircle,
   LockKeyhole,
   LogIn,
@@ -14,6 +15,7 @@ import { Outlet, useLocation, useNavigate } from "react-router";
 import { Button } from "@/shared/ui/button";
 
 import { useAuthActions } from "./authActionsContext";
+import { useDemoSession } from "./demoSessionContext";
 import { useCurrentUser, type CurrentUserFailure } from "./currentUserContext";
 
 /** True when the URL still carries an authorization response. */
@@ -45,11 +47,16 @@ function hasCallbackParameters(search: string): boolean {
  * retried or redirected automatically, and an unavailable backend is never
  * reported as a signed-out session.
  *
+ * Signed out, the prompt also offers the public demo (Block 2.5): an explicit,
+ * separate access mode that renders the content with the demo indicator in the
+ * header. It is never a fallback for a failed private sign-in.
+ *
  * This is a user-experience boundary only: the API authorizes every request.
  */
 export function RequireAuth() {
   const { isLoading, isAuthenticated, error } = useAuth0();
   const { state: currentUser } = useCurrentUser();
+  const { state: demo } = useDemoSession();
   const location = useLocation();
   const navigate = useNavigate();
   const failedCallback =
@@ -75,12 +82,18 @@ export function RequireAuth() {
     );
   }
   if (!isAuthenticated) {
+    // The public demo is an explicit, separate access mode; it is never a
+    // fallback for failed private authentication (errors are handled above).
+    if (demo.status === "active") {
+      return <Outlet />;
+    }
     return (
       <SignInPrompt
         icon={LockKeyhole}
         title="Sign in to open your workspace"
         description="The workspace is private. Sign in with your account to continue."
         action="Sign in"
+        offerDemo
       />
     );
   }
@@ -188,12 +201,22 @@ interface SignInPromptProps {
   title: string;
   description: string;
   action: string;
+  /** Offer the public demo next to sign-in (signed-out prompt only). */
+  offerDemo?: boolean;
 }
 
-function SignInPrompt({ icon, title, description, action }: SignInPromptProps) {
+function SignInPrompt({
+  icon,
+  title,
+  description,
+  action,
+  offerDemo = false,
+}: SignInPromptProps) {
   const { pending, failed, signIn } = useAuthActions();
+  const { state: demo, start: startDemo } = useDemoSession();
   const location = useLocation();
   const signingIn = pending === "sign-in";
+  const startingDemo = demo.status === "starting";
 
   return (
     <Panel icon={icon} title={title} description={description}>
@@ -211,9 +234,34 @@ function SignInPrompt({ icon, title, description, action }: SignInPromptProps) {
         )}
         {signingIn ? "Signing in…" : action}
       </Button>
+      {offerDemo ? (
+        <Button
+          className="mt-3"
+          variant="ghost"
+          disabled={pending !== null || startingDemo}
+          onClick={startDemo}
+        >
+          {startingDemo ? (
+            <LoaderCircle aria-hidden="true" className="animate-spin" />
+          ) : (
+            <Compass aria-hidden="true" />
+          )}
+          {startingDemo ? "Starting the demo…" : "Explore the demo"}
+        </Button>
+      ) : null}
       {failed === "sign-in" ? (
         <p role="alert" className="mt-3 text-sm text-destructive">
           Sign-in could not be started. Try again.
+        </p>
+      ) : null}
+      {offerDemo && demo.status === "failed" ? (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          The demo could not be started. Try again.
+        </p>
+      ) : null}
+      {offerDemo && demo.status === "ended" ? (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
+          Your demo session has ended.
         </p>
       ) : null}
     </Panel>

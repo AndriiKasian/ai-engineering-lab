@@ -69,6 +69,10 @@ Recorded without changing the decisions above:
 - **D9:** database-connection self-registration is disabled; additional profile scopes are not allowed.
 - Manual evidence by the developer on the development tenant; automated tests stay independent of the tenant.
 
+### Demo access mechanism (Block 2.5, completed 2026-12-14)
+
+D6's mechanism as approved by the developer for Block 2.5: a `demo_sessions` table with the SHA-256 hash of a 256-bit server-issued token, a fixed two-hour lifetime without renewal, and runtime `SELECT`/`INSERT` only; the token is sent as `Authorization: Demo <token>`, a scheme separate from `Bearer`, with no fallback between them; the frontend keeps it in memory only. Session-issuance abuse protection, per-session and demo-wide limits and audit records follow in Block 2.6, expired-row cleanup and retention in Stage 10; there is no server-side revocation yet. Details: [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries).
+
 ## Alternatives considered
 
 | Alternative | Why not chosen |
@@ -96,7 +100,7 @@ Recorded without changing the decisions above:
 - **Negative:** a single development tenant is a single point of failure; access tokens cannot be revoked before expiry; reloads may require login in privacy-focused browsers; new dependencies (`@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography`).
 - **Follow-up obligations:**
   - Block 2.2: validation with synthetic keys and a controlled key-set fixture, including the negative token matrix; confirm RFC 9068 availability on the tenant. *(Done: Block 2.2; RFC 9068 confirmed in Task 2.4.4.)*
-  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests. *(Done: user persistence (Block 2.3), frontend integration with hosted verification (Block 2.4). Open: demo principal (2.5), quotas and audit (2.6), isolation tests (2.7).)*
+  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests. *(Done: user persistence (Block 2.3), frontend integration with hosted verification (Block 2.4), demo principal and sessions (Block 2.5). Open: quotas, issuance limits and audit (2.6), isolation tests (2.7).)*
   - Stage 9: audit access model review. Stage 10: production tenant, custom domain, environment separation and URLs.
 
 ## Related documentation

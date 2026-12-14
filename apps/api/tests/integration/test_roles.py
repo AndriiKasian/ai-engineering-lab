@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-HEAD_REVISION = "c80d1a7929f1"
+HEAD_REVISION = "5d83dc2409b1"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "c80d1a7929f1"
+down_revision = "5d83dc2409b1"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "c80d1a7929f1"
+down_revision = "5d83dc2409b1"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "c80d1a7929f1"
+down_revision = "5d83dc2409b1"
 branch_labels = None
 depends_on = None
 
@@ -595,7 +595,10 @@ def test_migrator_applies_the_migrations_without_drift(
 
     assert _versions(as_migrator) == [HEAD_REVISION]
     assert _schema_objects(admin_url) == [
+        (APPLICATION_SCHEMA, "demo_sessions", "r"),
+        (APPLICATION_SCHEMA, "pk_demo_sessions", "i"),
         (APPLICATION_SCHEMA, "pk_users", "i"),
+        (APPLICATION_SCHEMA, "uq_demo_sessions_token_hash", "i"),
         (APPLICATION_SCHEMA, "uq_users_issuer_subject", "i"),
         (APPLICATION_SCHEMA, "users", "r"),
         (VERSION_SCHEMA, "alembic_version", "r"),
@@ -634,8 +637,11 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("aiel_it_probe", "r", MIGRATOR_ROLE),
         ("aiel_it_probe_id_seq", "S", MIGRATOR_ROLE),
         ("aiel_it_probe_pkey", "i", MIGRATOR_ROLE),
+        ("demo_sessions", "r", MIGRATOR_ROLE),
         ("ix_aiel_it_probe_label", "i", MIGRATOR_ROLE),
+        ("pk_demo_sessions", "i", MIGRATOR_ROLE),
         ("pk_users", "i", MIGRATOR_ROLE),
+        ("uq_demo_sessions_token_hash", "i", MIGRATOR_ROLE),
         ("uq_users_issuer_subject", "i", MIGRATOR_ROLE),
         ("users", "r", MIGRATOR_ROLE),
     ]

@@ -129,6 +129,12 @@ export class UnexpectedDestinationError extends Error {
 
 export interface AuthenticatedApiClientOptions extends ApiClientOptions {
   readonly getAccessToken: AccessTokenProvider;
+  /**
+   * The `Authorization` scheme: `Bearer` (default) for private access tokens,
+   * `Demo` for demo session tokens (Block 2.5). The API accepts each scheme
+   * only on its own endpoints.
+   */
+  readonly authorizationScheme?: "Bearer" | "Demo";
 }
 
 function throwIfAborted(signal: AbortSignal): void {
@@ -161,6 +167,7 @@ export function createAuthenticatedApiClient(
   const origin = apiOrigin(options.baseUrl ?? defaultApiBaseUrl());
   const send: ApiFetch = options.fetch ?? ((...args) => fetch(...args));
   const { getAccessToken } = options;
+  const scheme = options.authorizationScheme ?? "Bearer";
 
   const authenticatedFetch: ApiFetch = async (request, ...rest) => {
     if (new URL(request.url).origin !== origin) {
@@ -177,7 +184,7 @@ export function createAuthenticatedApiClient(
     }
     throwIfAborted(request.signal);
     const headers = new Headers(request.headers);
-    headers.set("Authorization", `Bearer ${token}`);
+    headers.set("Authorization", `${scheme} ${token}`);
     return send(new Request(request, { headers, redirect: "error" }), ...rest);
   };
 

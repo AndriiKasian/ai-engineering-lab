@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/auth/demo-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Demo Session
+         * @description Start an anonymous public demo session (fixed two-hour lifetime).
+         */
+        post: operations["post_demo_session_api_v1_auth_demo_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/demo-sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Current Demo Session
+         * @description Return the caller's demo session.
+         */
+        get: operations["get_current_demo_session_api_v1_auth_demo_sessions_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -60,6 +100,33 @@ export interface components {
             user_id: string;
         };
         /**
+         * DemoSessionCreatedResponse
+         * @description Response body of ``POST /api/v1/auth/demo-sessions``.
+         *
+         *     ``token`` is the demo credential, returned only here and only once; send it
+         *     as ``Authorization: Demo <token>``. Keep it in memory only.
+         */
+        DemoSessionCreatedResponse: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * DemoSessionResponse
+         * @description Response body of ``GET /api/v1/auth/demo-sessions/current``.
+         */
+        DemoSessionResponse: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
          * HealthResponse
          * @description Response body of ``GET /health``.
          */
@@ -79,6 +146,80 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    post_demo_session_api_v1_auth_demo_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new demo session; the token is returned only here. */
+            201: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSessionCreatedResponse"];
+                };
+            };
+            /** @description The request carried an Authorization header. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_current_demo_session_api_v1_auth_demo_sessions_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's demo session. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSessionResponse"];
+                };
+            };
+            /** @description Missing, malformed, unknown or expired demo session. */
+            401: {
+                headers: {
+                    /** @description Demo challenge. */
+                    "WWW-Authenticate": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_current_user_api_v1_me_get: {
         parameters: {
             query?: never;

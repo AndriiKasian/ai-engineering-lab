@@ -26,8 +26,14 @@ type JsonResponse<
 type MeGet = Operation<"/api/v1/me", "get">;
 type MeOkBody = JsonResponse<MeGet, 200>;
 
-// The contract's paths are exactly the public health check and the current user.
-export type ContractPaths = Expect<Equal<keyof paths, "/api/v1/me" | "/health">>;
+// The contract's paths: the health check, the current user and the demo
+// sessions (Block 2.5).
+export type ContractPaths = Expect<
+  Equal<
+    keyof paths,
+    "/api/v1/me" | "/health" | "/api/v1/auth/demo-sessions" | "/api/v1/auth/demo-sessions/current"
+  >
+>;
 
 // Valid usage of the /api/v1/me contract compiles.
 export type MeMethodsAreExactlyGet = Expect<Equal<DefinedMethod<"/api/v1/me">, "get">>;

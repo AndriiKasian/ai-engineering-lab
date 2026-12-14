@@ -30,6 +30,19 @@ never part of the endpoint's unit of work. FastAPI caches the result per
 request, so several consumers in one request share one provisioning. Database
 failures propagate to the API's sanitized database error boundary (generic
 ``500``); no principal is returned.
+
+Demo principal (Block 2.5, ADR-0008 D6): ``get_demo_principal`` reads exactly one
+``Authorization: Demo <token>`` header and resolves the demo session. It never
+consults the identity provider, and ``get_verified_identity`` never consults demo
+sessions: each scheme is accepted only by its own dependency, so a Bearer token
+on a demo endpoint and a Demo token on a private endpoint are both rejected, and
+there is no fallback between them. A request carries one ``Authorization``
+header at most, so a request with both credentials is rejected as malformed.
+Responses mirror the private ones with a ``Demo`` challenge: missing (``401``,
+``Demo``), malformed (``401``, ``Demo error="invalid_request"``), unknown or
+expired (``401``, ``Demo error="invalid_token"``). ``require_no_credentials``
+guards the anonymous session-creation endpoint: any ``Authorization`` header
+there is rejected with ``400`` instead of being ignored.
 """
 
 import logging
@@ -37,6 +50,7 @@ from typing import Annotated, Final
 
 from fastapi import Depends, HTTPException, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security.http import HTTPBase
 
 from app.infrastructure.database.session import get_database
 from app.modules.identity.access_tokens import (
@@ -45,7 +59,11 @@ from app.modules.identity.access_tokens import (
     RejectionReason,
     VerifiedIdentity,
 )
-from app.modules.identity.principals import PrivatePrincipal
+from app.modules.identity.demo_sessions import (
+    is_well_formed_demo_token,
+    resolve_demo_principal,
+)
+from app.modules.identity.principals import DemoPrincipal, PrivatePrincipal
 from app.modules.identity.provisioning import provision_private_principal
 from app.modules.identity.signing_keys import SigningKeysUnavailableError
 
@@ -61,6 +79,12 @@ UNAVAILABLE_DETAIL: Final = "Authentication is temporarily unavailable"
 # Documents the bearer scheme in OpenAPI for routes that use the dependency. Its
 # own parsing is not used: the header is parsed strictly below.
 _bearer_scheme = HTTPBearer(auto_error=False, scheme_name="AccessToken")
+# Documents the separate demo scheme (``Authorization: Demo <token>``) in OpenAPI;
+# the header is parsed strictly below.
+_demo_scheme = HTTPBase(scheme="Demo", auto_error=False, scheme_name="DemoSession")
+
+INVALID_DEMO_SESSION_DETAIL: Final = "Invalid demo session"
+UNEXPECTED_CREDENTIALS_DETAIL: Final = "Demo sessions are created without credentials"
 
 
 def get_access_token_verifier(request: Request) -> AccessTokenVerifier:
@@ -144,3 +168,50 @@ async def get_private_principal(
 
 CurrentPrincipal = Annotated[PrivatePrincipal, Depends(get_private_principal)]
 """Endpoint parameter type for an authenticated private user."""
+
+
+def _demo_token(request: Request) -> str:
+    values = request.headers.getlist("authorization")
+    if not values:
+        _logger.info("Demo session rejected: missing_credentials")
+        raise _unauthorized(MISSING_CREDENTIALS_DETAIL, "Demo")
+    scheme, separator, token = values[0].partition(" ")
+    if (
+        len(values) != 1
+        or scheme.lower() != "demo"
+        or not separator
+        or not is_well_formed_demo_token(token)
+    ):
+        _logger.info("Demo session rejected: malformed_credentials")
+        raise _unauthorized(INVALID_DEMO_SESSION_DETAIL, 'Demo error="invalid_request"')
+    return token
+
+
+async def get_demo_principal(
+    request: Request,
+    _credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Security(_demo_scheme)
+    ],
+) -> DemoPrincipal:
+    """Resolve the demo session of the request (see the module documentation)."""
+    token = _demo_token(request)
+    async with get_database(request).session_factory() as session:
+        principal = await resolve_demo_principal(session, token)
+    if principal is None:
+        _logger.info("Demo session rejected: unknown_or_expired")
+        raise _unauthorized(INVALID_DEMO_SESSION_DETAIL, 'Demo error="invalid_token"')
+    return principal
+
+
+CurrentDemoPrincipal = Annotated[DemoPrincipal, Depends(get_demo_principal)]
+"""Endpoint parameter type for an anonymous public demo visitor."""
+
+
+def require_no_credentials(request: Request) -> None:
+    """Reject any ``Authorization`` header on an anonymous endpoint (``400``)."""
+    if request.headers.getlist("authorization"):
+        _logger.info("Demo session creation rejected: unexpected_credentials")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=UNEXPECTED_CREDENTIALS_DETAIL,
+        )

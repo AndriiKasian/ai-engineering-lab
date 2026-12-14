@@ -1,7 +1,11 @@
 import { Auth0Provider, type AppState } from "@auth0/auth0-react";
 import type { ReactNode } from "react";
 
-import { AuthActionsProvider, CurrentUserProvider } from "@/features/auth";
+import {
+  AuthActionsProvider,
+  CurrentUserProvider,
+  DemoSessionProvider,
+} from "@/features/auth";
 import type { AuthConfig } from "@/shared/config";
 
 /** Requested scopes: the minimum for login and Refresh Token Rotation. */
@@ -64,7 +68,9 @@ export function AuthProvider({
       onRedirectCallback={onRedirectCallback}
     >
       <AuthActionsProvider>
-        <CurrentUserProvider>{children}</CurrentUserProvider>
+        <CurrentUserProvider>
+          <DemoSessionProvider>{children}</DemoSessionProvider>
+        </CurrentUserProvider>
       </AuthActionsProvider>
     </Auth0Provider>
   );

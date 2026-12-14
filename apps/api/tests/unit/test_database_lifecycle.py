@@ -31,6 +31,14 @@ from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 
+# Every API path (Tasks 1.2.3, 2.3.3 and Block 2.5).
+API_PATHS = {
+    "/health",
+    "/api/v1/me",
+    "/api/v1/auth/demo-sessions",
+    "/api/v1/auth/demo-sessions/current",
+}
+
 
 def _unused_loopback_port() -> int:
     with socket.socket() as sock:
@@ -86,14 +94,14 @@ def test_building_the_application_creates_no_database() -> None:
     application = create_app(_settings())
 
     assert _state_database(application) is None
-    assert set(application.openapi()["paths"]) == {"/health", "/api/v1/me"}
+    assert set(application.openapi()["paths"]) == API_PATHS
 
 
 def test_application_and_openapi_build_without_database_url() -> None:
     application = create_app(Settings(environment="test"))
 
     assert _state_database(application) is None
-    assert set(application.openapi()["paths"]) == {"/health", "/api/v1/me"}
+    assert set(application.openapi()["paths"]) == API_PATHS
 
 
 @pytest.mark.asyncio
@@ -287,7 +295,7 @@ async def test_health_and_openapi_are_unchanged_by_database_configuration() -> N
         openapi = await _request(application, "GET", "/openapi.json")
 
     assert openapi.status_code == 200
-    assert set(openapi.json()["paths"]) == {"/health", "/api/v1/me"}
+    assert set(openapi.json()["paths"]) == API_PATHS
     assert MARKER not in openapi.text
 
 

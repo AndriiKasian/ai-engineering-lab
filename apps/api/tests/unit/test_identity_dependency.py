@@ -42,6 +42,14 @@ from tests.support.identity import (
 MARKER = "Synthetic-Secret-7f3a9c"
 KEY_SET = key_set(public_jwk("key-1"))
 
+# Every API path (Tasks 1.2.3, 2.3.3 and Block 2.5).
+API_PATHS = {
+    "/health",
+    "/api/v1/me",
+    "/api/v1/auth/demo-sessions",
+    "/api/v1/auth/demo-sessions/current",
+}
+
 
 def _database_url() -> str:
     with socket.socket() as sock:
@@ -302,7 +310,7 @@ async def test_startup_requires_the_authentication_settings(missing: str) -> Non
 def test_building_the_application_needs_no_authentication_settings() -> None:
     application = create_app(Settings(environment="test"))
 
-    assert application.openapi()["paths"].keys() == {"/health", "/api/v1/me"}
+    assert application.openapi()["paths"].keys() == API_PATHS
 
 
 @pytest.mark.asyncio
@@ -337,6 +345,9 @@ def test_public_interface_is_limited_to_its_consumers() -> None:
         "CurrentPrincipal",
         "PrivatePrincipal",
         "get_private_principal",
+        "CurrentDemoPrincipal",
+        "DemoPrincipal",
+        "get_demo_principal",
         "IdentityConfigurationError",
         "VERIFIER_STATE_ATTRIBUTE",
         "create_access_token_verifier",
@@ -351,7 +362,8 @@ async def test_bearer_scheme_is_documented_for_authenticated_routes() -> None:
 
     schema = application.openapi()
 
-    assert schema["components"]["securitySchemes"] == {
-        "AccessToken": {"type": "http", "scheme": "bearer"}
+    assert schema["components"]["securitySchemes"]["AccessToken"] == {
+        "type": "http",
+        "scheme": "bearer",
     }
     assert schema["paths"]["/test/whoami"]["get"]["security"] == [{"AccessToken": []}]

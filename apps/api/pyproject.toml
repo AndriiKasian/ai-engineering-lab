@@ -117,6 +117,7 @@ source_modules = ["app.main_api", "app.openapi_export", "app.api"]
 forbidden_modules = [
     "app.modules.identity.infrastructure",
     "app.modules.identity.provisioning",
+    "app.modules.identity.demo_sessions",
 ]
 # Direct imports only: the public interface itself uses these internals.
 allow_indirect_imports = true

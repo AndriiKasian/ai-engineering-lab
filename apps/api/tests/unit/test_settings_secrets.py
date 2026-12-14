@@ -27,6 +27,14 @@ from app.main_api import create_app
 MARKER = "Synthetic-Secret-7f3a9c"
 VALID_URL = f"postgresql+psycopg://aiel_app:{MARKER}@localhost:5432/aiel"
 
+# Every API path (Tasks 1.2.3, 2.3.3 and Block 2.5).
+API_PATHS = {
+    "/health",
+    "/api/v1/me",
+    "/api/v1/auth/demo-sessions",
+    "/api/v1/auth/demo-sessions/current",
+}
+
 
 def _assert_no_exception_chain(error: BaseException) -> None:
     # Neither an explicit cause nor an implicit context may retain the original.
@@ -574,4 +582,4 @@ async def test_configured_secret_changes_neither_health_nor_openapi(
     assert health.json() == {"status": "ok"}
     assert openapi.status_code == 200
     assert MARKER not in openapi.text
-    assert set(openapi.json()["paths"]) == {"/health", "/api/v1/me"}
+    assert set(openapi.json()["paths"]) == API_PATHS

@@ -17,6 +17,43 @@
         "title": "CurrentUserResponse",
         "type": "object"
       },
+      "DemoSessionCreatedResponse": {
+        "additionalProperties": false,
+        "description": "Response body of ``POST /api/v1/auth/demo-sessions``.\n\n``token`` is the demo credential, returned only here and only once; send it\nas ``Authorization: Demo <token>``. Keep it in memory only.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "title": "DemoSessionCreatedResponse",
+        "type": "object"
+      },
+      "DemoSessionResponse": {
+        "additionalProperties": false,
+        "description": "Response body of ``GET /api/v1/auth/demo-sessions/current``.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "DemoSessionResponse",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "description": "Response body of ``GET /health``.",
@@ -38,6 +75,10 @@
       "AccessToken": {
         "scheme": "bearer",
         "type": "http"
+      },
+      "DemoSession": {
+        "scheme": "Demo",
+        "type": "http"
       }
     }
   },
@@ -47,6 +88,96 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/demo-sessions": {
+      "post": {
+        "description": "Start an anonymous public demo session (fixed two-hour lifetime).",
+        "operationId": "post_demo_session_api_v1_auth_demo_sessions_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSessionCreatedResponse"
+                }
+              }
+            },
+            "description": "A new demo session; the token is returned only here.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always `no-store`.",
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request carried an Authorization header."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          }
+        },
+        "summary": "Post Demo Session",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/auth/demo-sessions/current": {
+      "get": {
+        "description": "Return the caller's demo session.",
+        "operationId": "get_current_demo_session_api_v1_auth_demo_sessions_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoSessionResponse"
+                }
+              }
+            },
+            "description": "The caller's demo session.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always `no-store`.",
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed, unknown or expired demo session.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Demo challenge.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          }
+        },
+        "security": [
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Get Current Demo Session",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "description": "Return the authenticated caller's application identity.",

@@ -49,8 +49,10 @@ from tests.support.identity import AUTH_SETTINGS
 MARKER = "Synthetic-Secret-7f3a9c"
 DATABASE_MARKER = "synthetic_missing_db_9b2c"
 BASELINE_REVISION = "73f479f7159c"
-HEAD_REVISION = "c80d1a7929f1"
+USERS_REVISION = "c80d1a7929f1"
+HEAD_REVISION = "5d83dc2409b1"
 USERS_TABLE = "aiel.users"
+DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 
 # A revision that creates a table and then fails on a missing table whose name
 # stands in for data that must not be reported.
@@ -59,7 +61,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "c80d1a7929f1"
+down_revision = "5d83dc2409b1"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +189,7 @@ def test_upgrade_from_an_empty_database_applies_all_revisions(
     # schema.
     assert after_baseline == {VERSION_TABLE}
     assert _versions(migration_env) == [HEAD_REVISION]
-    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE}
+    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE, DEMO_SESSIONS_TABLE}
 
 
 def test_current_reports_the_revision(migration_env: SecretStr) -> None:
@@ -212,7 +214,7 @@ def test_downgrade_to_base_and_upgrade_again(migration_env: SecretStr) -> None:
     command.upgrade(config, "head")
 
     assert after_downgrade == []
-    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE}
+    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE, DEMO_SESSIONS_TABLE}
     assert _versions(migration_env) == [HEAD_REVISION]
 
 
@@ -271,11 +273,16 @@ def test_autogeneration_sees_tables_on_the_shared_metadata(
     assert f'down_revision: str | Sequence[str] | None = "{HEAD_REVISION}"' in (source)
 
     command.upgrade(config, "head")
-    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE, "aiel.aiel_probe"}
+    assert _tables(migration_env) == {
+        VERSION_TABLE,
+        USERS_TABLE,
+        DEMO_SESSIONS_TABLE,
+        "aiel.aiel_probe",
+    }
     command.check(config)  # no drift once the generated revision is applied
 
     command.downgrade(config, "-1")
-    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE}
+    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE, DEMO_SESSIONS_TABLE}
     assert _versions(migration_env) == [HEAD_REVISION]
 
 
@@ -300,7 +307,7 @@ def test_failed_migration_is_rolled_back_and_sanitized(
     assert caught.value.__cause__ is None
     assert caught.value.__context__ is None
     # Transactional DDL: neither the table nor the version change remains.
-    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE}
+    assert _tables(migration_env) == {VERSION_TABLE, USERS_TABLE, DEMO_SESSIONS_TABLE}
     assert _versions(migration_env) == [HEAD_REVISION]
 
 
@@ -425,12 +432,20 @@ def test_cli_upgrade_current_and_downgrade(
     assert upgrade.returncode == 0, upgrade.stdout
     assert f"Running upgrade  -> {BASELINE_REVISION}, baseline" in upgrade.stdout
     assert (
-        f"Running upgrade {BASELINE_REVISION} -> {HEAD_REVISION}, create identity users"
+        f"Running upgrade {BASELINE_REVISION} -> {USERS_REVISION}, "
+        "create identity users"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {USERS_REVISION} -> {HEAD_REVISION}, "
+        "create identity demo sessions"
     ) in upgrade.stdout
     assert current.returncode == 0, current.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
-    assert f"Running downgrade {HEAD_REVISION} -> {BASELINE_REVISION}" in (
+    assert f"Running downgrade {HEAD_REVISION} -> {USERS_REVISION}" in (
+        downgrade.stdout
+    )
+    assert f"Running downgrade {USERS_REVISION} -> {BASELINE_REVISION}" in (
         downgrade.stdout
     )
     assert f"Running downgrade {BASELINE_REVISION} -> , baseline" in downgrade.stdout

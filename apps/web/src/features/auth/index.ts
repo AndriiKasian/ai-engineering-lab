@@ -3,5 +3,6 @@
 export { AccountControl } from "./AccountControl";
 export { AuthActionsProvider } from "./authActions";
 export { CurrentUserProvider } from "./currentUser";
+export { DemoSessionProvider } from "./demoSession";
 export { RequireAuth } from "./RequireAuth";
 export { DEFAULT_RETURN_TO, safeReturnTo } from "./returnTo";

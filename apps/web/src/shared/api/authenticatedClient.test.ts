@@ -78,6 +78,24 @@ describe("authenticated client", () => {
     expectTypeOf(result.data).toEqualTypeOf<CurrentUserResponse | undefined>();
   });
 
+  it("sends a demo session token with the Demo scheme when configured", async () => {
+    const fetchMock = vi.fn<ApiFetch>(() =>
+      Promise.resolve(jsonResponse({ expires_at: "2099-01-01T00:00:00Z" })),
+    );
+    const client = createAuthenticatedApiClient({
+      baseUrl: API_ORIGIN,
+      fetch: fetchMock,
+      authorizationScheme: "Demo",
+      getAccessToken: () => Promise.resolve(TOKEN),
+    });
+
+    await client.GET("/api/v1/auth/demo-sessions/current");
+
+    expect(onlyRequest(fetchMock).headers.get("Authorization")).toBe(
+      `Demo ${TOKEN}`,
+    );
+  });
+
   it("obtains a new token for every request instead of caching one", async () => {
     const tokens = ["token-1", "token-2"];
     const { client, fetchMock } = setup(() =>

@@ -223,9 +223,11 @@ describe("compile-time contract", () => {
     });
 
     expectTypeOf<Parameters<ApiClient["GET"]>[0]>().toEqualTypeOf<
-      "/health" | "/api/v1/me"
+      "/health" | "/api/v1/me" | "/api/v1/auth/demo-sessions/current"
     >();
-    expectTypeOf<Parameters<ApiClient["POST"]>[0]>().toBeNever();
+    expectTypeOf<
+      Parameters<ApiClient["POST"]>[0]
+    >().toEqualTypeOf<"/api/v1/auth/demo-sessions">();
 
     // Never called: these lines exist for the type checker only.
     const invalidCalls = [

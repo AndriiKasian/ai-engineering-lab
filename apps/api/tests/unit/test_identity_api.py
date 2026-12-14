@@ -298,7 +298,8 @@ def test_openapi_documents_me_as_bearer_protected() -> None:
     assert set(document["paths"][ME]) == {"get"}
     assert operation["security"] == [{"AccessToken": []}]
     assert document["components"]["securitySchemes"] == {
-        "AccessToken": {"scheme": "bearer", "type": "http"}
+        "AccessToken": {"scheme": "bearer", "type": "http"},
+        "DemoSession": {"scheme": "Demo", "type": "http"},
     }
     assert set(operation["responses"]) == {"200", "401", "500", "503"}
     ok = operation["responses"]["200"]

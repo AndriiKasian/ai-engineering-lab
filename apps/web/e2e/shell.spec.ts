@@ -58,10 +58,10 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
   // Fresh page, so that keyboard focus starts at the top of the document.
   await page.goto("/workspace");
   // Keyboard: Tab reaches the skip link, the sidebar toggle, the Workspace
-  // link and the page's sign-in, then leaves the page; it never focuses an
-  // unavailable entry.
+  // link, the page's sign-in and the demo entry, then leaves the page; it never
+  // focuses an unavailable entry.
   const focused: string[] = [];
-  for (let step = 0; step < 5; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Tab");
     focused.push(
       await page.evaluate(() => {
@@ -78,6 +78,7 @@ test("keeps unavailable sections non-interactive", async ({ page }) => {
     "Toggle sidebar",
     "Workspace",
     "Sign in",
+    "Explore the demo",
     "(page)",
   ]);
 });

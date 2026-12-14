@@ -28,6 +28,7 @@ from tests.support.identity import SYNTHETIC_ISSUER
 
 BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
+HEAD_REVISION = "5d83dc2409b1"
 OTHER_ISSUER = "https://aiel-other-tenant.auth.example/"
 SUBJECT = "auth0|synthetic-user-1"
 
@@ -130,7 +131,7 @@ def test_migration_creates_the_users_table(
         "WHERE schemaname = 'aiel' AND tablename = 'users'",
     )
 
-    assert _versions(migrator_url) == [USERS_REVISION]
+    assert _versions(migrator_url) == [HEAD_REVISION]
     assert columns == [
         ("id", "uuid", None, "NO", "gen_random_uuid()", None),
         ("issuer", "character varying", 262, "NO", None, "C"),
@@ -162,7 +163,7 @@ def test_downgrade_removes_the_table_and_upgrade_restores_it(
     ]
     assert versions_after_downgrade == [BASELINE_REVISION]
     assert ("aiel", "users") in _schema_objects(admin_url)
-    assert _versions(migrator_url) == [USERS_REVISION]
+    assert _versions(migrator_url) == [HEAD_REVISION]
     command.check(migrated)
 
 
