@@ -28,7 +28,7 @@ from tests.support.identity import SYNTHETIC_ISSUER
 
 BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
-HEAD_REVISION = "5d83dc2409b1"
+HEAD_REVISION = "9b4e2f7c1a3d"
 OTHER_ISSUER = "https://aiel-other-tenant.auth.example/"
 SUBJECT = "auth0|synthetic-user-1"
 
@@ -74,7 +74,7 @@ async def runtime(migrated: Config, app_url: SecretStr) -> AsyncIterator[Databas
 
 async def _add(database: Database, issuer: str, subject: str) -> uuid.UUID:
     async with database.session_factory() as session, session.begin():
-        user = await add_user_if_absent(session, issuer=issuer, subject=subject)
+        user, _ = await add_user_if_absent(session, issuer=issuer, subject=subject)
         return user.id
 
 
@@ -224,10 +224,11 @@ async def test_runtime_cannot_modify_users_or_their_schema(
 @pytest.mark.asyncio
 async def test_added_user_is_persisted_and_found(runtime: Database) -> None:
     async with runtime.session_factory() as session, session.begin():
-        added = await add_user_if_absent(
+        added, created = await add_user_if_absent(
             session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT
         )
 
+    assert created is True
     async with runtime.session_factory() as session:
         found = await find_user(session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
 
@@ -415,7 +416,7 @@ async def test_failed_unit_of_work_is_rolled_back(runtime: Database) -> None:
 @pytest.mark.asyncio
 async def test_data_access_does_not_commit(runtime: Database) -> None:
     async with runtime.session_factory() as session:
-        added = await add_user_if_absent(
+        added, _ = await add_user_if_absent(
             session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT
         )
         visible_inside = await find_user(
@@ -439,7 +440,7 @@ async def _blocked_add(
     database: Database, first: AsyncSession
 ) -> tuple[uuid.UUID, asyncio.Task[uuid.UUID]]:
     """Insert in ``first`` without committing, then start a competing insert."""
-    user = await add_user_if_absent(first, issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
+    user, _ = await add_user_if_absent(first, issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
     competing = asyncio.create_task(_add_in_new_transaction(database))
     await asyncio.sleep(0.5)
     # The competing insert waits for the first transaction's outcome.

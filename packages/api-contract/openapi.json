@@ -116,6 +116,27 @@
           "400": {
             "description": "The request carried an Authorization header."
           },
+          "429": {
+            "description": "A shared demo session issuance limit has been reached.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always `no-store`.",
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Whole seconds until the exceeded limit's window ends.",
+                "required": true,
+                "schema": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal error, for example the database failed."
           }

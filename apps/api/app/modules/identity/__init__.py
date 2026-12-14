@@ -4,12 +4,17 @@ Public interface (Architecture §4.4). Other modules import only from here:
 ``CurrentPrincipal``, ``get_private_principal`` and ``PrivatePrincipal`` for a
 private user; ``CurrentDemoPrincipal``, ``get_demo_principal`` and
 ``DemoPrincipal`` for a public demo visitor (Block 2.5); ``CurrentIdentity``,
-``get_verified_identity`` and ``VerifiedIdentity`` for authentication alone. The
+``get_verified_identity`` and ``VerifiedIdentity`` for authentication alone;
+the quota contract (Block 2.6) — ``PrivateQuotaPolicy``, ``DemoQuotaPolicy``,
+``QuotaLimit``, ``consume_private_quota``, ``consume_demo_quota``,
+``QuotaExceededError`` and ``record_quota_rejection`` — for later admission of
+costly operations (Stage 3). The
 composition root (``app.main_api``) also uses the construction functions,
 ``IdentityConfigurationError``, the state attribute and the module's router
 (``create_identity_router``, Task 2.3.3). Token-validation internals (policy,
-verifier, key source, reason codes), provisioning, demo session handling, ORM
-models and data access stay private to the module.
+verifier, key source, reason codes), provisioning, demo session handling, quota
+internals (scopes, counters, issuance), ORM models and data access stay private
+to the module.
 """
 
 from app.modules.identity.access_tokens import VerifiedIdentity
@@ -29,6 +34,15 @@ from app.modules.identity.dependencies import (
     get_verified_identity,
 )
 from app.modules.identity.principals import DemoPrincipal, PrivatePrincipal
+from app.modules.identity.quotas import (
+    DemoQuotaPolicy,
+    PrivateQuotaPolicy,
+    QuotaExceededError,
+    QuotaLimit,
+    consume_demo_quota,
+    consume_private_quota,
+    record_quota_rejection,
+)
 
 __all__ = [
     "VERIFIER_STATE_ATTRIBUTE",
@@ -36,13 +50,20 @@ __all__ = [
     "CurrentIdentity",
     "CurrentPrincipal",
     "DemoPrincipal",
+    "DemoQuotaPolicy",
     "IdentityConfigurationError",
     "PrivatePrincipal",
+    "PrivateQuotaPolicy",
+    "QuotaExceededError",
+    "QuotaLimit",
     "VerifiedIdentity",
+    "consume_demo_quota",
+    "consume_private_quota",
     "create_access_token_verifier",
     "create_identity_router",
     "create_key_set_http_client",
     "get_demo_principal",
     "get_private_principal",
     "get_verified_identity",
+    "record_quota_rejection",
 ]

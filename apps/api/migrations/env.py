@@ -27,6 +27,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 # Model packages of the modules: importing them registers their tables.
+import app.infrastructure.telemetry.audit
 import app.modules.identity.infrastructure.models  # noqa: F401
 from app.infrastructure.database.base import metadata
 from app.infrastructure.database.migrations import (

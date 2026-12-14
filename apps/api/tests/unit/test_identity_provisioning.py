@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.modules.identity.dependencies as dependencies_module
 import app.modules.identity.provisioning as provisioning_module
 from app.config import Settings
+from app.infrastructure.telemetry import SecurityEvent
 from app.main_api import create_app
 from app.modules.identity import (
     CurrentPrincipal,
@@ -130,11 +131,19 @@ class _Users:
     """Doubles of the data-access functions; records calls inside transactions."""
 
     def __init__(
-        self, session: _Session, existing: User | None, *, fail_add: bool = False
+        self,
+        session: _Session,
+        existing: User | None,
+        *,
+        fail_add: bool = False,
+        created: bool = True,
+        fail_audit: bool = False,
     ) -> None:
         self._session = session
         self._existing = existing
         self._fail_add = fail_add
+        self._created = created
+        self._fail_audit = fail_audit
 
     async def find_user(self, session: object, *, issuer: str, subject: str) -> Any:
         assert session is self._session
@@ -143,12 +152,23 @@ class _Users:
 
     async def add_user_if_absent(
         self, session: object, *, issuer: str, subject: str
-    ) -> User:
+    ) -> tuple[User, bool]:
         assert session is self._session
         self._session.events.append(f"add {issuer} {subject}")
         if self._fail_add:
             raise RuntimeError("synthetic database failure")
-        return User(id=USER_ID, issuer=issuer, subject=subject)
+        return User(id=USER_ID, issuer=issuer, subject=subject), self._created
+
+    async def record_security_event(
+        self, session: object, event: SecurityEvent
+    ) -> None:
+        assert session is self._session
+        self._session.events.append(
+            f"audit {event.event_type} {event.reason_code} "
+            f"{event.subject_kind} {event.subject_id}"
+        )
+        if self._fail_audit:
+            raise RuntimeError("synthetic audit failure")
 
 
 def _install(
@@ -157,12 +177,19 @@ def _install(
     *,
     fail_commit: bool = False,
     fail_add: bool = False,
+    created: bool = True,
+    fail_audit: bool = False,
 ) -> tuple[AsyncSession, _Session]:
     session = _Session(fail_commit=fail_commit)
-    users = _Users(session, existing, fail_add=fail_add)
+    users = _Users(
+        session, existing, fail_add=fail_add, created=created, fail_audit=fail_audit
+    )
     monkeypatch.setattr(provisioning_module, "find_user", users.find_user)
     monkeypatch.setattr(
         provisioning_module, "add_user_if_absent", users.add_user_if_absent
+    )
+    monkeypatch.setattr(
+        provisioning_module, "record_security_event", users.record_security_event
     )
     return session, session  # type: ignore[return-value]
 
@@ -180,8 +207,35 @@ async def test_first_request_provisions_the_user(
         "begin",
         f"find {SYNTHETIC_ISSUER} {SUBJECT}",
         f"add {SYNTHETIC_ISSUER} {SUBJECT}",
+        f"audit user.provisioned just_in_time private_user {USER_ID}",
         "commit",
     ]
+
+
+@pytest.mark.asyncio
+async def test_concurrently_created_user_is_not_audited_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Another request inserted the user between the lookup and the insert.
+    session, recorded = _install(monkeypatch, created=False)
+
+    principal = await provision_private_principal(session, _identity())
+
+    assert principal == PrivatePrincipal(user_id=USER_ID)
+    assert not any(event.startswith("audit") for event in recorded.events)
+
+
+@pytest.mark.asyncio
+async def test_failed_audit_record_fails_provisioning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session, recorded = _install(monkeypatch, fail_audit=True)
+
+    with pytest.raises(RuntimeError, match="synthetic audit failure"):
+        await provision_private_principal(session, _identity())
+
+    assert recorded.events[-1] == "rollback"
+    assert "commit" not in recorded.events
 
 
 @pytest.mark.asyncio

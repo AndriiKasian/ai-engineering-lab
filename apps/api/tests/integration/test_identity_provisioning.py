@@ -136,7 +136,8 @@ async def test_first_request_provisions_the_user(
     assert response.status_code == 200
     user_id = uuid.UUID(response.json()["user_id"])
     assert await _users(app_url) == [(user_id, SYNTHETIC_ISSUER, SUBJECT)]
-    assert len(api.writes()) == 1
+    # The user and its mandatory provisioning audit record (Block 2.6).
+    assert [w.split()[2] for w in api.writes()] == ["users", "security_audit_events"]
     assert api.endpoint_calls == [PrivatePrincipal(user_id=user_id)]
 
 
@@ -201,7 +202,8 @@ async def test_principal_is_provisioned_once_per_request(
     assert response.status_code == 200
     # One lookup and one insert for two consumers of the principal.
     assert sum("FROM users" in s for s in api.statements) == 1
-    assert len(api.writes()) == 1
+    # The user and its mandatory provisioning audit record (Block 2.6).
+    assert [w.split()[2] for w in api.writes()] == ["users", "security_audit_events"]
 
 
 # --- failures: no principal, no endpoint, sanitized responses ----------------------

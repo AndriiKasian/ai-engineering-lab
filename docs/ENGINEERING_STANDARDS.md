@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
-| Version | 1.24 |
+| Version | 1.25 |
 | Last updated | 2026-12-14 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
@@ -139,7 +139,8 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 
 - Logs are structured and carry a correlation ID and, where relevant, `run_id` / `job_id`.
 - Sensitive prompt and response content, document text, tokens, credentials and personal data are excluded from logs and traces by default; redaction is applied centrally ([Architecture §11.1](ARCHITECTURE.md#111-architectural-security-responsibilities)).
-- Security-significant events go to the restricted audit persistence, not only to logs ([Architecture §11.3](ARCHITECTURE.md#113-usage-quotas-and-security-audit)).
+- Security-significant events go to the restricted audit persistence, not only to logs ([Architecture §11.3](ARCHITECTURE.md#113-usage-quotas-and-security-audit)). From Block 2.6: record them with `record_security_event` (`app.infrastructure.telemetry`) inside the transaction of the change they describe, using controlled lowercase dotted codes and internal identifiers only — never free text, tokens, claims, request content, IP addresses or other personal data. The runtime can only insert audit rows, so audit code must not read them back (`RETURNING`, ORM refresh). Unbounded, unauthenticated event streams (for example authentication failures) stay in logs; repeatable events are bounded, as `quota.exceeded` is (once per counter window).
+- Quotas (Block 2.6): costly operations consume quota through Identity's public contract (`consume_private_quota` / `consume_demo_quota`) inside the use case's transaction, together with the protected change; on `QuotaExceededError` the transaction rolls back and `record_quota_rejection` runs in a new short transaction. Quota functions never commit, roll back or close the session.
 
 ### 3.8 Background jobs
 

@@ -353,6 +353,14 @@ def test_public_interface_is_limited_to_its_consumers() -> None:
         "create_access_token_verifier",
         "create_key_set_http_client",
         "create_identity_router",
+        # Quota contract (Block 2.6).
+        "PrivateQuotaPolicy",
+        "DemoQuotaPolicy",
+        "QuotaLimit",
+        "QuotaExceededError",
+        "consume_private_quota",
+        "consume_demo_quota",
+        "record_quota_rejection",
     }
 
 

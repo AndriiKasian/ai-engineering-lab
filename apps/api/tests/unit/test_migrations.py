@@ -75,7 +75,8 @@ RUNTIME_URL = f"postgresql+psycopg://aiel_app:{MARKER}@127.0.0.1:1/aiel"
 BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
 DEMO_SESSIONS_REVISION = "5d83dc2409b1"
-HEAD_REVISION = DEMO_SESSIONS_REVISION
+QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
+HEAD_REVISION = QUOTAS_AUDIT_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -293,13 +294,15 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
     assert script.get_bases() == [BASELINE_REVISION]
     revisions = list(script.walk_revisions())  # newest first
     assert [revision.revision for revision in revisions] == [
+        QUOTAS_AUDIT_REVISION,
         DEMO_SESSIONS_REVISION,
         USERS_REVISION,
         BASELINE_REVISION,
     ]
-    assert revisions[0].down_revision == USERS_REVISION
-    assert revisions[1].down_revision == BASELINE_REVISION
-    assert revisions[2].down_revision is None
+    assert revisions[0].down_revision == DEMO_SESSIONS_REVISION
+    assert revisions[1].down_revision == USERS_REVISION
+    assert revisions[2].down_revision == BASELINE_REVISION
+    assert revisions[3].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -309,7 +312,12 @@ def test_declarative_base_uses_the_shared_metadata() -> None:
     assert Base.metadata is metadata
     assert dict(metadata.naming_convention) == NAMING_CONVENTION
     # Only the tables of the model packages that migrations/env.py imports.
-    assert set(metadata.tables) == {"users", "demo_sessions"}
+    assert set(metadata.tables) == {
+        "users",
+        "demo_sessions",
+        "quota_counters",
+        "security_audit_events",
+    }
     assert metadata.tables["users"] is User.__table__
 
 
@@ -536,8 +544,11 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
         in history.stdout
     )
     assert (
-        f"{USERS_REVISION} -> {DEMO_SESSIONS_REVISION} (head), "
-        "create identity demo sessions"
+        f"{USERS_REVISION} -> {DEMO_SESSIONS_REVISION}, create identity demo sessions"
+    ) in history.stdout
+    assert (
+        f"{DEMO_SESSIONS_REVISION} -> {QUOTAS_AUDIT_REVISION} (head), "
+        "create quota counters and security audit events"
     ) in history.stdout
     assert heads.returncode == 0, heads.stdout
     assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"

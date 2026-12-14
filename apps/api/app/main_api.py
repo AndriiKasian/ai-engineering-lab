@@ -115,5 +115,10 @@ def create_app(
     for error_type in DATABASE_ERRORS:
         application.add_exception_handler(error_type, database_error_handler)
     application.include_router(create_health_router())
-    application.include_router(create_identity_router())
+    application.include_router(
+        create_identity_router(
+            demo_sessions_per_hour=settings.demo_issuance_limit_per_hour,
+            demo_sessions_per_day=settings.demo_issuance_limit_per_day,
+        )
+    )
     return application

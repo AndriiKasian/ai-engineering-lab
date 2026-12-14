@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Decision status | Accepted |
-| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09); D2 clarified and scopes specified in the Task 2.4.1 review (2026-12-10); hosted verification recorded (Task 2.4.4, 2026-12-11) |
+| Document status | Approved (Task 2.1.2 architecture review, 2026-12-09); D2 clarified and scopes specified in the Task 2.4.1 review (2026-12-10); hosted verification recorded (Task 2.4.4, 2026-12-11); demo mechanism recorded (Block 2.5, 2026-12-14); quota and audit mechanisms recorded (Block 2.6, completed 2026-12-14) |
 | Date | 2026-12-09 |
 | Related | [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries) · [Architecture §11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Tech Stack §9](../TECH_STACK.md#9-authentication) · [Security T01, T06, T12, T26](../SECURITY.md#8-threats-controls-and-verification) · [ADR-0007](0007-database-roles-schemas-and-privilege-ownership.md) · [Project Status — Block 2.1](../PROJECT_STATUS.md#stage-2--identity--access) |
 
@@ -73,6 +73,16 @@ Recorded without changing the decisions above:
 
 D6's mechanism as approved by the developer for Block 2.5: a `demo_sessions` table with the SHA-256 hash of a 256-bit server-issued token, a fixed two-hour lifetime without renewal, and runtime `SELECT`/`INSERT` only; the token is sent as `Authorization: Demo <token>`, a scheme separate from `Bearer`, with no fallback between them; the frontend keeps it in memory only. Session-issuance abuse protection, per-session and demo-wide limits and audit records follow in Block 2.6, expired-row cleanup and retention in Stage 10; there is no server-side revocation yet. Details: [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries).
 
+### Quota and audit mechanisms (Block 2.6, completed 2026-12-14)
+
+D6 and D7 as approved by the developer for Block 2.6:
+
+- **Quotas (Identity):** fixed-window counters in PostgreSQL with one conditional atomic upsert per limit, in caller-owned transactions; scopes `private_user`, `demo_session`, `demo_global` and `demo_issuance`, with separate private and demo policy types. The fixed-window boundary burst (up to twice a limit within one window length) is accepted and documented.
+- **Issuance abuse protection:** global-only limits on anonymous demo session issuance, 30 per hour and 200 per day by default (validated settings). No client IP address and no forwarded header is used, so no caller-controlled value can create a separate counter; the accepted trade-off is that one caller can exhaust the shared limit (availability, not cost). Trusted-proxy configuration, client-IP limits and platform-level protection are Stage 10 decisions.
+- **Audit (telemetry):** table `security_audit_events`, runtime `INSERT` only; events `demo_session.issued`, `user.provisioned` and `quota.exceeded` (at most one per counter window). Authentication failures stay in sanitized application logs. Mandatory audit records share the transaction of the change they record; any failure fails closed with the existing generic `500`. Correlation IDs are added with request correlation (observability baseline).
+
+Details and limitations: [Architecture §6.2](../ARCHITECTURE.md#62-authentication-and-authorization-boundaries).
+
 ## Alternatives considered
 
 | Alternative | Why not chosen |
@@ -100,7 +110,7 @@ D6's mechanism as approved by the developer for Block 2.5: a `demo_sessions` tab
 - **Negative:** a single development tenant is a single point of failure; access tokens cannot be revoked before expiry; reloads may require login in privacy-focused browsers; new dependencies (`@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography`).
 - **Follow-up obligations:**
   - Block 2.2: validation with synthetic keys and a controlled key-set fixture, including the negative token matrix; confirm RFC 9068 availability on the tenant. *(Done: Block 2.2; RFC 9068 confirmed in Task 2.4.4.)*
-  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests. *(Done: user persistence (Block 2.3), frontend integration with hosted verification (Block 2.4), demo principal and sessions (Block 2.5). Open: quotas, issuance limits and audit (2.6), isolation tests (2.7).)*
+  - Blocks 2.3–2.7: user persistence keyed by issuer and subject; frontend integration with hosted verification; demo principal; quotas and audit with explicit grants; isolation tests. *(Done: user persistence (Block 2.3), frontend integration with hosted verification (Block 2.4), demo principal and sessions (Block 2.5), quotas, issuance limits and audit (Block 2.6). Open: isolation tests (2.7).)*
   - Stage 9: audit access model review. Stage 10: production tenant, custom domain, environment separation and URLs.
 
 ## Related documentation

@@ -32,7 +32,14 @@ export type CurrentMethods = Expect<
 >;
 
 // Creation answers 201 with the token (once) and its expiry; no request body.
-export type CreateStatuses = Expect<Equal<keyof Create["responses"], 201 | 400 | 500>>;
+export type CreateStatuses = Expect<Equal<keyof Create["responses"], 201 | 400 | 429 | 500>>;
+// Shared issuance limit reached (Block 2.6): Retry-After in whole seconds, never stored.
+export type LimitedRetryAfter = Expect<
+  Equal<Create["responses"][429]["headers"]["Retry-After"], number>
+>;
+export type LimitedIsNeverStored = Expect<
+  Equal<Create["responses"][429]["headers"]["Cache-Control"], "no-store">
+>;
 export type CreatedBody = Expect<
   Equal<JsonResponse<Create, 201>, components["schemas"]["DemoSessionCreatedResponse"]>
 >;

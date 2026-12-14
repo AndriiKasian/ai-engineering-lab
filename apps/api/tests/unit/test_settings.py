@@ -20,6 +20,8 @@ DEFAULTS = {
     "auth_issuer": None,
     "auth_audience": None,
     "auth_client_id": None,
+    "demo_issuance_limit_per_hour": 30,
+    "demo_issuance_limit_per_day": 200,
 }
 
 
@@ -59,6 +61,8 @@ def test_environment_variables_are_loaded(monkeypatch: pytest.MonkeyPatch) -> No
         "auth_issuer": None,
         "auth_audience": None,
         "auth_client_id": None,
+        "demo_issuance_limit_per_hour": 30,
+        "demo_issuance_limit_per_day": 200,
     }
 
 

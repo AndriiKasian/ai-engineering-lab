@@ -14,7 +14,7 @@ import socket
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -31,8 +31,10 @@ from app.modules.identity.api import DemoSessionCreatedResponse
 from app.modules.identity.demo_sessions import (
     DEMO_SESSION_LIFETIME,
     IssuedDemoSession,
+    demo_issuance_limits,
     is_well_formed_demo_token,
 )
+from app.modules.identity.quotas import QuotaExceededError, QuotaLimit
 from app.openapi_export import build_openapi_document
 from tests.support.identity import (
     AUTH_SETTINGS,
@@ -63,14 +65,23 @@ def _unreachable_database_url() -> SecretStr:
 class _Doubles:
     """Replace the demo and provisioning use cases; record their calls."""
 
-    def __init__(self, *, known: bool = True) -> None:
+    def __init__(
+        self, *, known: bool = True, exceeded: QuotaExceededError | None = None
+    ) -> None:
         self.created = 0
+        self.limits: list[tuple[QuotaLimit, ...]] = []
+        self._exceeded = exceeded
         self.resolved: list[str] = []
         self.provisioned: list[VerifiedIdentity] = []
         self._known = known
 
-    async def create(self, session: AsyncSession) -> IssuedDemoSession:
+    async def create(
+        self, session: AsyncSession, issuance_limits: tuple[QuotaLimit, ...]
+    ) -> IssuedDemoSession:
         assert isinstance(session, AsyncSession)
+        self.limits.append(issuance_limits)
+        if self._exceeded is not None:
+            raise self._exceeded
         self.created += 1
         return IssuedDemoSession(token=TOKEN, expires_at=EXPIRES_AT)
 
@@ -90,16 +101,25 @@ class _Doubles:
 
 @asynccontextmanager
 async def _client(
-    monkeypatch: pytest.MonkeyPatch, *, known: bool = True
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    known: bool = True,
+    exceeded: QuotaExceededError | None = None,
+    per_hour: int = 30,
+    per_day: int = 200,
 ) -> AsyncIterator[tuple[httpx.AsyncClient, _Doubles]]:
-    doubles = _Doubles(known=known)
+    doubles = _Doubles(known=known, exceeded=exceeded)
     monkeypatch.setattr(api_module, "create_demo_session", doubles.create)
     monkeypatch.setattr(dependencies_module, "resolve_demo_principal", doubles.resolve)
     monkeypatch.setattr(
         dependencies_module, "provision_private_principal", doubles.provision
     )
     settings = Settings(
-        environment="test", database_url=_unreachable_database_url(), **AUTH_SETTINGS
+        environment="test",
+        database_url=_unreachable_database_url(),
+        demo_issuance_limit_per_hour=per_hour,
+        demo_issuance_limit_per_day=per_day,
+        **AUTH_SETTINGS,
     )
     server = KeySetServer(serving(KEY_SET))
     application: FastAPI = create_app(settings, key_set_transport=server.transport())
@@ -376,8 +396,76 @@ def test_openapi_separates_the_demo_and_bearer_schemes() -> None:
     assert paths[ME]["get"]["security"] == [{"AccessToken": []}]
     assert set(paths[CREATE]) == {"post"}
     assert set(paths[CURRENT]) == {"get"}
-    assert set(paths[CREATE]["post"]["responses"]) == {"201", "400", "500"}
+    assert set(paths[CREATE]["post"]["responses"]) == {"201", "400", "429", "500"}
+    limited = paths[CREATE]["post"]["responses"]["429"]["headers"]
+    assert limited["Retry-After"]["schema"] == {"type": "integer", "minimum": 1}
+    assert limited["Cache-Control"]["schema"]["const"] == "no-store"
     assert set(paths[CURRENT]["get"]["responses"]) == {"200", "401", "500"}
     created = document["components"]["schemas"]["DemoSessionCreatedResponse"]
     assert set(created["properties"]) == {"token", "expires_at"}
     assert "example" not in str(created).lower()
+
+
+# --- issuance limits (Block 2.6) ------------------------------------------------------
+
+
+def test_issuance_limits_are_hourly_and_daily() -> None:
+    hourly, daily = demo_issuance_limits(per_hour=30, per_day=200)
+
+    assert (hourly.action, hourly.limit, hourly.window) == (
+        "issue_demo_session",
+        30,
+        timedelta(hours=1),
+    )
+    assert (daily.action, daily.limit, daily.window) == (
+        "issue_demo_session",
+        200,
+        timedelta(days=1),
+    )
+
+
+@pytest.mark.asyncio
+async def test_creation_uses_the_configured_issuance_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with _client(monkeypatch, per_hour=7, per_day=9) as (client, doubles):
+        response = await client.post(CREATE)
+
+    assert response.status_code == 201
+    assert doubles.limits == [demo_issuance_limits(per_hour=7, per_day=9)]
+
+
+@pytest.mark.asyncio
+async def test_exceeded_issuance_limit_answers_429_with_retry_after(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    exceeded = _exceeded(retry_after=1234)
+    async with _client(monkeypatch, exceeded=exceeded) as (client, doubles):
+        response = await client.post(CREATE)
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "1234"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json() == {
+        "detail": "Too many demo sessions have been started. Try again later."
+    }
+    assert "token" not in response.text
+    assert doubles.created == 0
+
+
+def _exceeded(retry_after: int) -> QuotaExceededError:
+    from app.infrastructure.telemetry import SubjectKind
+    from app.modules.identity.infrastructure.quota_counters import CounterKey
+    from app.modules.identity.quotas import _Requester
+
+    counter = CounterKey(
+        scope="demo_issuance",
+        subject=uuid.UUID(int=0),
+        action="issue_demo_session",
+        window_seconds=3600,
+        window_start=EXPIRES_AT,
+    )
+    return QuotaExceededError(
+        counter, _Requester(SubjectKind.ANONYMOUS, None), retry_after
+    )

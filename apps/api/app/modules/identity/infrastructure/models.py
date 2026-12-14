@@ -31,7 +31,9 @@ from typing import Final
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Integer,
     LargeBinary,
+    PrimaryKeyConstraint,
     String,
     UniqueConstraint,
     Uuid,
@@ -105,3 +107,59 @@ class DemoSession(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# Quota counters (Block 2.6). The bounds are enforced again by ``quotas``.
+QUOTA_ACTION_MAX_LENGTH: Final = 48
+QUOTA_ACTION_PATTERN: Final = r"^[a-z][a-z0-9_]*$"
+QUOTA_SCOPE_MAX_LENGTH: Final = 16
+QUOTA_MAX_WINDOW_SECONDS: Final = 31 * 24 * 3600
+QUOTA_SHARED_SCOPES: Final = ("demo_global", "demo_issuance")
+QUOTA_SCOPES: Final = ("private_user", "demo_session", *QUOTA_SHARED_SCOPES)
+# The subject of shared scopes: the nil UUID, never a caller value.
+QUOTA_SHARED_SUBJECT: Final = uuid.UUID(int=0)
+
+
+def _sql_list(values: tuple[str, ...]) -> str:
+    return ", ".join(f"'{value}'" for value in values)
+
+
+class QuotaCounter(Base):
+    """Consumption of one quota key in one fixed time window (Block 2.6).
+
+    A key is the scope, its subject (a user ID, a demo session ID, or the nil
+    UUID for shared scopes), the action and the window length; a row counts the
+    admitted amount (``used``) and the rejected attempts (``rejected``) in the
+    window that starts at ``window_start`` (aligned on the database clock). The
+    runtime role may read, insert and update rows (the conditional upsert needs
+    all three) but not delete them; old windows are kept until a retention
+    policy exists (Stage 10).
+    """
+
+    __tablename__ = "quota_counters"
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "scope", "subject", "action", "window_seconds", "window_start"
+        ),
+        CheckConstraint(f"scope IN ({_sql_list(QUOTA_SCOPES)})", name="scope_known"),
+        CheckConstraint(
+            f"(scope IN ({_sql_list(QUOTA_SHARED_SCOPES)})) = "
+            f"(subject = '{QUOTA_SHARED_SUBJECT}')",
+            name="shared_subject",
+        ),
+        CheckConstraint(f"action ~ '{QUOTA_ACTION_PATTERN}'", name="action_format"),
+        CheckConstraint(
+            f"window_seconds BETWEEN 1 AND {QUOTA_MAX_WINDOW_SECONDS}",
+            name="window_seconds_range",
+        ),
+        CheckConstraint("used >= 0", name="used_not_negative"),
+        CheckConstraint("rejected >= 0", name="rejected_not_negative"),
+    )
+
+    scope: Mapped[str] = mapped_column(String(QUOTA_SCOPE_MAX_LENGTH))
+    subject: Mapped[uuid.UUID] = mapped_column(Uuid)
+    action: Mapped[str] = mapped_column(String(QUOTA_ACTION_MAX_LENGTH))
+    window_seconds: Mapped[int] = mapped_column(Integer)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used: Mapped[int] = mapped_column(Integer)
+    rejected: Mapped[int] = mapped_column(Integer)

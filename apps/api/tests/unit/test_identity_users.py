@@ -156,9 +156,12 @@ async def test_add_user_if_absent_inserts_without_conflict_errors() -> None:
     user = User(issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
     session, recording = _session(user)
 
-    added = await add_user_if_absent(session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
+    added, created = await add_user_if_absent(
+        session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT
+    )
 
     assert added is user
+    assert created is True
     (statement,) = recording.statements
     sql = _sql(statement)
     assert sql.startswith("INSERT INTO users (issuer, subject) VALUES")
@@ -170,9 +173,12 @@ async def test_add_user_if_absent_returns_the_existing_user_after_a_conflict() -
     existing = User(issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
     session, recording = _session(None, existing)
 
-    added = await add_user_if_absent(session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT)
+    added, created = await add_user_if_absent(
+        session, issuer=SYNTHETIC_ISSUER, subject=SUBJECT
+    )
 
     assert added is existing
+    assert created is False
     assert [_sql(statement).split()[0] for statement in recording.statements] == [
         "INSERT",
         "SELECT",

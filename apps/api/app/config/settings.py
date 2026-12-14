@@ -94,6 +94,10 @@ _RULE_MESSAGES: dict[str, str] = {
     "auth_client_id_format": (
         "AIEL_AUTH_CLIENT_ID must be 1 to 128 characters from [A-Za-z0-9._-]"
     ),
+    "demo_issuance_limit_range": (
+        "AIEL_DEMO_ISSUANCE_LIMIT_PER_HOUR and AIEL_DEMO_ISSUANCE_LIMIT_PER_DAY "
+        "must be integers from 1 to 100000"
+    ),
     "production_debug": (
         "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
     ),
@@ -112,6 +116,9 @@ _BUILTIN_MESSAGES: dict[str, str] = {
     "bool_parsing": "Input should be a valid boolean, unable to interpret input",
     "bool_type": "Input should be a valid boolean",
     "string_type": "Input should be a valid string",
+    "int_type": "Input should be a valid integer",
+    "int_parsing": "Input should be a valid integer, unable to parse input",
+    "int_from_float": "Input should be a valid integer",
     "missing": "Field required",
 }
 
@@ -123,6 +130,7 @@ _AUTH_HOST_PATTERN = re.compile(
 )
 _AUTH_CLIENT_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}", re.ASCII)
 _AUTH_AUDIENCE_MAX_LENGTH = 255
+_DEMO_ISSUANCE_LIMIT_MAX = 100_000
 
 _UNKNOWN_ERROR_TYPE = "invalid_setting"
 _UNKNOWN_ERROR_MESSAGE = "Invalid value"
@@ -206,6 +214,15 @@ class Settings(BaseSettings):
     )
     auth_client_id: str | None = Field(
         default=None, validation_alias="AIEL_AUTH_CLIENT_ID"
+    )
+
+    # Shared limits on anonymous demo session issuance (Block 2.6). Global for
+    # all callers: no client IP address or other caller value is involved.
+    demo_issuance_limit_per_hour: int = Field(
+        default=30, validation_alias="AIEL_DEMO_ISSUANCE_LIMIT_PER_HOUR"
+    )
+    demo_issuance_limit_per_day: int = Field(
+        default=200, validation_alias="AIEL_DEMO_ISSUANCE_LIMIT_PER_DAY"
     )
 
     @classmethod
@@ -359,6 +376,13 @@ class Settings(BaseSettings):
             return None
         if _AUTH_CLIENT_ID_PATTERN.fullmatch(value) is None:
             raise _rule_error("auth_client_id_format")
+        return value
+
+    @field_validator("demo_issuance_limit_per_hour", "demo_issuance_limit_per_day")
+    @classmethod
+    def _demo_issuance_limit_range(cls, value: int) -> int:
+        if not 1 <= value <= _DEMO_ISSUANCE_LIMIT_MAX:
+            raise _rule_error("demo_issuance_limit_range")
         return value
 
     def _production_rule_violation(self) -> str | None:

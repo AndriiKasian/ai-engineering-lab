@@ -28,11 +28,13 @@ async def find_user(session: AsyncSession, *, issuer: str, subject: str) -> User
 
 async def add_user_if_absent(
     session: AsyncSession, *, issuer: str, subject: str
-) -> User:
+) -> tuple[User, bool]:
     """Return the user with this external identity, inserting it if it is new.
 
-    The values must already be validated (``VerifiedIdentity``); the database
-    rejects empty or over-long values as well.
+    The flag is ``True`` only when this call inserted the user (Block 2.6: the
+    provisioning audit record). The values must already be validated
+    (``VerifiedIdentity``); the database rejects empty or over-long values as
+    well.
     """
     statement = (
         insert(User)
@@ -42,9 +44,9 @@ async def add_user_if_absent(
     )
     inserted = (await session.execute(statement)).scalar_one_or_none()
     if inserted is not None:
-        return inserted
+        return inserted, True
     existing = await find_user(session, issuer=issuer, subject=subject)
     if existing is None:
         # Not reachable at READ COMMITTED while the runtime cannot delete users.
         raise RuntimeError("The user could neither be inserted nor found")
-    return existing
+    return existing, False

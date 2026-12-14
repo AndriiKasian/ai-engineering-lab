@@ -118,7 +118,8 @@ async def test_first_request_provisions_and_returns_the_internal_id(
     assert await _users(app_url) == [(user_id, SYNTHETIC_ISSUER, SUBJECT)]
     # Provisioning only: one lookup and one insert, no further user query.
     assert len(api.user_statements()) == 2
-    assert len(api.writes()) == 1
+    # The user and its mandatory provisioning audit record (Block 2.6).
+    assert [w.split()[2] for w in api.writes()] == ["users", "security_audit_events"]
 
 
 @pytest.mark.asyncio

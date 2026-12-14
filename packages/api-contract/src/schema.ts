@@ -173,6 +173,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description A shared demo session issuance limit has been reached. */
+            429: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control": "no-store";
+                    /** @description Whole seconds until the exceeded limit's window ends. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Internal error, for example the database failed. */
             500: {
                 headers: {
