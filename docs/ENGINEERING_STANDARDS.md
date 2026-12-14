@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08) |
-| Version | 1.22 |
-| Last updated | 2026-12-10 |
+| Version | 1.23 |
+| Last updated | 2026-12-14 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -19,6 +19,7 @@
 - **No premature abstraction.** No speculative frameworks, generic base classes, plugin systems or ports without a real second implementation, external system or test seam.
 - **Explicit failure handling.** Every external call, job step and stream has a defined timeout, failure mode and terminal state. Errors are never silently swallowed.
 - **Honest reporting.** Test results, metrics, benchmarks and implementation status are reported only from actual runs. Estimated values are labeled as estimates.
+- **Proportionate verification.** Every change is verified by the gates it affects; evidence from an unchanged state is reused instead of re-running unrelated suites or repeating reviews without a concrete reason. A change to code, configuration or dependencies is always re-verified, and the mandatory gates of [§8](#8-definition-of-done-and-git-workflow) are never skipped (delivery workflow: [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach)).
 - **Documentation follows behavior.** A change that alters behavior, a contract, a security control or an architectural decision updates the affected canonical document or ADR in the same block.
 - **Small, focused changes.** One concern per change; no unrelated refactoring inside a feature block.
 

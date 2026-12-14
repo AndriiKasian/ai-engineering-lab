@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
-| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance) |
-| Version | 1.2 |
-| Last updated | 2026-12-09 |
+| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance); capacity update, delivery workflow, 2026-12-14 reforecast and target date approved 2026-12-14 |
+| Version | 1.3 |
+| Last updated | 2026-12-14 |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -58,13 +58,22 @@ The following update was approved after the Project Brief v2.0 baseline and supe
 - The baseline (220 hours, revised to 243.5 hours with Automatic Model Routing) and the 60-hour reserve remain planning estimates, not mandatory hours to consume.
 - Scope is not reduced automatically when estimates are exceeded.
 
+### Capacity update 2026-12-14
+
+- **Available capacity:** up to 60 hours per week, subject to actual sustainable workload; it supersedes the 40–45 hours/week target above for forecasting.
+- **Target completion date:** 2027-01-15 ([Project Brief §1](PROJECT_BRIEF.md#1-overview-and-objectives)) — a planning target, not a commitment. It does not reduce approved scope, estimates, quality or security gates; forecasts stay estimates ([§3](#3-forecast)).
+
 ### Delivery approach
 
+- **Workflow:** Specify → Design → Delegate → Verify → Learn → Ship, implemented by the [block execution protocol](#9-block-execution-protocol).
 - **Accelerate** familiar technologies, boilerplate, configuration and routine implementation.
 - **Delegate** implementation and documentation updates actively to Claude Code, within the [block execution protocol](#9-block-execution-protocol).
 - **Do not trade understanding for speed** on unfamiliar technologies.
 - **Prioritize depth in:** Python, Backend Engineering, Embeddings, RAG, Agents, LangGraph, MCP, Evaluations, Application Security, AI Security and AI Architecture.
 - **Preserve** architecture reviews, testing, security checks and documentation updates in every block.
+- **Developer responsibility:** architecture, technical decisions, acceptance and verification stay with the developer; Claude Code takes implementation, boilerplate, routine tests and documentation maintenance where appropriate.
+- **No waste:** no manual implementation without learning or engineering value, no unnecessary preparation, duplicated reviews, speculative abstractions or repeated verification without a concrete reason; existing evidence, benchmark tooling and acceptance procedures are reused.
+- **Unchanged:** the benchmark protocol, all mandatory quality and security gates, incremental delivery (scoped tasks, documentation, commit, push, CI) and the main-repository and benchmark-worktree isolation ([Engineering Standards §8.1](ENGINEERING_STANDARDS.md#81-terminal-and-session-isolation)).
 
 ## 3. Forecast
 
@@ -74,6 +83,26 @@ Forecasts are derived from planned hours and target capacity. They are **estimat
 |---|---:|---:|---:|
 | Baseline | 243.5 | ≈ 5.4 weeks | ≈ 6.1 weeks |
 | Baseline + reserve | 303.5 | ≈ 6.7 weeks | ≈ 7.6 weeks |
+
+### Reforecast 2026-12-14
+
+Remaining nominal effort, from planned hours (no actual effort has been recorded, so none is used):
+
+| Item | Hours |
+|---|---:|
+| Completed, planned hours: Stages −1, 0, 1 (22) and Blocks 2.1–2.4 (7) | 29 |
+| Remaining baseline: Blocks 2.5–2.7 (5) and Stages 3–12 (209.5) | 214.5 |
+| Remaining baseline + reserve (60, unused in the records) | 274.5 |
+
+Window to the target date (2026-12-14 → 2027-01-15): about 4.6 weeks.
+
+| Capacity | Remaining baseline | Baseline + reserve | Available until 2027-01-15 | Assessment |
+|---|---:|---:|---:|---|
+| 45 h/week | ≈ 4.8 weeks | ≈ 6.1 weeks | ≈ 206 h | Target not reached even without overruns (≈ 9 h short of the baseline) |
+| 50 h/week | ≈ 4.3 weeks | ≈ 5.5 weeks | ≈ 229 h | Baseline fits with ≈ 14 h margin; overruns beyond that miss the target |
+| 60 h/week | ≈ 3.6 weeks | ≈ 4.6 weeks | ≈ 274 h | Baseline fits; the full reserve only just fits |
+
+The target is feasible only with sustained 50–60 h/week and limited overruns. The estimates have not been calibrated against actual effort, unfamiliar stages (3–9) may take longer, and holiday availability, provider and hosting verification and paid-usage budgets are outside the hours. Estimates were not reduced to fit the date; if the date becomes unrealistic, the forecast is revised, not the scope ([Reforecasting policy](#reforecasting-policy)).
 
 Before the 2026-12-05 revision the forecast was 4.9–5.5 weeks (baseline, 220 h) and 6.2–7.0 weeks (with reserve, 280 h). The original forecast of 8.8–11.2 weeks at 25 hours/week is superseded by the capacity update.
 
@@ -99,6 +128,7 @@ Before the 2026-12-05 revision the forecast was 4.9–5.5 weeks (baseline, 220 h
 - Extended (P1) features are planned, not silently discarded. Any deferral or replan is explicit and recorded.
 - Security controls appropriate to actual risk are never traded for schedule.
 - No new mandatory stages are added without explicit approval.
+- A new technology, capability or learning objective is proposed with its necessity, expected value, alternatives, implementation complexity and timeline impact, and introduced only after explicit developer approval when it changes scope or architecture. Learning emphases ([Learning Roadmap §5](LEARNING_ROADMAP.md#5-learning-strategy-and-pace)) never authorize implementation scope by themselves.
 
 ## 5. Stage overview
 
@@ -278,14 +308,14 @@ Every stage additionally requires: all required checks actually run and passing,
 
 ## 9. Block execution protocol
 
-Every block follows this sequence:
+Every block follows this sequence (Specify → Design: steps 1–3; Delegate: 4; Verify: 5; Learn: 6; Ship: 7–8):
 
 1. Explain what, why and which competency the block develops.
 2. Record an architecture decision if one is needed.
 3. Issue a precise Claude Code task with scope, constraints, acceptance criteria, required checks and a required report.
 4. Implement.
 5. Inspect actual diffs and test results where needed.
-6. Run a knowledge check focused on the relevant unfamiliar technologies and engineering decisions (see [Learning Roadmap](LEARNING_ROADMAP.md#8-knowledge-verification)). Familiar technologies are handled efficiently, without unnecessary basic explanations.
+6. Run a short, non-blocking knowledge check focused on the relevant unfamiliar technologies and engineering decisions (see [Learning Roadmap](LEARNING_ROADMAP.md#8-knowledge-verification)). Familiar technologies are handled efficiently, without unnecessary basic explanations.
 7. Update documentation and [Project Status](PROJECT_STATUS.md), including actual effort and blockers.
 8. Make a focused commit and push after checks pass.
 

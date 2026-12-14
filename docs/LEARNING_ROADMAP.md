@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical, project-specific source for learning objectives, required depth, stage mapping and knowledge verification |
-| Status | Approved (Stage 0, Block 0.1); model selection and routing competencies approved 2026-12-05 |
-| Version | 1.1 |
-| Last updated | 2026-12-05 |
+| Status | Approved (Stage 0, Block 0.1); model selection and routing competencies approved 2026-12-05; learning strategy and design emphases approved 2026-12-14 |
+| Version | 1.2 |
+| Last updated | 2026-12-14 |
 | Baseline | Approved Learning Roadmap v1.1 (2026-12-01) and Project Brief v2.0 §11 (2026-12-01); Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -63,9 +63,34 @@ Model selection and routing: the area deepens the existing LLM competencies "mod
 - Sequencing: tokenization in Stage 3, embeddings in Stage 5, evaluation in Stage 8, consolidation in Stage 12.
 - **Out of scope:** model training, deep mathematics, GPU/CUDA work and standalone network penetration testing.
 
-## 5. Learning pace under the capacity update
+## 5. Learning strategy and pace
 
-The approved capacity update (see [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach)) does not change any depth target:
+**Primary learning objective (2026-12-14):** independently design, explain, verify, troubleshoot and evolve reliable AI systems while delegating implementation to AI coding agents. The developer understands system behavior, architectural boundaries, critical implementation mechanisms and failure scenarios well enough to evaluate AI-generated solutions and make engineering decisions.
+
+- **Priority:** architectural understanding, system design, autonomous AI systems, AI orchestration, reliability, security, evaluation and verification over memorizing library APIs or syntax. The B/P/D convention ([§1](#1-depth-convention)) and every depth target in [§3](#3-competencies-and-required-depth) are unchanged; nothing is downgraded.
+- **Practical proficiency (P)** stays required for the implementation stack: Python, FastAPI, PostgreSQL, SQLAlchemy, LangGraph, MCP, Docker, CI/CD and deployment.
+- **Explanations:** concise and practical, using the project's own code; unfamiliar technologies through purpose, operating principles, architectural role, examples, limitations and critical failure scenarios; JavaScript, TypeScript, React, Angular and Node.js analogies where helpful.
+- **Checkpoints** are concise and non-blocking; there are no mandatory examinations. D depth still requires explaining and defending decisions without AI assistance ([§2](#2-practical-implementation-vs-independent-understanding)).
+
+**Design emphases** — design-level focus areas mapped onto existing competencies and stages. They deepen the stage work; they are **not** authorization for new implementation scope, stages, modules or projects ([Implementation Roadmap §4](IMPLEMENTATION_ROADMAP.md#4-scope-change-and-reserve-usage-principles)). Autonomy stays bounded, observable, testable, secure and recoverable; LLM outputs are never assumed deterministic.
+
+| Emphasis | Existing competency ([§3](#3-competencies-and-required-depth)) | Stages |
+|---|---|---|
+| AI System Architecture | Architecture (D) | All; consolidated in 12 |
+| LLM Engineering | LLM (D) | 3 |
+| Context Engineering | Prompt & context (D); AI Coding Automation | 3, 6, 7 |
+| Model Routing and Decision Engineering | Model selection & routing (D) | 3, 7, 8 |
+| Embeddings and Vector Search | Embeddings & vector search (D) | 5 |
+| RAG Architecture | RAG (D) | 6 |
+| Memory and State Management | Agents (state, checkpoints); Prompt & context — conversation context. Design depth only: no long-term memory feature is added without approval | 6, 7 |
+| Autonomous AI Systems and Autonomous Workflow Execution | Agents (D) — bounded workflows, limits, human approval, recovery | 7, 9 |
+| Agent Orchestration and Multi-Agent Collaboration | Agents (D); the single-agent workflow and one comparative experiment remain P0, further multi-agent capability P1 ([§3](#3-competencies-and-required-depth)) | 7, 8 |
+| Agent Harness Engineering | Agents (tools, permissions, limits, traces); AI Coding Automation (Claude Code harness: context, hooks, subagents, quality gates) | 7, 9, 11 |
+| AI Evaluations and Reliability | Evaluations (D); Production | 8, 9 |
+| AI Security | Application & AI Security (D) | All; consolidated in 9 |
+| Agentic Software Engineering | AI Coding Automation (Track B) | Track B; 11 |
+
+The capacity updates ([Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach)) do not change any depth target:
 
 - Familiar technologies, boilerplate, configuration and routine implementation are accelerated and delegated to Claude Code.
 - Understanding of unfamiliar technologies is not sacrificed for speed.
@@ -81,15 +106,15 @@ Derived from the approved stage deliverables in the [Implementation Roadmap](IMP
 | 0 Documentation & Governance | Architecture (ADRs, governance), threat modeling (Security), `CLAUDE.md` baseline (AI Coding Automation) |
 | 1 Application Foundation | Backend (Python, FastAPI, Pydantic, SQLAlchemy, Alembic, pytest, uv), OpenAPI contracts, Docker, CI, module boundaries (Architecture) |
 | 2 Identity & Access | Authentication/authorization, isolation, quotas (Security); API design (Backend) |
-| 3 LLM Engineering | OpenAI and Anthropic APIs, streaming, structured outputs, token/cost limits (LLM); model selection & capabilities, rule-based and baseline budget-aware routing, policy enforcement before every invocation, budget reservation and reconciliation, token accounting & cost engineering (Model selection & routing); provider data-handling verification (Security); prompt design (Prompt & context); tokenization (ML fundamentals) |
+| 3 LLM Engineering | OpenAI and Anthropic APIs, streaming, structured outputs, token/cost limits (LLM); model selection & capabilities, rule-based and baseline budget-aware routing, policy enforcement before every invocation, budget reservation and reconciliation, token accounting & cost engineering (Model selection & routing); provider data-handling verification (Security); prompt design (Prompt & context); tokenization (ML fundamentals); design emphases: LLM engineering, context engineering, decision engineering ([§5](#5-learning-strategy-and-pace)) |
 | 4 Document Ingestion | Parsing, chunking, metadata (RAG); durable jobs, transactions (Backend); secure upload (Security) |
 | 5 Embeddings & Vector Search | Embeddings, pgvector, indexing, semantic/hybrid search (Embeddings & vector search); embeddings theory (ML fundamentals) |
-| 6 RAG Engineering | Hybrid retrieval, reranking, grounded generation, citations (RAG); context assembly (Prompt & context); extending routing and budgets to RAG workloads — retrieved context, context limits, embedding costs (Model selection & routing); RAG access control (Security) |
-| 7 Agents & MCP | Workflows vs agents, LangChain, LangGraph, checkpoints, human approval, multi-agent comparison (Agents); per-task model selection, bounded escalation, multi-model agent orchestration (Model selection & routing); MCP client/server and trust boundaries (MCP); tool permissions (Security) |
-| 8 Evaluations & Observability | Datasets, metrics, LLM-as-judge (Evaluations); logs/traces, latency and cost (Production); provider comparison across the existing OpenAI and Anthropic adapters (LLM); cross-model evaluation, LLM-based and evaluation-driven routing experiments, cost–quality optimization (Model selection & routing); evaluation theory (ML fundamentals) |
-| 9 Security & Reliability | OWASP Web/API/LLM, prompt injection, poisoning, leakage, scans, security evaluations (Security); reliability (Production) |
+| 6 RAG Engineering | Hybrid retrieval, reranking, grounded generation, citations (RAG); context assembly (Prompt & context); extending routing and budgets to RAG workloads — retrieved context, context limits, embedding costs (Model selection & routing); RAG access control (Security); design emphases: context engineering, memory and state ([§5](#5-learning-strategy-and-pace)) |
+| 7 Agents & MCP | Workflows vs agents, LangChain, LangGraph, checkpoints, human approval, multi-agent comparison (Agents); per-task model selection, bounded escalation, multi-model agent orchestration (Model selection & routing); MCP client/server and trust boundaries (MCP); tool permissions (Security); design emphases: autonomous workflow execution, agent orchestration and multi-agent collaboration, agent harness, context, memory and decision engineering ([§5](#5-learning-strategy-and-pace)) |
+| 8 Evaluations & Observability | Datasets, metrics, LLM-as-judge (Evaluations); logs/traces, latency and cost (Production); provider comparison across the existing OpenAI and Anthropic adapters (LLM); cross-model evaluation, LLM-based and evaluation-driven routing experiments, cost–quality optimization (Model selection & routing); evaluation theory (ML fundamentals); design emphases: AI evaluations and reliability, decision engineering, multi-agent collaboration evidence ([§5](#5-learning-strategy-and-pace)) |
+| 9 Security & Reliability | OWASP Web/API/LLM, prompt injection, poisoning, leakage, scans, security evaluations (Security); reliability (Production); design emphases: bounded autonomy and agent harness safety ([§5](#5-learning-strategy-and-pace)) |
 | 10 Deployment & Portfolio | Docker, CI/CD, deployment, monitoring, AWS IAM/S3 (Production) |
-| 11 AI Coding Automation Benchmark | Skills, hooks, subagents, MCP, headless execution, quality gates, measured comparison (AI Coding Automation); Claude Code model optimization (Model selection & routing) |
+| 11 AI Coding Automation Benchmark | Skills, hooks, subagents, MCP, headless execution, quality gates, measured comparison (AI Coding Automation); Claude Code model optimization (Model selection & routing); design emphases: agentic software engineering, agent harness engineering ([§5](#5-learning-strategy-and-pace)) |
 | 12 AI System Design & Interviews | Software and AI system design, scalability, reliability, cost, trade-offs (Architecture); model routing architecture consolidation (Model selection & routing); ML fundamentals consolidation |
 
 Application & AI Security, AI Coding Automation and Architecture apply in every stage.
@@ -117,7 +142,7 @@ By completion, the following can be demonstrated:
 
 ## 8. Knowledge verification
 
-- Every implementation block ends with a short knowledge check (see the [block execution protocol](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol)).
+- Every implementation block ends with a short, non-blocking knowledge check (see the [block execution protocol](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol)); it covers the block's design decisions, system behavior and failure scenarios, using the project's code.
 - Critical code and its failure modes are explained independently.
 - Occasional manual debugging tasks are performed without AI assistance.
 - Stage 12 includes interview simulation and an English presentation of the system design.

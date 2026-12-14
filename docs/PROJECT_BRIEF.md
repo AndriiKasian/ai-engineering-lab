@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
 | Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2; Automatic Model Routing scope approved 2026-12-05) |
-| Version | 1.1 |
-| Last updated | 2026-12-05 (Automatic Model Routing added as P0 and clarified on acceptance: §5.11, §11, §12, §13, §14, §15) |
+| Version | 1.2 |
+| Last updated | 2026-12-14 (professional direction and delivery target recorded in §1; scope-introduction rule in §13). Previous: 2026-12-05 (Automatic Model Routing added as P0 and clarified on acceptance: §5.11, §11, §12, §13, §14, §15) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
 | Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
@@ -19,6 +19,8 @@ The project has two equal objectives:
 2. **Competence:** develop Applied AI Engineering, Software Architecture, Application & AI Security and AI Coding Automation skills to the depth defined in the [Learning Roadmap](LEARNING_ROADMAP.md).
 
 Python and AI systems are the primary learning priorities. Frontend engineering is an existing strength and is not a learning focus.
+
+**Professional direction (recorded 2026-12-14):** AI-Native Full-Stack Engineer / Applied AI Engineer, progressing toward AI Systems Architect. AI Engineering Lab remains the primary project. The target completion date is **2027-01-15** — a planning target, not a guarantee, and never a reason to compromise quality or reduce approved scope; capacity and forecast are in the [Implementation Roadmap §2–§3](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach), the learning strategy in the [Learning Roadmap §5](LEARNING_ROADMAP.md#5-learning-strategy-and-pace).
 
 The project produces evidence of engineering ability. It does not, on its own, establish senior commercial AI experience, and no documentation may claim otherwise.
 
@@ -308,6 +310,7 @@ This section is a concise summary of approved architectural constraints. Detaile
 - **Roles:** The developer owns architecture, engineering decisions, implementation quality and verification. ChatGPT supports architecture exploration, technical mentoring and independent review. Claude Code assists with scoped implementation, testing and documentation.
 - Before implementation, explain what, why, alternatives and failure modes. Avoid basic frontend lectures and deep library internals.
 - Routine details are resolved pragmatically. Material scope, architecture, security or cost changes require explicit approval.
+- New technologies, capabilities or learning objectives are introduced only with a clear architectural, functional, reliability, security or professional-development benefit, after weighing necessity, expected value, alternatives, complexity and timeline impact ([Implementation Roadmap §4](IMPLEMENTATION_ROADMAP.md#4-scope-change-and-reserve-usage-principles)); never only to cover more technologies or follow trends.
 - Approved decisions are reopened only for concrete reasons.
 - The block-level implementation protocol is defined in the [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol).
 
