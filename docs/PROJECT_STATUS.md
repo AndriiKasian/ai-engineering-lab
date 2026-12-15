@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering next, not started**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.65 |
-| Last updated | 2026-12-14 |
+| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
+| Version | 1.70 |
+| Last updated | 2026-12-15 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
 Only verified work is recorded as completed. Planned work is labeled as planned. Actual effort is recorded only when measured.
@@ -14,9 +14,9 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 | Item | Value |
 |---|---|
-| Current stage | Stage 3 — LLM Engineering: next, not started (Stage 2 — Identity & Access completed 2026-12-14) |
-| Current block | None — the Stage 3 block breakdown is not started |
-| Last completed block | Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`). Previous: Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
+| Current stage | Stage 3 — LLM Engineering: in progress (plan accepted 2026-12-15; Stage 2 — Identity & Access completed 2026-12-14) |
+| Current block | Block 3.2 — Model Registry & Pricing: planned, not started (awaiting the developer's go-ahead) |
+| Last completed block | Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`). Previous: Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
 | Last completed stage | Stage 2 — Identity & Access (completed and accepted 2026-12-14; closure commit `test(identity): verify isolation and complete identity and access stage`). Previous: Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`); Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); from Block 2.2 the identity module validates access tokens; from Task 2.3.1 the identity `users` table and its data access exist; from Task 2.3.2 verified callers are resolved into a private principal with just-in-time provisioning; from Task 2.3.3 the first authenticated endpoint, `GET /api/v1/me`; from Block 2.4 frontend authentication with Auth0 (Universal Login, guarded Workspace, authenticated API client, application identity), verified against the hosted development tenant; from Block 2.5 the separate demo principal and anonymous demo sessions; from Block 2.6 quota counters, demo issuance limits and insert-only security audit records; Block 2.7 verified the isolation of these mechanisms; no business endpoints or feature pages |
 | Track B measurements | Five baseline runs. TB-005 / A-R001: `Success`, compliant with observations — first completion after 4.2 min with gates 15/15 and checks 17/18 (three explanatory YAML comments rejected by frozen CHECK 02; no functional defect), one correction iteration, final acceptance after 29.0 of 40 min with checks 18/18, quality 13/14 at the first claim and 14/14 final, token accounting partial; first-pass metrics and full lifecycle eligible with caveats; see [TB-005 result](benchmarks/results/TB-005-R001.md). TB-004 / A-R001: `Aborted` — time limit (overnight developer interruption before manual acceptance; not an agent implementation failure) — first completion after 5.4 min with gates 7/7, checks 20/20 and 37 tests, no correction within the limit, quality 12/14 at the first claim; protocol deviated; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a separately accounted post-limit continuation; see [TB-004 result](benchmarks/results/TB-004-R001.md). TB-003 / A-R001: `Success`, compliant with observations — first completion after 2.4 min, one correction iteration, final acceptance after 12.3 of 40 min, quality 13/14, token accounting partial; first-pass metrics eligible for comparison with caveats, full lifecycle exploratory only (reviewer-induced confounder); see [TB-003 result](benchmarks/results/TB-003-R001.md). TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
@@ -48,7 +48,7 @@ The Block 2.1 closure commit and its CI run are reported with the closure of [Ta
 | 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
 | 1 | Application Foundation | Completed (verified 2026-12-08) | 16 | Not recorded |
 | 2 | Identity & Access | Completed (verified and accepted 2026-12-14) — Blocks 2.1–2.4 completed (2026-12-09 – 2026-12-11); Blocks 2.5–2.7 completed (2026-12-14) | 12 (revised forecast ≈ 15.5) | Not recorded |
-| 3 | LLM Engineering | Planned | 24 (was 14) | — |
+| 3 | LLM Engineering | In progress — plan accepted 2026-12-15; Block 3.1 completed 2026-12-15 | 24 (was 14; risk-adjusted forecast 28–32) | Not recorded |
 | 4 | Document Ingestion | Planned | 20 | — |
 | 5 | Embeddings & Vector Search | Planned | 20 | — |
 | 6 | RAG Engineering | Planned | 26 (was 24) | — |
@@ -1149,6 +1149,167 @@ Additional corrections: no unconditional retry after `401` (only bounded retries
 - Demo session schema and mechanism: Block 2.5 (completed). Audit schema and grants: Block 2.6 (completed); access model reviewed in Stage 9. Isolation of the implemented mechanisms: Block 2.7 (completed).
 - Auth0 Free tenant inactivity and deletion policy: unverified residual risk.
 
+### Stage 3 — LLM Engineering
+
+Stage 3 plan accepted by the developer on 2026-12-15 with mandatory architectural refinements (recorded in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md)). Original allocation 24 h; risk-adjusted forecast 28–32 h (a forecast, not a measured overrun; not deducted from the reserve). Scope, learning depths, quality gates, the controlled scope-change process and the 2027-01-15 target are unchanged. TB-006 is not introduced; Track B commitments and the frozen baseline configuration are unchanged.
+
+| Block | Name | Planned h | Status |
+|---|---|---:|---|
+| 3.1 | Provider Verification & LLM Execution Design | 2 | Completed 2026-12-15 (accepted) |
+| 3.2 | Model Registry & Pricing | 1.5 | Planned |
+| 3.3 | LLM Gateway & OpenAI Adapter | 3 | Planned |
+| 3.4 | Anthropic Adapter & Normalization Parity | 1.5 | Planned |
+| 3.5 | Token & Cost Accounting | 2.5 | Planned |
+| 3.6 | Application Admission, Budget Reservation & Reconciliation | 3.5 | Planned |
+| 3.7 | Model Router: Manual, Rule-Based, Budget-Aware | 2.5 | Planned |
+| 3.8 | Conversations, Chat Runs & SSE API | 3.5 | Planned |
+| 3.9 | Workspace LLM-only Chat | 2.5 | Planned |
+| 3.10 | Integrated Verification & M1 | 1.5 | Planned |
+
+M1 acceptance wording corrected (2026-12-15): concurrent admission never reserves more than the configured available budget; actual provider charges may exceed an estimate, and such overruns are recorded, surfaced and prevent further unaffordable admission. No absolute provider billing guarantee is claimed.
+
+#### Block 3.1 — Provider Verification & LLM Execution Design
+
+**Status:** completed and accepted by the developer on 2026-12-15; [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) accepted; closure commit `docs(llm): complete provider verification and LLM execution design`. Architectural direction accepted with final refinements on 2026-12-15 (single-use attempt claims, estimate overheads, release only on established non-execution, session-lifetime demo quota, idempotency fingerprint, deadlines and heartbeat-guarded stale recovery, provisional catalog with execution disabled until verified, stable SDK versions), incorporated in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md). Provider accounts were configured and confirmed by the developer (OpenAI, then Anthropic) and reconciled with the plan on 2026-12-15. Model IDs, capabilities, prices and the Anthropic retention wording were re-read from the official pages the same day ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md#re-verification-after-account-configuration-2026-12-15)). One developer-authorized Models API request per provider (two in total, no inference) verified authentication and model visibility. Final acceptance given 2026-12-15. No application code, dependency or migration; no inference, token-counting, Responses or Messages request. Decisions and dated provider evidence (official sources, read 2026-12-15) are in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md), decision status Accepted (2026-12-15). Mechanisms marked proposed there are confirmed in their implementing blocks. All four catalog entries keep `execution_enabled: false` and `private_data_approved: false`; inference verification is deferred to Block 3.6, and the remaining uncertainties below are non-blocking or deferred to their implementing blocks.
+
+**Verification levels.** Each fact below is recorded at the level actually reached:
+
+1. **Developer-confirmed dashboard configuration:** set and checked by the developer in the provider dashboards on 2026-12-15. Recorded as reported; not re-checked by Claude Code and not observable through the API.
+2. **Locally verified credential storage:** checked by Claude Code on 2026-12-15 without printing any value.
+3. **API authentication verification:** one Models API request per provider on 2026-12-15.
+4. **Model metadata visibility:** the expected IDs appear in those listings.
+5. **Actual inference verification:** **deferred** to the controlled inference verification in Block 3.6 (D16). Until then every registry entry keeps `execution_enabled: false`. A successful listing does not prove that inference, structured output, streaming or billing works.
+
+**Developer-confirmed dashboard configuration (2026-12-15):**
+
+| Provider | Item | Setting | Kind |
+|---|---|---|---|
+| OpenAI | Project | Dedicated project "AI Engineering Lab" | — |
+| OpenAI | Billing | Credit balance USD 4.98 at verification; automatic credit reload disabled; usage tier not confirmed (non-blocking: project rate limits are known) | Credit balance: enforced by exhaustion (`429` `credit_balance_exhausted`) |
+| OpenAI | Project spend limit | USD 10 per month; `429` `project_spend_limit_exceeded`; not instantaneous; resets with the monthly cycle | Enforced |
+| OpenAI | Key spend limit | USD 10 per month on the service-account key | Enforced |
+| OpenAI | Spend notifications | USD 4 and USD 10 | Advisory (traffic continues) |
+| OpenAI | Allowed models | `gpt-6-luna`, `gpt-6.2-sol` | Enforced allowlist |
+| OpenAI | Project rate limits | 200,000 TPM per model; 30 RPM `gpt-6-luna`, 20 RPM `gpt-6.2-sol` | Enforced |
+| OpenAI | Data residency | Global | — |
+| OpenAI | Data sharing | Model feedback sharing, evaluation and fine-tuning data sharing, and inputs and outputs sharing: all disabled | — |
+| OpenAI | Logging | API call logging disabled; audit logging disabled | — |
+| OpenAI | Retention | Zero Data Retention not enabled (standard abuse-monitoring retention, up to 30 days) | — |
+| OpenAI | API key | Service account `aiel-backend-dev`; expires 90 days after creation; restricted permissions: List models Read, Responses Write, all others None | Enforced key scope |
+| Anthropic | Workspace | Dedicated workspace "AI Engineering Lab" | — |
+| Anthropic | Billing | Prepaid balance USD 5; automatic credit reload disabled | Credit balance: enforced by exhaustion (error not documented on the pages read) |
+| Anthropic | Organization spend limit | USD 10 per month | Enforced |
+| Anthropic | Workspace spend limit | USD 5 per month; `400` `invalid_request_error`; must be lower than the organization limit | Enforced |
+| Anthropic | Workspace spend notifications | USD 2 and USD 4 (email) | Advisory (no enforcement documented) |
+| Anthropic | Rate limits | Provider defaults for the usage tier | Enforced |
+| Anthropic | Workspace geo | United States: data at rest and endpoint processing in the US; fixed at creation | — |
+| Anthropic | Inference geo | Unrestricted (`global`, the default); standard pricing (`us` would cost 1.1×) | — |
+| Anthropic | Retention | Standard 30-day retention; no ZDR | — |
+| Anthropic | User feedback | Disabled (not described on the documentation pages read) | — |
+| Anthropic | API key | Workspace-scoped development key | — |
+
+**Effective provider ceilings.**
+
+- **OpenAI:** about USD 4.98, the remaining prepaid credit with reload off. The USD 10 project and key spend limits sit above it. Spend-limit enforcement is not instantaneous.
+- **Anthropic:** about USD 5. The prepaid balance is USD 5 with reload off, and the workspace limit is USD 5 per month. The organization limit of USD 10 is above both.
+- **Relationship to the application budgets:** these provider limits are outer backstops. The application ledger (D6–D7) is the primary admission control. At the approved maximum of USD 3 per day project-wide, the provider ceilings could be reached within a few days of heavy use. They then reject requests, and the gateway maps this to `provider_spend_blocked` (D8). The development budgets and quotas (D11) are unchanged.
+- **Rate limits versus quotas:** the OpenAI project rate limits (20–30 RPM) are far above the application run quotas.
+
+**Locally verified credential storage (2026-12-15, no value printed):**
+
+- `apps/api/.env`:
+  - mode `600`, owned by the developer;
+  - git-ignored (`.gitignore` rule `.env`) and not tracked.
+- `AIEL_OPENAI_API_KEY` and `AIEL_ANTHROPIC_API_KEY`:
+  - each defined exactly once;
+  - non-empty and unquoted;
+  - no whitespace;
+  - plausible length and character set.
+- **Key prefixes:** the OpenAI value has the service-account key prefix. The Anthropic value has the general Anthropic key prefix and not the admin-key prefix.
+- **Exposure checks:**
+  - Neither variable, nor the SDK default names `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`, is set in the shell environment.
+  - No key-shaped string appears in tracked files or in any of the 70 commits.
+  - The other local env files contain no provider keys.
+- **Application settings:** settings use `extra="ignore"`, so the application starts unchanged. The typed fields are added in Blocks 3.3–3.4. `apps/api/.env.example` has no provider entries yet.
+
+**API authentication verification and model metadata visibility (2026-12-15, developer-authorized, two requests in total):**
+
+- **Request method:**
+  - The endpoints and authentication were first checked against the official API references.
+  - The keys were read from `apps/api/.env` and passed to `curl` 8.7.1 through standard input, so they never appeared on the command line, in output or in files.
+  - HTTPS only; redirects disabled (`--max-redirs 0`); no retries; 5 s connect timeout and 20 s total timeout.
+  - The response bodies were parsed in memory for the fields below, written temporarily with mode `600` in the session scratchpad, and deleted.
+- **No other requests:** no inference, token-counting, embeddings, Responses or Messages request was made.
+
+| Provider | Request | HTTP status | Authentication | Expected IDs in metadata | Errors | Completeness |
+|---|---|---|---|---|---|---|
+| OpenAI | `GET https://api.openai.com/v1/models`, `Authorization: Bearer` | 200, no redirect | Accepted | `gpt-6-luna` yes, `gpt-6.2-sol` yes | None | No pagination documented or returned. 2 models listed, consistent with the project allowlist (not proof that the allowlist is enforced) |
+| Anthropic | `GET https://api.anthropic.com/v1/models?limit=1000`, `Authorization: Bearer`, `anthropic-version: 2026-10-21` (the documented example value) | 200, no redirect | Accepted | `claude-haiku-5-5` yes, `claude-sonnet-5-5` yes | None | `has_more: false`, complete. 14 models listed (active and deprecated, the documented default) |
+
+What this does **not** establish:
+
+- that inference, streaming, structured output or reasoning/thinking controls work;
+- that the OpenAI key's Responses permission is effective;
+- that the workspace spend limit applies to this key;
+- whether the listing requests are billed (neither provider documents this; expected to be free);
+- whether each model is available for inference rather than only listed.
+
+**Data-handling limitations (recorded for T18):**
+
+- **Retention:** both providers keep standard API inputs and outputs for up to 30 days, and ZDR is enabled at neither.
+- **OpenAI:**
+  - `store: false` remains mandatory (D19) and is not ZDR.
+  - Data sharing is disabled.
+  - Data residency is Global.
+- **Anthropic retention, resolved (2026-12-15):**
+  - The "Conversation content … is not retained by default" sentence is a general design principle on the API and data retention page.
+  - The Privacy Center states: "For Anthropic API users, we automatically delete inputs and outputs on our backend within 30 days of receipt or generation". The exceptions are Usage-Policy-flagged content (up to 2 years), legal requirements, user-controlled storage (Files API) and agreed ZDR.
+  - The Console "Standard data retention (30-day)" option is a per-workspace 30-day setting, documented mainly for organizations with a Legacy ZDR arrangement (for Covered Models).
+  - The retention page was again only partly readable verbatim, so the conservative up-to-30-day assumption is kept.
+- **Anthropic location:** the workspace geo puts data at rest in the US, but the unrestricted inference geo means inference may run outside the US.
+- **Excluded models:** Covered Models (Fable, Mythos) require 30-day retention and stay excluded.
+- **Private data:** `private_data_approved` stays **false** for both providers. Only synthetic data is sent.
+
+**Proposed initial model catalog** (prices USD per million tokens, standard tier, verified 2026-12-15):
+
+| Entry | Role | Input | Cached input / cache read | Cache write | Output | Tier rule | Reasoning / thinking | Principals |
+|---|---|---:|---:|---:|---:|---|---|---|
+| `openai:gpt-6-luna` | Low cost | 0.10 | 0.01 | 0.125 (30 min) | 0.50 | > 272K input: 0.20 / 0.02 / 0.75 for the whole request | effort `none` | Private, demo |
+| `openai:gpt-6.2-sol` | Balanced | 2.00 | 0.10 | 2.50 (30 min) | 10.00 | > 272K input: 4.00 / 0.20 / 15.00 | effort `low` (`none` rejected by the API) | Private |
+| `anthropic:claude-haiku-5-5` | Low cost | 0.10 | 0.01 | 0.125 (5 min) / 0.20 (1 h) | 0.50 | prompt > 100K: 0.50 / 0.05 / 0.625 / 1 / 2.50 | adaptive; disabling to be checked (Models API) | Private, demo |
+| `anthropic:claude-sonnet-5-5` | Balanced | 2.00 | 0.10 | 2.50 (5 min) / 4 (1 h) | 10.00 | none | adaptive; cannot be disabled | Private |
+
+Four models cover manual selection on both providers, a cheap-versus-balanced choice per provider for rule-based routing, and a cheaper candidate for budget-aware routing. Opus, Fable (a Covered Model with mandatory 30-day retention) and other tiers are excluded. The application caps (D11) keep every request far below the long-context tiers; the tiers are still modelled.
+
+**Proposed request quotas and demo restrictions** (configurable; worst-case reservations from the byte estimate, which over-reserves):
+
+| | Private | Demo |
+|---|---|---|
+| Runs | 30 per hour, 200 per day per user | 5 per 10 minutes, 10 per session; 100 per day demo-wide |
+| Concurrency | 1 active run per conversation, 2 per user | 1 per session |
+| Input | user message ≤ 16 KiB; assembled input ≤ 64 KiB | user message ≤ 2 KiB; assembled input ≤ 8 KiB |
+| Output | 2,048 tokens (`gpt-6.2-sol`, Luna, Haiku); 4,096 (`claude-sonnet-5-5`) | 512 tokens |
+| Models | all four | `gpt-6-luna`, `claude-haiku-5-5` |
+| Worst-case reservation | ≈ USD 0.15 (Sol), ≈ 0.17 (Sonnet) per run: about 11–13 maximum-size runs per USD 2.00 day | ≈ USD 0.0011 per run: the 10-run session quota binds before the USD 0.10 session budget |
+
+Paid demo access stays unavailable for public deployment until the later-stage controls are verified (Stage 10).
+
+**Dependency verification** (PyPI and npm registries, 2026-12-15): recorded in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D20. Corrections to earlier planning notes: the current Anthropic SDK is 2.21.0 (not 1.x), and both official SDKs depend on `httpx2` 2.x, a second HTTP stack beside the project's `httpx` 0.29. tiktoken and Tenacity are proposed not to be installed in Stage 3. No dependency was installed.
+
+**Remaining uncertainties** (non-blocking; each is checked in its implementing block, none blocks Block 3.2):
+
+- Whether 429, 529, 5xx or a closed stream are billed: not documented by either provider; handled conservatively (D7–D8).
+- Anthropic `max_tokens` includes thinking, and the effort parameter for Sonnet and Haiku 5.5: to verify in Block 3.4.
+- Haiku 5.5 disabled-thinking support: Block 3.2 (Sol structured outputs, streaming and Responses support confirmed on its model page, 2026-12-15).
+- OpenAI cache-write usage field name, usage placement in streaming events and automatic caching behaviour for `gpt-6*`: Block 3.3.
+- Anthropic: the error returned when the prepaid balance reaches zero; whether workspace notifications are strictly advisory; whether the retention page's unread remainder changes the 30-day assumption (kept conservatively).
+- OpenAI: whether `gpt-6-luna` / `gpt-6.2-sol` IDs can move (only the plain ID is listed as the default snapshot); the error for a model not allowed in the project; the monthly spend-limit reset time zone; the usage tier (non-blocking).
+- Credential lifetime: the OpenAI key expires 90 days after creation (around mid-March 2027 if created on 2026-12-15). Rotation is needed before Stage 3 work extends past it.
+- Inference: every model's actual inference, streaming, structured output and usage reporting stays unverified until the controlled verification in Block 3.6.
+- Several facts come from summarised page text (marked in the ADR) and are re-checked against the pages or SDK types when implemented.
+
+**Effort.** Elapsed wall-clock session time 2026-12-15 10:10:52Z – 10:20:01Z (≈ 9 min; elapsed time only, including agent-assisted documentation reading). Active engineering effort: Not recorded (not measured). The later account reconciliation, credential verification and closure sessions were not timed: elapsed time and active effort Not recorded.
+
 ## Open decisions and blockers
 
 ### Blockers
@@ -1169,13 +1330,13 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 |---|---|
 | Identity integration details | Decided in [ADR-0008](adr/0008-auth0-managed-identity-provider.md); key-set parameters approved and implemented (Block 2.2); hosted user access-token verification completed (Task 2.4.4, 2026-12-11); demo session schema (Block 2.5) and audit schema and grants (Block 2.6) implemented; isolation verified (Block 2.7). Auth0 Free tenant inactivity policy unverified |
 | Portfolio hosting | Vercel (frontend), Render (API/worker), managed Postgres/object storage and the Auth0 production tenant configuration are candidates; prices, streaming, worker and pgvector support not yet verified |
-| Exact library versions and model IDs | To be verified at implementation |
+| Exact library versions and model IDs | Stage 3 model IDs, prices and SDK versions verified 2026-12-15 and recorded in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) (accepted); exact pinned versions chosen at installation (Blocks 3.3, 3.4, 3.9) |
 | Pull-request workflow with required status checks | Deferred (Task 1.6.5). Development continues directly on `main`; the ruleset protects deletion, linear history and force pushes; CI verifies after each push |
 | Dependabot version updates | Non-blocking follow-up: the `uv` and `npm` failure causes are unknown, and a successful run is not yet confirmed (`github-actions` failed with `dependency_file_not_found` before the workflow existed) |
 | Boundary enforcement tooling | Import Linter adopted (Task 1.6.1). Frontend boundaries are enforced with existing ESLint rules. dependency-cruiser remains a candidate for frontend cycle detection and resolved-path rules (not enforced now) |
-| SSE client | Fetch-based client or fetch-event-source |
+| SSE client | Decided: project-owned `fetch` + `ReadableStream` parser, no dependency ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14, accepted 2026-12-15); implemented in Blocks 3.8–3.9 |
 | Database schema and endpoint details | To be defined before the first table migration / implementation (the migration foundation exists since Task 1.3.4) |
-| Model routing mechanisms | Registry storage and pricing updates, routing policy representation and authorization, task-profile contract, escalation triggers and limits, budget reservation and reconciliation mechanism, provider data-handling verification for OpenAI and Anthropic — Stage 3 onward ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
+| Model routing mechanisms | Registry storage and pricing updates, routing policy representation and authorization, task-profile contract, escalation triggers and limits, budget reservation and reconciliation mechanism, provider data-handling verification for OpenAI and Anthropic — Stage 3 baseline accepted in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) (Block 3.1, 2026-12-15); provider account settings confirmed and credentials verified (inference deferred to Block 3.6); escalation and extensions Stages 6–8 ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
 | Production database connection | TLS policy and managed connection pooler compatibility — Stage 10 |
 | Further architecture-level deferrals | Listed in [Architecture §13](ARCHITECTURE.md#13-deferred-decisions), including ownership of the reusable citation/evidence-validation contract (Stage 6; retrieval is a candidate) |
 | Historical citation lifecycle after deletion | Deferred (Stage 4–6); deletion itself follows the accepted design in [Architecture §7.6](ARCHITECTURE.md#76-authorized-deletion-and-cleanup) |
@@ -1234,7 +1395,9 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 
 ## Next implementation action
 
-1. Stage 3 — LLM Engineering: next, not started (block breakdown and planning first). Completing Stage 2 is not a production deployment approval; trusted-proxy configuration, platform-level abuse protection, retention and production authentication configuration remain Stage 10 decisions.
+1. Block 3.2 — Model Registry & Pricing (after the developer's go-ahead): static typed registry with dated price sets for the four catalog entries, all with `execution_enabled: false` and `private_data_approved: false`; no provider call.
+
+Stage 3 plan accepted 2026-12-15. Completing Stage 2 is not a production deployment approval; trusted-proxy configuration, platform-level abuse protection, retention and production authentication configuration remain Stage 10 decisions.
 
 Stages −1, 0, 1 and 2 are completed (Stage 1 on 2026-12-08, Stage 2 on 2026-12-14). Track B: five baseline runs recorded ([TB-001 result](benchmarks/results/TB-001-R001.md), [TB-002 result](benchmarks/results/TB-002-R001.md), [TB-003 result](benchmarks/results/TB-003-R001.md), [TB-004 result](benchmarks/results/TB-004-R001.md), [TB-005 result](benchmarks/results/TB-005-R001.md)); TB-001 and TB-002 are not eligible for strict comparison; the first-pass metrics of TB-003, TB-004 and TB-005 are eligible with caveats; the full lifecycles of TB-003 and TB-004 are exploratory only, and TB-005's is eligible with caveats; no comparisons yet.
 
@@ -1324,3 +1487,8 @@ Stages −1, 0, 1 and 2 are completed (Stage 1 on 2026-12-08, Stage 2 on 2026-12
 | 2026-12-14 | 1.63 | **Block 2.6 — Quotas & Security Audit Foundation implemented, awaiting review** (not committed; migration `9b4e2f7c1a3d` not applied to the development database). Block 2.5 learning checkpoint recorded as reviewed (no mastery claimed). Fixed-window PostgreSQL quota counters (private-user, demo-session, demo-global, anonymous issuance), global demo issuance limits 30/h and 200/day with `429` and `Retry-After`, insert-only `security_audit_events` with `demo_session.issued`, `user.provisioned` and bounded `quota.exceeded`, fail closed. Unit 735 (+63 against the Block 2.5 baseline; the interim report said +58), integration 251 (+28), Vitest 206, Playwright 9. Architecture 1.27, Security 1.15, Engineering Standards 1.25, ADR-0008. Effort: planned 2 h, revised ≈ 4 h, wall clock recorded separately (active effort not measured). |
 | 2026-12-14 | 1.62 | **Block 2.5 — Private & Public Demo Access completed** (accepted; closure commit `feat(identity): implement isolated public demo access`). Render-time demo reset verified (also under StrictMode); migration `5d83dc2409b1` applied to the development database and verified; real local API smoke test passed. Limitations preserved: no issuance limits before Block 2.6 (no public deployment), local-only demo ending, expired rows until Stage 10. Effort: planned 1.5 h, revised ≈ 3 h, wall clock ≈ 38 min (not active effort). Next: Block 2.6, not started. |
 | 2026-12-14 | 1.65 | **Block 2.7 — Isolation Tests & Stage Closure completed; Stage 2 completed** (accepted; closure commit `test(identity): verify isolation and complete identity and access stage`). Block 2.6 learning checkpoint recorded as reviewed (no mastery claimed). Requirements-to-evidence matrix for the implemented identity and access mechanisms; one gap closed with `test_sessions_are_independent_principals` (PostgreSQL integration). Final verification: unit 735, integration 252, Vitest 206, Playwright 9; all static, architecture, contract and secret gates passed. README, Architecture 1.28, Security 1.16 and ADR-0008 reconciled. Stage 2 effort summary and progress reconciliation recorded; limitations and Stage 3/9/10 follow-ups preserved; not a production deployment approval. |
+| 2026-12-15 | 1.66 | **Stage 3 plan accepted; Block 3.1 — Provider Verification & LLM Execution Design implemented, awaiting acceptance.** Approved block breakdown (24 h; forecast 28–32 h), corrected M1 budget wording, dated OpenAI and Anthropic documentation evidence, proposed model catalog, quotas and demo restrictions, dependency findings and account actions recorded; [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) drafted (Proposed). Documentation only; no code, dependency, migration or paid call. |
+| 2026-12-15 | 1.67 | **Block 3.1 architectural direction accepted with final refinements; block kept open** for provider account configuration and final acceptance. Refinements incorporated in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md). |
+| 2026-12-15 | 1.68 | **Block 3.1 provider accounts reconciled.** Developer-reported OpenAI and Anthropic account settings recorded (enforced limits separated from advisory notifications; effective provider ceilings; data-handling limitations); local credential-storage check passed without reading values into output; credentials, project scoping and model access not validated by any API call; model IDs, capabilities and prices re-verified from official pages. Block stays open: three OpenAI account items and final acceptance pending. |
+| 2026-12-15 | 1.69 | **Block 3.1 verification completed; ready for final acceptance.** Developer-confirmed OpenAI billing, data-sharing, logging, retention and key settings recorded; verification levels separated (dashboard configuration, local credential storage, API authentication, model metadata visibility, deferred inference); one authorized Models API request per provider returned 200 with all four expected model IDs; Anthropic retention wording resolved by scope, 30-day assumption kept; `private_data_approved` and `execution_enabled` stay false. |
+| 2026-12-15 | 1.70 | **Block 3.1 completed and accepted; ADR-0009 accepted.** Verification levels preserved (developer-confirmed dashboard configuration, local credential storage, API authentication, model metadata visibility; inference deferred to Block 3.6); all four catalog entries keep `execution_enabled: false` and `private_data_approved: false`; remaining uncertainties non-blocking or deferred to their implementing blocks; active effort Not recorded. Architecture, budgets, scope, learning requirements and sequence unchanged. Next: Block 3.2. |

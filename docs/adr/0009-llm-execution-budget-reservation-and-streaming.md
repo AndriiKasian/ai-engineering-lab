@@ -1,0 +1,625 @@
+# ADR-0009: LLM execution, budget reservation and streaming runs
+
+| Field | Value |
+|---|---|
+| Decision status | Accepted (2026-12-15, Block 3.1 closure) |
+| Document status | Accepted by the developer at Block 3.1 closure (2026-12-15), with the final refinements incorporated below. Provider accounts were configured and credentials verified by Models API listing only; actual inference is verified in Block 3.6. Items marked **proposed** describe mechanisms whose details are confirmed in the implementing block; the decisions themselves are accepted |
+| Date | 2026-12-15 |
+| Related | [ADR-0003](0003-llm-gateway-native-sdks-first.md) · [ADR-0006](0006-model-registry-and-routing.md) · [ADR-0008](0008-auth0-managed-identity-provider.md) · [Architecture §6.3–6.5](../ARCHITECTURE.md#63-sse-event-contracts-approved-event-set), [§9.5](../ARCHITECTURE.md#95-model-selection-and-routing), [§11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Security T05, T18–T20, T24, T30–T32](../SECURITY.md#8-threats-controls-and-verification) · [Tech Stack §5](../TECH_STACK.md#5-llm-and-embeddings) |
+
+## Context
+
+Stage 3 delivers the LLM Gateway, the OpenAI and Anthropic adapters, the Model Registry, the Model Router (manual, rule-based and budget-aware), mandatory policy enforcement, atomic budget reservation and reconciliation, token and cost accounting, persisted conversations, SSE streaming with cancellation and the LLM-only Workspace ([Implementation Roadmap, Stage 3](../IMPLEMENTATION_ROADMAP.md#stage-3--llm-engineering-24-h-cumulative-58-h--m1)). ADR-0003 fixes native SDKs behind a gateway. ADR-0006 separates selection policy from provider execution and forbids silent fallback. [Architecture §6.4](../ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors) and §13 deferred the streaming, cancellation and reservation mechanisms to "before Stage 3 implementation". This ADR makes those decisions.
+
+Constraints:
+
+- The import contract `process-layers` places `app.infrastructure` below `app.modules`. The `llm` infrastructure therefore cannot import Identity, Telemetry policy or Conversations.
+- No external call runs inside a database transaction (Architecture §4.7).
+- The existing quota counters (Block 2.6) only increment. They cannot hold a monetary reservation that must later be released.
+- There is no background-job platform before Stage 4.
+
+### Provider evidence (official sources, read 2026-12-15)
+
+Public documentation facts only. Account-specific settings are listed separately in [Project Status](../PROJECT_STATUS.md#block-31--provider-verification--llm-execution-design). Prices and model IDs change, so each registry price set records its own verification date (D2).
+
+Most of these facts were read through a fetching agent that returned partial or summarised page text for the larger pages (the Messages reference, the streaming-events reference, the structured-outputs guides). Facts marked *(summary)* must be re-checked against the page, or through the SDK types, in the block that implements them.
+
+**Anthropic** (Claude API):
+
+- **Sources:**
+  - [Models overview](https://platform.claude.com/docs/en/about-claude/models/overview)
+  - [Pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+  - [Errors](https://platform.claude.com/docs/en/api/errors)
+  - [Rate limits](https://platform.claude.com/docs/en/api/rate-limits)
+  - [Streaming](https://platform.claude.com/docs/en/build-with-claude/streaming)
+  - [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+  - [Messages API](https://platform.claude.com/docs/en/api/messages)
+  - [API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)
+  - [Commercial Terms](https://www.anthropic.com/legal/commercial-terms)
+  - Privacy Center articles on [training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) and [retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)
+- **Models:** `claude-haiku-5-5` and `claude-sonnet-5-5` are current. "Every Claude model ID is a pinned snapshot." Both have a 1M-token context window, a maximum output of 128K tokens and adaptive thinking. The Models API reports Sonnet 5.5 as not accepting `thinking: {type: "disabled"}`. Whether Haiku 5.5 accepts disabled thinking is not stated (to check through the Models API in Block 3.2).
+- **Prices (USD per million tokens):**
+
+  | Model | Input | Output | 5-min cache write | 1-h cache write | Cache read |
+  |---|---:|---:|---:|---:|---:|
+  | Haiku 5.5, prompts ≤ 100,000 tokens | 0.10 | 0.50 | 0.125 | 0.20 | 0.01 |
+  | Haiku 5.5, prompts > 100,000 tokens | 0.50 | 2.50 | 0.625 | 1 | 0.05 |
+  | Sonnet 5.5 | 2 | 10 | 2.50 | 4 | 0.10 |
+
+  - Haiku 5.5's prompt length includes cache reads and writes.
+  - Other models have no prompt-length tier.
+  - `inference_geo: "us"` multiplies all prices by 1.1.
+  - Batch and fast mode carry their own prices and are not used.
+  - The pricing page does not state how thinking tokens are billed. The usage reference *(summary)* calls `output_tokens` "the inclusive, authoritative total used for billing" and reports `output_tokens_details.thinking_tokens`.
+- **Usage fields** *(summary)*:
+  - `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`;
+  - a `cache_creation` breakdown into 5-minute and 1-hour writes;
+  - `service_tier`, `speed`, `inference_geo`.
+  - Total input is the sum of the three input fields (they are separate, not nested).
+  - In streams, `message_start` carries the initial usage and `message_delta` usage is **cumulative**.
+- **Prompt caching:** active only when the request contains `cache_control`. Nothing is cached automatically.
+- **Streaming:**
+  - **Event order:** `message_start` → per content block `content_block_start` / `content_block_delta` / `content_block_stop` → `message_delta` (stop reason, usage) → `message_stop`, with `ping` events at any point.
+  - **Errors after HTTP 200:** they can arrive as an `error` event.
+  - **Server closes mid-stream:** the stream "ends with no error". The client must check that `message_stop` arrived.
+- **Stop reasons** *(summary)*: `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal` (with `stop_details`), `model_context_window_exceeded`.
+- **Structured outputs:**
+  - **Parameter:** `output_config.format` with a JSON schema.
+  - **Status:** generally available for the selected models.
+  - **Schema limits:** no recursion, `oneOf` or length constraints *(summary)*.
+  - **No guarantee:** compliance holds "in most cases"; a refusal or a `max_tokens` stop can produce non-conforming output.
+- **Errors:**
+  - `400 invalid_request_error`, also returned when a user-set spend limit is reached.
+  - `401`, `402 billing_error`, `403`, `404`, `413`.
+  - `429 rate_limit_error`: rate limits, ramp limits, and the tier spend cap (`enforced_spend_limit_reached`, with no `retry-after`).
+  - `500 api_error`, `504 timeout_error`, `529 overloaded_error`.
+  - **Not stated:** whether a 429 or 529 request was processed or billed.
+  - **SDK behaviour:** retries 408, 409, 429 and 5xx by default, honouring `retry-after` and `x-should-retry`.
+- **Request ID:** the `request-id` response header, and `request_id` in error bodies.
+- **Rate-limit headers:** `retry-after` (not on every 429) and `anthropic-ratelimit-*`.
+- **Spend:**
+  - **Tier spend cap:** monthly. Reaching it pauses usage until the next month, which is a hard block.
+  - **User-set spend limit:** reaching it returns `400`.
+  - **Workspaces:** workspace rate and spend limits exist. Workspace spend-limit behaviour is recorded in the re-verification below.
+- **Data handling:**
+  - **Training:** Anthropic "may not train models on Customer Content from Services". API data is not used for training "unless you have an agreement with us that states otherwise".
+  - **Retention:** API inputs and outputs are deleted within 30 days. Exceptions: Files API and batch storage, Usage-Policy-flagged content (up to 2 years), and legal requirements.
+  - **ZDR:** an organization-level arrangement through sales; Messages API and structured outputs are eligible.
+  - **No storage switch:** the Messages API has no response-storage parameter.
+
+**OpenAI** (API Platform; `platform.openai.com/docs` redirects to `developers.openai.com/api/docs`):
+
+- **Sources:**
+  - [Models](https://developers.openai.com/api/docs/models), including the [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) page
+  - [Pricing](https://developers.openai.com/api/docs/pricing)
+  - [Migrate to Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses)
+  - [Streaming responses](https://developers.openai.com/api/docs/guides/streaming-responses)
+  - [Structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+  - [Error codes](https://developers.openai.com/api/docs/guides/error-codes)
+  - [Rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
+  - [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+  - [Reasoning](https://developers.openai.com/api/docs/guides/reasoning)
+  - [Background mode](https://developers.openai.com/api/docs/guides/background)
+  - [Data controls](https://developers.openai.com/api/docs/guides/your-data)
+  - [Spend limits](https://developers.openai.com/api/docs/guides/spend-limits.md)
+  - [API keys](https://developers.openai.com/api/docs/guides/api-keys.md)
+  - [Role-based access](https://developers.openai.com/api/docs/guides/rbac.md)
+  - [Enterprise privacy](https://openai.com/enterprise-privacy/)
+- **API surface:** "Responses is recommended for all new projects". Chat Completions remains supported.
+- **Models:**
+  - `gpt-6-luna` (cost-efficient; reasoning effort `none`–`max`, default `medium`) and `gpt-6.2-sol` (balanced; effort `low`–`max`, no `none` listed).
+  - Both have a 1.05M-token context window, at most 922K input tokens and 128K maximum output.
+  - Both support streaming, structured outputs and function calling on the Responses API (Sol confirmed on its model page in the re-verification below).
+- **Prices (USD per million tokens, standard tier):**
+
+  | Model | Input | Cached input | Output | Cache write (30 min) | Requests above 272K input tokens |
+  |---|---:|---:|---:|---:|---|
+  | `gpt-6-luna` | 0.10 | 0.01 | 0.50 | 0.125 | 0.20 / 0.02 / 0.75 |
+  | `gpt-6.2-sol` | 2.00 | 0.10 | 10.00 | 2.50 | 4.00 / 0.20 / 15.00 |
+
+  - The long-context rate applies to the whole request.
+  - Batch, Flex, Fast, background and regional prices are separate and not used.
+  - Reasoning tokens "are billed as output tokens".
+- **Usage fields:**
+  - `input_tokens` with `input_tokens_details.cached_tokens`;
+  - `output_tokens` with `output_tokens_details.reasoning_tokens`;
+  - `total_tokens`.
+  - Reasoning tokens are inside `output_tokens`.
+  - Cached tokens and cache writes are inside `input_tokens` *(summary)*. The cache-write field name is to be confirmed in the SDK types (Block 3.3).
+- **Prompt caching:** "enabled by default for supported models". For GPT-5.6 and later, a request without explicit breakpoints uses no caching and creates no cache writes. Which models the GPT-5.6-and-later rule covers is inferred from the model generation, to confirm in Block 3.3.
+- **Reasoning:** `max_output_tokens` includes reasoning tokens. Reaching it yields status `incomplete` (`max_output_tokens`), possibly before any visible text.
+- **Streaming:**
+  - **Events:** `response.created`, `response.output_text.delta`, `response.refusal.delta`, `response.completed`, `response.incomplete`, `response.failed`, `error`, plus output-item events.
+  - **Text is provisional:** OpenAI says to "keep streamed text provisional until you receive `response.completed`".
+  - **Unfinished streams:** the iterator can end without an exception on an unfinished response.
+  - **Usage placement:** where usage appears in the stream is not verified (it is part of the response object).
+- **Structured outputs:**
+  - **Parameter:** `text.format` with `json_schema` and `strict: true`.
+  - **Schema rules:** every field is required and `additionalProperties: false` *(summary)*.
+  - **Refusals:** arrive as a separate content part.
+- **Errors:**
+  - `401`, `403`;
+  - `429`: `rate_limit_exceeded`, `slow_down`, `insufficient_quota`, `credit_balance_exhausted`, `*_spend_limit_exceeded`, `organization_usage_limit_exceeded`;
+  - `500`, `503` (`server_is_overloaded`).
+  - **Not stated:** whether a 429 request was processed. OpenAI notes that "each unsuccessful request can count toward your per-minute limit".
+  - **SDK retries:** 2 by default.
+  - **After output has been consumed:** "don't automatically replay a request".
+- **Request ID:** `x-request-id` ("if available").
+- **Rate-limit headers:** `Retry-After` (when present) and `x-ratelimit-*`.
+- **Response storage:**
+  - "Responses are stored by default"; `store: false` disables it.
+  - Stored application state is kept for 30 days.
+  - Abuse-monitoring logs are kept up to 30 days whatever `store` is set to.
+  - Background mode stores data for about 10 minutes even with `store: false`.
+  - ZDR and Modified Abuse Monitoring require OpenAI approval. `store: false` is **not** zero data retention.
+- **Cancellation:** a synchronous response is cancelled by closing the connection. Whether that stops generation or billing is **not stated**.
+- **Training:** API data is not used for training "unless you explicitly opt in".
+- **Spend:**
+  - **Spend alerts:** "do not enforce a cap".
+  - **Hard spend limits:** can be set per organization, project or key. They return `429` but are "not instantaneous", so recorded spend can slightly exceed the limit.
+  - **Usage-tier limits:** monthly limits also apply.
+- **Keys and projects:** project-scoped service-account keys. Rate and spend limits can be set per project.
+
+Neither provider documents that closing a stream stops remote execution or billing, or that any error response guarantees the request was not billed.
+
+### Re-verification after account configuration (2026-12-15)
+
+The pages below were re-read on 2026-12-15 after the developer configured the accounts. The account settings themselves are recorded in [Project Status](../PROJECT_STATUS.md#block-31--provider-verification--llm-execution-design) as developer-reported and are not validated by any API call.
+
+**Sources (HTTP 200):**
+
+- OpenAI:
+  - model pages for [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) and [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol);
+  - [Pricing](https://developers.openai.com/api/docs/pricing);
+  - [Spend limits](https://developers.openai.com/api/docs/guides/spend-limits.md);
+  - [Rate limits](https://developers.openai.com/api/docs/guides/rate-limits).
+- Anthropic:
+  - [Models overview](https://platform.claude.com/docs/en/about-claude/models/overview);
+  - [Pricing](https://platform.claude.com/docs/en/about-claude/pricing);
+  - [Workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces);
+  - [Data residency](https://platform.claude.com/docs/en/manage-claude/data-residency);
+  - [Rate limits](https://platform.claude.com/docs/en/api/rate-limits);
+  - [API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read in part;
+  - the Help Center article on [workspaces](https://support.claude.com/en/articles/9796807-create-and-manage-workspaces-in-the-claude-console).
+
+**Confirmed unchanged:**
+
+- Model IDs: `gpt-6-luna`, `gpt-6.2-sol`, `claude-haiku-5-5`, `claude-sonnet-5-5`.
+- Context windows and maximum output.
+- Standard prices and long-context tiers, as in the tables above.
+
+**New or corrected facts:**
+
+| Topic | Finding |
+|---|---|
+| OpenAI snapshots | Each model page lists only the plain ID as "Default snapshot". No dated snapshot is listed, and whether the plain ID can move is not stated. Each registry price set therefore keeps its own verification date (D2). |
+| OpenAI `gpt-6.2-sol` | Streaming, structured outputs and function calling are supported on Responses and Chat Completions. "The API rejects requests that set reasoning effort to `none`." Its full effort list and default are not shown on its page. |
+| OpenAI knowledge cutoffs | Luna: 2026-05-18. Sol: 2026-06-01. |
+| OpenAI regional processing | Regional processing adds a 10% premium for models released on or after 2026-03-05. It is not used (D19). |
+| OpenAI spend limits | A reached project limit returns `429` `project_spend_limit_exceeded`. Enforcement "is not instantaneous". The limit "resets with the next monthly cycle"; the reset time zone is not stated. Spend alerts send a notification while "API traffic continues". |
+| OpenAI allowed models | Projects have model permissions. The error for a model that is not allowed in the project is not documented: `model_not_found` is named only for a missing model. |
+| Anthropic thinking | Default effort is `medium` for Haiku 5.5 and `high` for Sonnet 5.5. Manual `budget_tokens` thinking is not accepted on later models. Whether Haiku 5.5 accepts disabled thinking is still not stated (Block 3.2). |
+| Anthropic knowledge cutoff | June 2026 for both models. |
+| Anthropic workspace spend limits | Set per workspace as a monthly limit. It must be lower than the organization limit and "can't raise" it, and it defaults to the organization limit. It is not available for the Default Workspace. When reached, requests return `400` `invalid_request_error` ("You have reached your specified workspace API usage limits"). The tier spend cap remains `429` `enforced_spend_limit_reached`. Email notifications are described with no enforcement and are treated as advisory. |
+| Anthropic geography | Workspace geo controls "where data is stored at rest and where endpoint processing … occurs". Only `us` is offered, and it cannot be changed after creation. `inference_geo` (`global` default, or `us`) controls where inference runs; `global` means inference "may run in any available geography". `us` costs 1.1× on every token category; `global` uses standard prices. A workspace can restrict the allowed values, and a disallowed value returns `400`. |
+| Anthropic retention (resolved) | The [API and data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) page states a design principle: "Conversation content (your prompts and Claude's outputs) is not retained by default; the exception is Covered Models, which require 30-day retention." The [Privacy Center](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) states the operative rule for API users: "we automatically delete inputs and outputs on our backend within 30 days of receipt or generation". The exceptions are user-controlled storage such as the Files API, an agreed ZDR, Usage-Policy enforcement (flagged content up to 2 years) and legal requirements. The Console "Standard data retention (30-day retention)" option is a per-workspace setting, documented for organizations with a Legacy ZDR arrangement (for Covered Models). The retention page was readable verbatim only in part, so the project keeps the conservative assumption of retention up to 30 days. Covered Models stay excluded. |
+| Models API | OpenAI: `GET https://api.openai.com/v1/models` with `Authorization: Bearer`; no pagination parameters documented. Anthropic: `GET https://api.anthropic.com/v1/models` with `Authorization: Bearer` (`x-api-key` is a "Legacy fallback") and a required `anthropic-version` (documented example `2026-10-21`); `limit` defaults to 20, maximum 1000; cursors `after_id` / `before_id`; `has_more`; active and deprecated models by default. |
+| Not documented on the pages read | Whether models-listing requests are billed (both providers). The error returned when Anthropic prepaid credit reaches zero. The Anthropic "user feedback" setting. |
+
+**Credential verification (2026-12-15, developer-authorized, two requests in total).** One Models API request per provider was sent with the stored credentials (never printed), no redirects, no retries and bounded timeouts.
+
+- **Results:**
+  - Both returned `200`, and authentication was accepted.
+  - The OpenAI listing (unpaginated) contains `gpt-6-luna` and `gpt-6.2-sol`.
+  - The Anthropic listing (`has_more: false`, complete) contains `claude-haiku-5-5` and `claude-sonnet-5-5`.
+- **Not established:** that inference, streaming, structured output or billing works. Every catalog entry keeps `execution_enabled: false` until the controlled inference verification in Block 3.6.
+- **Account settings:** the developer-confirmed account settings and the separated verification levels are recorded in [Project Status](../PROJECT_STATUS.md#block-31--provider-verification--llm-execution-design).
+
+## Decision
+
+**The application layer coordinates; Identity decides money; the gateway executes only what it is handed.** Every provider attempt runs under an *execution grant*: an immutable value created by the Conversations use case only after Identity has committed a budget reservation for exactly that attempt. The gateway refuses any attempt whose grant does not match the registry and the reservation amount. Runs are persisted state machines with conditional transitions. A run streams over a `POST` SSE response in the request task, and is recovered through its persisted status, not by event replay.
+
+### D1 — Ownership and interfaces (accepted)
+
+| Owner | Owns |
+|---|---|
+| Conversations module (new) | Application orchestration (admission, attempts, finalization); conversations, messages, prompts, chat runs and attempts; the SSE endpoint |
+| Identity | Quota and monetary budget policies and the budget ledger. Its public contract: `reserve_budget`, `settle_reservation`, `release_reservation`, `recover_reservation`, and a remaining-budget snapshot read |
+| Telemetry | Usage records (insert-only for the runtime role, like `security_audit_events`) and bounded `budget.exceeded` audit records |
+| `app/infrastructure/llm/` | Model Registry, routing mechanisms, LLM Gateway and provider adapters. It decides no user-specific quota or budget |
+| Application-level authorization (Conversations, using Identity's principal) | Which routing policies and models a principal may use. This is expressed as registry allowlists by principal kind, evaluated by the use case |
+
+**Execution grant.** The narrow contract that binds an attempt to the approved model, its execution parameters and a valid reservation. **Proposed fields:**
+- `attempt_id`, `reservation_id`, `reserved_micro_usd`;
+- `provider`, `model_id`, registry and pricing version;
+- `max_output_tokens`, `estimated_input_tokens`, reasoning or effort setting, optional structured-output schema reference;
+- timeout values and absolute deadline;
+- principal kind and data class.
+
+It is created only in the Conversations admission use case after the reservation transaction commits.
+
+**Gateway revalidation before each provider request (pure, no database access):**
+- the model is enabled in the registry, matches the grant and allows the grant's principal kind and data class;
+- the parameters are within registry limits;
+- the context check passes (D5);
+- the deadline has not passed;
+- the registry's worst-case cost for the grant's parameters does not exceed `reserved_micro_usd`.
+
+**Single-use execution (accepted refinement).** An immutable object does not by itself prevent replay or a second provider execution, so single use is enforced at the attempt level:
+
+- **One reservation per attempt:** each attempt row has exactly one reservation, with a unique constraint on the attempt.
+- **Attempt states:** `authorized → executing → finished`.
+- **Claim before every provider request:** the use case claims the attempt with a short, separate transaction: `UPDATE … SET state = 'executing', claimed_at = now() WHERE id = :attempt_id AND state = 'authorized' AND deadline_at > now()`.
+  - **If exactly one row changes:** the grant is built from the claimed row.
+  - **If no row changes:** the attempt was already used, finished, recovered or expired. The use case refuses it, and no provider request is made.
+- **Grant contents:** the grant carries the attempt ID and the claim timestamp.
+- **Second, in-process guard:** the gateway records the attempt IDs it has executed and refuses a second execution of the same grant within the process.
+- **Which guard is authoritative:** the database claim, because it also holds across processes.
+- **No retry by re-execution:** a retried attempt is a new attempt row with its own reservation and claim. An attempt is never executed twice.
+
+The gateway imports nothing from `app.modules`. Usage leaves the gateway as a normalized result that the use case passes to Telemetry and Identity. No new module, event bus or generic policy framework is introduced.
+
+### D2–D5 — Registry, pricing, money and token estimation (accepted; mechanisms proposed)
+
+- **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). Each model entry records:
+  - provider and exact model ID;
+  - capabilities (streaming, structured output; tool calling recorded as unused in chat);
+  - provider context window and maximum output;
+  - application caps on input and output;
+  - reasoning/thinking behaviour (whether it can be disabled, and the setting used);
+  - allowed principal kinds and routing policies;
+  - data-handling classification;
+  - `private_data_approved` (false until the account verification for that provider is recorded);
+  - one or more price sets with `pricing_version`, `effective_from` and `verified_on`.
+- **Provider-specific cost formulas (Proposed)** — the formulas avoid double counting:
+  - **Anthropic:** `input_tokens × input + cache_creation (5m) × write_5m + cache_creation (1h) × write_1h + cache_read_input_tokens × cache_read + output_tokens × output`. The three input fields are separate, so they are summed. Thinking is inside `output_tokens`. The Haiku 5.5 tier is chosen from the sum of the three input fields (> 100,000).
+  - **OpenAI:** `(input_tokens − cached_tokens − cache_write_tokens) × input + cached_tokens × cached_input + cache_write_tokens × cache_write + output_tokens × output`. Cached tokens and cache writes are subsets of `input_tokens`, and reasoning is inside `output_tokens`. The long-context tier applies to the whole request when input exceeds 272,000.
+  - **Unknown fields:** an unrecognized usage field, or a cache field reported while caching is disabled, is still priced at the most expensive applicable input rate and flagged. It is never dropped.
+- **Money:** persisted as USD integer micro-dollars (`BIGINT`), computed with `Decimal`. **Rounding (Proposed):**
+  - reservations round each attempt's worst case up to the next micro-dollar;
+  - calculated cost from provider-reported usage rounds up per attempt;
+  - settlement never rounds down.
+- **Kept apart:** these quantities are stored and named separately and never conflated:
+
+  | Quantity | Meaning |
+  |---|---|
+  | Estimated input tokens | Local estimate before the call |
+  | Context safety margin | Headroom kept below the model's context window |
+  | Reserved cost | Amount held in the budget for the attempt |
+  | Provider-reported usage | Token counts the provider returned |
+  | Calculated cost | Cost computed from provider-reported usage |
+  | Reconciled (settled) cost | Amount finally charged to the budget |
+- **Token estimation for admission (accepted):**
+  - **What is counted:** the estimate is the UTF-8 byte length of everything serialized into the provider request that the model reads:
+    - the rendered prompt template and system instructions;
+    - every history message and the user message;
+    - the structured-output schema, serialized as JSON, when one is requested;
+    - any other request-level instructions.
+  - **Framing overhead:** a per-message framing allowance and a per-request overhead are added. Both are registry constants per provider; initial values are set and justified in Block 3.5.
+  - **Limits:** the provider's own output limit and the application cap both apply, and the smaller one wins.
+  - **Why bytes:** for byte-level BPE tokenizers a token covers at least one byte, so bytes usually overestimate tokens. Neither provider publishes the current models' tokenizers, and tiktoken 0.14.0 maps no `gpt-6*` model. The estimate is therefore a **conservative heuristic, not a guaranteed upper bound**. Neither tiktoken counts nor this estimate are exact provider token counts.
+  - **When the estimate is wrong:** if provider-reported input exceeds the estimate, the attempt is flagged `estimate_exceeded` and the overrun rules (D6–D7) apply.
+  - **Output:** reserved at the grant's `max_output_tokens`, which includes reasoning for OpenAI (verified) and is believed to include thinking for Anthropic (to verify in Block 3.4).
+  - **No extra network call:** no token-counting call (Anthropic `count_tokens`) by default. It would add a network round-trip and a failure mode before every admission. It is revisited only if measured estimate errors make budgets impractical.
+  - **tiktoken deferred:** tiktoken is not used in Stage 3. Tokenization is revisited when the approved embeddings and RAG scope requires it (Stages 4–6).
+- **Context check:** `estimated_input + max_output_tokens ≤ 90% of the provider context window`, and the input is within the application input cap (D11 proposals), which is far below the window. A request that fails either check is refused before any reservation.
+
+### D6–D7 — Budget reservation and reconciliation (accepted; lifecycle proposed)
+
+The ledger is separate from the quota counters and owned by Identity. Two kinds of rows:
+
+- **Window totals:** `(scope, scope_key, window_start)` → `reserved_micro_usd`, `settled_micro_usd`, `overrun_micro_usd`.
+- **Reservations:** one per provider attempt, with its scope rows recording the exact windows it was taken from.
+
+**Scopes and limits:**
+
+| Scope | Window | Approved development admission limit |
+|---|---|---:|
+| `project_global` | UTC day | USD 3.00 |
+| `private_user` | UTC day | USD 2.00 |
+| `demo_global` | UTC day | USD 0.50 |
+| `demo_session` | Session lifetime (one window anchored at session creation) | USD 0.10 |
+
+A private attempt takes `project_global` and `private_user`. A demo attempt takes `project_global`, `demo_global` and `demo_session`. These are configurable development limits, not production defaults and not provider billing guarantees.
+
+**Reservation lifecycle (Proposed):**
+
+| State | Entered by | Counted as |
+|---|---|---|
+| `reserved` | Admission or attempt transaction | Its full reserved amount, in `reserved` |
+| `settled` | Provider-reported usage | Calculated cost, in `settled`, basis `provider_reported` |
+| `settled_estimated` | Ambiguous or missing usage, interrupted execution, or stale recovery | Full reserved amount, in `settled`, basis `estimated_unconfirmed` |
+| `released` | Only when it is established that the provider did not execute the request and did no billable work (D8) | Nothing |
+
+Allowed transitions:
+- `reserved → settled`;
+- `reserved → settled_estimated`;
+- `reserved → released`;
+- `settled_estimated → settled`, when an authoritative usage result arrives later.
+
+Every other transition is refused.
+
+**Rules:**
+
+- **Atomic multi-scope reservation:**
+  - **One transaction:** all of an attempt's scopes are reserved in one transaction.
+  - **Per scope:** a conditional upsert increments `reserved` only `WHERE reserved + settled + amount ≤ limit`.
+  - **If any scope fails:** the whole transaction rolls back and a typed `BudgetExceededError` is raised, carrying the scope and the seconds until its window ends. The first rejection per scope window writes a `budget.exceeded` audit record (the `quota.exceeded` pattern).
+- **Fixed lock order:** scope rows are always touched in the order `project_global` → `demo_global` → `private_user` → `demo_session`, then by key. This prevents deadlocks between concurrent reservations.
+- **Original-window attribution:** settlement adjusts the windows recorded on the reservation, never "the current window". A reservation made before midnight UTC settles into the previous day.
+- **Idempotent settlement:** every transition is a state-conditional `UPDATE … WHERE id = :id AND state = :expected`. Only when exactly one row changes are the window totals adjusted, in the same transaction. A repeated or concurrent settlement changes no row and is a no-op. The row lock taken by the conditional update serializes concurrent settlers.
+- **Actual cost above the reservation:**
+  - **Settled in full:** the full calculated cost is settled, which can push a window above its limit. The excess is added to `overrun_micro_usd`.
+  - **Flagged and surfaced:** the usage record is flagged `cost_exceeded_reservation`, and the run status reports it.
+  - **Blocks further spending:** because admission requires `reserved + settled + amount ≤ limit`, an overrun blocks further admission in that window until it ends. It is never forgiven.
+- **Missing, incomplete or uncertain usage** — stream cut before final usage, timeout after the request was sent, an error response without documented non-execution, or a process crash. The reservation moves to `settled_estimated` at the full reserved amount, marked estimated and unconfirmed. Partial cumulative usage observed in the stream is recorded but does not lower the charge.
+- **Expiry and abandoned execution:**
+  - **Expiry time:** each reservation has `expires_at = attempt deadline + 5 minutes`.
+  - **Never restores funds:** an expired reservation is never released automatically, because provider execution may have occurred. It keeps counting at its reserved amount.
+  - **Recovery:** stale-run recovery (D14) moves it to `settled_estimated` together with its run.
+- **Late reconciliation without double counting:** an authoritative usage result arriving after `settled_estimated` (for example a finalization that loses a race with stale recovery):
+  1. moves the reservation to `settled`;
+  2. adjusts the original windows by the delta `calculated − previously settled`;
+  3. records the new basis and the original estimate.
+
+  Applied once, under the same conditional-update rule. Stage 3 has no external usage source (provider usage or cost APIs) for later reconciliation, and adds none.
+- **Admission budget versus billing:** these are application admission limits. Concurrent admission never reserves more than the configured available budget. Actual provider charges can exceed an estimate. Overruns are recorded, surfaced and block further unaffordable admission. No absolute provider billing guarantee is claimed. Provider-side hard spend limits (developer configuration) are a separate, coarser, monthly safety layer with documented propagation delays.
+
+### D8 — Timeouts and retries (accepted; classification proposed)
+
+- **SDK retries off:** both SDKs are configured with `max_retries=0`. Only the project retries.
+- **Attempt limit:** at most two further same-model attempts after the first. Each is subject to the run's total deadline, the request quota (one quota unit per logical run, not per attempt — **Proposed**) and its own budget reservation, grant, gateway revalidation and usage record.
+- **Retry only on established non-execution (accepted):** the only automatically retried failure in Stage 3 is a **connection-establishment failure**: DNS failure, connection refused, connect timeout or TLS handshake failure.
+  - **Evidence:** the client transport raised it before any request bytes were sent. This is transport evidence, not an inference from an HTTP status.
+  - **Release:** only such an attempt's reservation is `released`.
+  - **Uncertain cases:** if the adapter cannot establish from the transport that nothing was sent, the failure is treated as ambiguous.
+- **Not automatically retried:**
+  - HTTP 429 (rate limit, ramp), 500, 503, 504 and 529: the providers do not document these as non-billable;
+  - stream errors after HTTP 200;
+  - read timeouts;
+  - any failure after the request body was sent.
+
+  These end the attempt and the run as `failed` with a typed, safe code (`provider_rate_limited`, `provider_overloaded`, `provider_error`, `provider_timeout`). Any `Retry-After` value is passed to the client as `retry_after`. The user may submit again, which is a new run. Their reservations are settled as estimated and unconfirmed (D7).
+- **Spend-limit and credit-exhausted rejections (accepted refinement):** these are Anthropic `enforced_spend_limit_reached` or a `400` spend-limit message, and OpenAI `*_spend_limit_exceeded`, `credit_balance_exhausted`, `insufficient_quota` and `organization_usage_limit_exceeded`.
+  - **Classified, not retried:** they get their own typed code (`provider_spend_blocked`) and are never retried.
+  - **Settled conservatively for now:** their reservations are settled estimated and unconfirmed, like other ambiguous outcomes. The providers document usage as paused, but neither documents that the rejected request itself is non-billable, and an HTTP status alone is not enough.
+  - **Release later only on evidence:** release becomes allowed only if those non-billable semantics are verified from provider documentation or a recorded account-level observation, and that change is made deliberately in a later block.
+- **Never after output:** no retry after any delta has been delivered to the client.
+- **Timeouts (Proposed values, configurable):**
+
+  | Timeout | Private | Demo |
+  |---|---:|---:|
+  | Connect | 5 s | 5 s |
+  | First content delta | 60 s | 30 s |
+  | Idle between stream events | 30 s | 30 s |
+  | Total run deadline | 120 s | 60 s |
+- **No silent switching:** no silent model switching, no technical fallback and no Anthropic server-side `fallbacks` parameter.
+- **Tenacity:** deferred. A single, bounded connect-retry loop does not justify it, so it is not installed in Stage 3 (D20).
+
+### D9–D10 — Transactions and execution ordering (accepted; details proposed)
+
+**Ordering:**
+1. Authenticate and resolve the principal.
+2. Validate the request.
+3. Load the conversation through an owner-scoped query; another owner's conversation returns `404`.
+4. Assemble the prompt and context, and estimate.
+5. Router decision. Automatic policies use a lock-free remaining-budget snapshot.
+6. **Transaction 1 (admission):** run row (`admitted`), user message, one request-quota unit, attempt 1 row, budget reservation. Commit.
+7. Build the execution grant and run gateway revalidation.
+8. Provider stream, outside any transaction.
+9. **Transaction 2 (finalization):** terminal run transition, assistant message, usage record, settlement. Commit.
+10. Emit the terminal event.
+
+**Rules:**
+
+- **Additional attempts:** each further attempt gets its own short transaction: attempt row plus reservation. It never creates a new run or user message.
+- **Failed admission:** transaction 1 rolls back completely (quota, reservation, run and message), and a typed refusal is returned before any SSE stream starts.
+- **Failed finalization:** retried once in a fresh transaction. If it still fails, the stream ends without a terminal event. The run stays non-terminal until stale recovery settles it as estimated.
+- **Concurrent cancellation:** the cancel request sets `cancel_requested_at` only. The terminal outcome is decided by the conditional transition.
+- **One authoritative terminal outcome:** every terminal transition is `UPDATE chat_runs SET status = :terminal … WHERE id = :id AND status IN ('admitted', 'streaming')`. Exactly one writer wins. A losing finalizer still performs idempotent settlement (late reconciliation), but writes no assistant message and emits no success event.
+- **Terminal events only after commit:** no terminal event is emitted before its transaction commits.
+
+### D11 — Development budgets and demo chat (accepted)
+
+- **Demo chat:** enabled in Stage 3 for local development and verification only. It is not deployed publicly until the later-stage controls are verified (Stage 10).
+- **Budgets:** the D6 limits apply.
+- **Proposed request quotas and limits** (configurable; see Project Status for the calculation):
+
+  | | Private | Demo |
+  |---|---|---|
+  | Runs per hour / per day | 30 / 200 per user | 5 per 10 minutes, 10 per session; 100 per day demo-wide |
+  | Concurrent runs | 1 per conversation, 2 per user | 1 per session |
+  | Maximum user message | 16 KiB | 2 KiB |
+  | Maximum assembled input | 64 KiB | 8 KiB |
+  | Maximum output tokens | 2,048 (`gpt-6.2-sol`), 4,096 (`claude-sonnet-5-5`, thinking cannot be disabled) | 512 |
+  | Allowed models | All four catalog models (D12) | `gpt-6-luna`, `claude-haiku-5-5` only |
+
+- **Configurable limits:** all limits are configuration values, not constants.
+- **True session-lifetime quota (accepted refinement):** the demo quota of 10 runs per session must not reset during a session.
+  - **Why the existing counters cannot do it:** the Block 2.6 counters use fixed windows aligned to the Unix epoch, so a 2-hour window can roll over in the middle of a session.
+  - **Anchored window:** Identity's quota mechanism gains a window anchored at the session's `created_at`, with one window that lasts at least the session lifetime. The scope key is the session ID and the window start is the session's creation time. The `demo_session` budget scope uses the same anchoring.
+  - **When it is built:** in Block 3.6, with tests that cross an epoch-aligned boundary inside one session.
+- **Run quotas versus attempt admission:** request quotas count logical runs and are consumed once, in transaction 1. Provider attempts do not consume run quota. Each attempt is admitted separately through its own budget reservation and claim, and a run has at most three attempts.
+
+### D12–D13 — Model authorization and routing (accepted; details proposed)
+
+- **Manual selection:** executes the requested model if it is eligible, or returns a typed refusal: `model_not_allowed`, `capability_missing`, `context_exceeded`, `budget_insufficient`, `provider_not_approved_for_data`. It is never changed.
+- **Automatic selection:** requires an explicitly authorized named policy. **Proposed Stage 3 policies:**
+  - `rule.cost_first`: the cheapest eligible model;
+  - `rule.balanced`: the preferred balanced model per principal kind, else the cheapest eligible;
+  - `budget.aware`: `rule.balanced`, falling back to the cheapest eligible model whose worst-case reservation fits the remaining-budget snapshot, else refuse with `budget_insufficient`.
+  - Private principals may use all three; demo principals `rule.cost_first` and `budget.aware` within the demo allowlist.
+- **The reservation is authoritative:** the snapshot only ranks candidates. If the chosen candidate becomes unaffordable through concurrent consumption, the reservation fails and the request is **refused** with `budget_exceeded` and `retry_after`, for manual and automatic selection alike. There is no silent second decision. A transparent, recorded re-decision is a possible later extension.
+- **Decision record:** requested model or policy, actual model, policy, decision reason and candidate count, stored on the run and on every attempt's usage record.
+- **Out of Stage 3:** escalation (Stage 7) and LLM-based and evaluation-driven routing (Stage 8).
+
+### D14 — SSE, cancellation and recovery (accepted; details proposed)
+
+- **Endpoints (Proposed):**
+
+  | Endpoint | Purpose |
+  |---|---|
+  | `POST /api/v1/conversations/{id}/runs` | Response `text/event-stream` |
+  | `GET /api/v1/chat/runs/{run_id}` | Authoritative status, final message, usage and decision |
+  | `POST /api/v1/chat/runs/{run_id}/cancel` | Idempotent `202` |
+
+  Private and demo principals use the same paths with their own credentials. All lookups are owner-scoped and return `404` otherwise.
+- **Idempotency (accepted refinement):**
+  - **Client request ID:** the request body carries a client-generated `client_request_id` (UUID), unique per conversation.
+  - **Request fingerprint:** the run stores a SHA-256 fingerprint of the canonical request: principal, conversation, user message content, selection mode and requested model or policy, and execution options.
+  - **Reuse with the same fingerprint:** returns `409 run_exists` with the existing `run_id` and starts no provider call. The client then reads the run status.
+  - **Reuse with a different fingerprint:** returns `422 idempotency_key_reused` and creates nothing.
+  - **Retention:** the ID stays bound for the conversation's lifetime.
+  - **One active run per conversation:** a partial unique index enforces it. A second concurrent submission returns `409 run_in_progress`.
+- **Run lifecycle:** `admitted → streaming → completed | cancelled | failed`. Only the conditional transitions of D9 are allowed, and terminal states are final.
+- **Event schemas and order:**
+  1. `run.started` (run ID, actual model, decision);
+  2. `message.delta`, zero or more (provisional text);
+  3. `usage.updated`, optional (cumulative, marked provisional);
+  4. exactly one of `run.completed` (final persisted message and usage), `run.cancelled` or `run.failed` (safe code), each after its commit.
+
+  The envelope has `type`, `run_id`, a monotonically increasing `sequence`, a timestamp and `data`. The schemas are published as OpenAPI components and included in the generated contract. Retrieval, citation and tool events are not emitted in LLM-only chat.
+- **Provisional versus persisted output:** deltas are provisional. Only the persisted message is the record.
+- **Partial output (Proposed):** for a cancelled or failed run, partial text received so far is persisted as an assistant message with status `incomplete`. It is shown labelled as stopped or failed, and excluded from future context assembly.
+- **Explicit cancellation:** the cancel endpoint records `cancel_requested_at`.
+- **Bounded detection:** the streaming loop waits for the next provider event with a 1-second timer and checks the flag on every event and every timer tick, so detection is bounded even when the provider is silent.
+- **Cancel checks are short database operations (accepted refinement):** each check takes a pooled connection, runs one read of the cancel flag outside any explicit transaction, and returns the connection immediately. No connection or transaction is held while the provider executes. Checks run at most once per second per active run, so a cancel is detected about 1 second after it is requested (plus query time). It then closes the provider stream and finalizes `cancelled` with the usage observed so far, settled as estimated unless final usage was received.
+- **Disconnect:** a client disconnect cancels the request task. Finalization runs in a shielded scope and persists `cancelled` (`client_disconnected`).
+- **No proof of stopped billing:** closing the provider stream is never presented as proof that remote execution or billing stopped (neither provider documents it).
+- **Deadlines (accepted refinement):**
+  - **Fixed at admission:** each run stores `deadline_at = admitted_at + total run deadline` (D8: 120 s private, 60 s demo). Each attempt stores its own deadline, which is no later than the run's.
+  - **Enforced by the executor:** the executing task enforces the deadline with an asyncio timeout. When it fires, the task closes the provider stream and finalizes the run as `failed` (`deadline_exceeded`).
+  - **Heartbeat:** while a run executes, the task updates `heartbeat_at` with a short write every 10 seconds.
+- **Protection against recovering a live execution:** stale recovery acts only on a run that meets all three conditions:
+  1. it is still `admitted` or `streaming`;
+  2. `now() > deadline_at + 5 minutes`;
+  3. `heartbeat_at` is older than 60 seconds.
+
+  A live executor finalizes by its deadline and keeps its heartbeat fresh, so it is never recovered. Only a hung or dead process meets all three conditions.
+- **No conflicting outcomes or duplicate settlement:** recovery and finalization both use the conditional terminal transition (D9), and settlement uses the state-conditional reservation transitions (D7). Whichever arrives second changes no run state. If the late finalizer holds authoritative usage, it can only perform the single `settled_estimated → settled` reconciliation.
+- **Stale-run recovery:**
+  - **When a run is stale:** a run that meets the three conditions above.
+  - **Where it is recovered:** recovery is lazy and bounded:
+    - on `GET` of the run;
+    - on a new submission in the same conversation;
+    - in a bounded startup sweep in the API lifespan.
+
+    No background platform is introduced.
+  - **What recovery does:** it moves the run to `failed` (`interrupted`) and its open reservations to `settled_estimated`. Both are conditional, so recovery and a late finalization cannot both win. A late authoritative usage result reconciles once (D7).
+- **No replay, no resubmission:** recovery never resubmits the paid request and never replays events.
+
+### Model catalog enablement (accepted provisionally)
+
+- **Provisional catalog:** the four-model catalog (Project Status, Block 3.1) is accepted provisionally.
+- **Disabled until verified:** each entry is created with `execution_enabled: false`, and a capability without recorded evidence counts as absent. An entry is enabled only after the following are verified and recorded with dates:
+  - the exact model ID;
+  - its capabilities (streaming, structured output, reasoning or thinking control);
+  - its availability in the developer's account;
+  - prices, context and output limits;
+  - its provider-specific usage semantics.
+- **Private data:** `private_data_approved` stays false until that provider's account-level data-handling settings are confirmed.
+
+### D15–D18 — Telemetry, real calls, ownership and prompts (accepted)
+
+- **Telemetry:**
+  - **Usage records:** no prompt or response content, and safe reason codes only. Each record holds:
+    - the provider request ID;
+    - requested and actual model, policy and reason;
+    - estimated, reported and settled values with their basis;
+    - latency and attempt number;
+    - prompt and pricing versions.
+  - **Audit:** `budget.exceeded` is bounded, once per scope window.
+- **Real provider calls:** no real paid call before Block 3.6. Until then: scripted fakes, and the real SDKs against mock HTTP transports.
+- **Conversation ownership:**
+  - **Private:** owned by `PrivatePrincipal.user_id`.
+  - **Demo:** owned by the demo session.
+  - **Queries:** owner-scoped, returning `404`.
+  - **Tests:** two-user and demo-versus-private negative tests from Block 3.8.
+- **Prompts and structured output:**
+  - Prompt templates are repository-versioned, and the version is recorded on runs and usage.
+  - Structured output is a gateway capability validated with Pydantic.
+  - Model-driven tools are never executed in chat: a tool request (`tool_use` or a function call) fails the run with `unexpected_tool_request`.
+
+### D19 — Provider features (accepted)
+
+- **Off:**
+  - hosted or server tools;
+  - silent fallback, including Anthropic `fallbacks`;
+  - application-controlled prompt caching: no `cache_control`, and no OpenAI cache breakpoints;
+  - OpenAI background mode;
+  - batch, fast, priority and regional tiers.
+- **Automatic caching:** Anthropic caches only on request. OpenAI's automatic caching is avoided for GPT-5.6-and-later models by placing no breakpoints (to confirm in Block 3.3). Cache usage fields are always accounted (D2–D5).
+- **OpenAI storage:** `store: false` on every Responses request.
+- **Retention:** disabled storage is not zero data retention. Both providers still keep API data for up to 30 days for abuse monitoring unless a ZDR arrangement exists. No ZDR is assumed.
+
+### D20 — Dependencies (accepted in principle; findings 2026-12-15)
+
+| Package | Latest (registry, 2026-12-15) | License | Python / peers | Direct dependencies and notes | Proposed |
+|---|---|---|---|---|---|
+| `openai` | 3.69.1 (published 2026-12-14) | Apache-2.0 | ≥3.10; classifiers include 3.13 | `httpx2`, `anyio`, `jiter`, `pydantic`, `sniffio`, `typing-extensions` | Install in 3.3 |
+| `anthropic` | 2.21.0 (published 2026-12-14) | Apache-2.0 | ≥3.10; 3.13 | `httpx2`, `anyio`, `jiter`, `pydantic`, `docstring-parser`, `opentelemetry-api`, `sniffio`, `typing-extensions` | Install in 3.4 |
+| `httpx2` (transitive) | 2.18.1 | BSD-3-Clause | ≥3.11 | `httpcore2`, `anyio`, `idna`, `truststore` (operating-system trust store instead of `certifi`) | Reviewed with the SDKs |
+| `tiktoken` | 0.14.0 (2026-08-17) | MIT | ≥3.9; cp313 wheels | `regex`, `requests`; downloads encoding files on first use unless cached; no `gpt-6*` mapping | Not installed in Stage 3 (D5) |
+| `tenacity` | 9.2.1 | Apache-2.0 | ≥3.10 | none | Not installed in Stage 3 (D8) |
+| `@tanstack/react-query` | 5.108.7 | MIT | React ^18 or ^19 | `@tanstack/query-core` | Install in 3.9 |
+| `react-markdown` | 10.1.0 (2025-03-07) | MIT | React ≥18 | unified/remark/rehype packages | Install in 3.9 |
+
+- **HTTP stack:** the earlier note "Anthropic SDK 1.x on httpx2" is corrected. The current Anthropic SDK is 2.x, and **both** official SDKs now depend on `httpx2` 2.x (maintained under the `pydantic` GitHub organization), a separate package from the project's `httpx` 0.29 (used by the Auth0 key-set client). The API process will therefore carry two HTTP client stacks.
+- **SDK transports:** both SDKs take their own HTTP client, so mock transports in tests must be built for `httpx2`. The exact SDK client and transport interfaces are verified from the SDK source at installation, not assumed.
+- **Supply chain (accepted refinement):**
+  - **Version choice:** at installation, prefer a stable, compatible SDK release over automatically installing the newest one. The latest releases (one day old on 2026-12-15) are not chosen by default.
+  - **Release age:** a release about seven days old is a preference, not a security or stability guarantee.
+  - **Before installing:** review compatibility (Python 3.13, `pydantic`, `anyio`), known defects (changelog and issues), the transitive dependency tree, licenses and `pip-audit` findings.
+  - **Pinning:** pin with an upper bound, following the project's version-constraint policy.
+
+## Alternatives considered
+
+| Alternative | Why not chosen |
+|---|---|
+| The gateway calls Identity to reserve and settle | Violates `process-layers` (infrastructure would depend on a domain module) and puts user-specific budget policy in infrastructure |
+| A reserve-and-settle port implemented by Conversations and called by the gateway | Possible, but spreads the transaction boundaries into infrastructure. A grant checked by the gateway is narrower and keeps every database write in the use case |
+| Reuse the quota counters for money | The counters only increment and cannot release or settle an amount |
+| Restore expired reservations | Execution may have happened. Restoring funds would allow spending beyond the admission budget |
+| Retry on every 429, 529 or 5xx | The providers do not document these as non-billable. A blind retry can double-bill, and each attempt would be charged at its full reservation |
+| tiktoken for OpenAI admission estimates | No mapping for current models and a further HTTP stack (`requests`) with runtime downloads. The byte estimate is simpler and more conservative for both providers |
+| Anthropic `count_tokens` before every request | An extra network call and failure mode per admission, without guaranteeing the cost bound |
+| `GET` with `EventSource` | Cannot send `Authorization` headers or a request body |
+| Event replay with a persisted event log | Not required. Status recovery gives the authoritative result at lower cost |
+| A background worker for runs | The job platform arrives in Stage 4. Request-task execution with lazy recovery is proportionate |
+
+## Rationale and trade-offs
+
+- **Gains:**
+  - The grant gives one place where model, parameters and money meet, without infrastructure knowing users.
+  - State-conditional transitions give exactly-once terminal outcomes and settlements without distributed locks.
+  - Conservative estimation and settlement keep the admission limits honest when provider evidence is missing.
+- **Costs:**
+  - **Overstated spend:** ambiguous failures are charged at their full reservation, so recorded spend can overstate real spend.
+  - **Over-reservation:** the byte estimate over-reserves (roughly four times for English text), which reduces the number of concurrent long requests a budget admits.
+  - **Fewer retries:** few automatic retries means more user-visible failures under provider load.
+  - **Two HTTP stacks** in the API process.
+
+## Consequences
+
+- **Block 3.2:** registry and price sets with verification dates; startup validation; a capability check through the Models APIs once the developer has access (free calls, no generation).
+- **Blocks 3.3–3.4:**
+  - gateway and grant revalidation;
+  - adapters with `max_retries=0`, `store: false` and no caching or tools;
+  - normalized stop reasons, usage and errors;
+  - tests with `httpx2` mock transports.
+- **Block 3.5:** cost formulas, rounding and usage records.
+- **Block 3.6:**
+  - budget ledger migrations and grants;
+  - concurrency, lock-order, idempotency, expiry and overrun tests;
+  - the first bounded real calls, under provider spend limits.
+- **Block 3.7:** policies and negative routing tests (T30, T31).
+- **Block 3.8:**
+  - conversations, runs, attempts, SSE, cancellation and recovery;
+  - two-user isolation tests;
+  - contract schemas.
+- **Block 3.9:** Workspace chat, safe Markdown (T05) and the SSE client (own `fetch` and `ReadableStream` parser, no dependency).
+- **Security status:** no Security control becomes `Verified` through this ADR. Controls are verified only by the tests and checks of the implementing blocks.
+
+## Related documentation
+
+[Architecture](../ARCHITECTURE.md) · [Security](../SECURITY.md) · [Tech Stack](../TECH_STACK.md) · [Implementation Roadmap](../IMPLEMENTATION_ROADMAP.md) · [Project Status](../PROJECT_STATUS.md)

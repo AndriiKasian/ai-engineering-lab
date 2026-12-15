@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
 | Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance); capacity update, delivery workflow, 2026-12-14 reforecast and target date approved 2026-12-14 |
-| Version | 1.3 |
-| Last updated | 2026-12-14 |
+| Version | 1.4 |
+| Last updated | 2026-12-15 |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -219,7 +219,8 @@ Every stage additionally requires: all required checks actually run and passing,
 
 - **Objective:** a working LLM-only assistant built on a provider-isolating gateway with policy-bounded model selection.
 - **Deliverables:** LLM Gateway contract; OpenAI adapter, then the Anthropic adapter (after verifying both providers' retention, training and data-handling policies); provider-independent Model Registry (identifiers, capabilities, context limits, versioned pricing); Model Router with manual selection, automatic rule-based routing and baseline budget-aware routing; mandatory policy enforcement before every provider call (allowed models, provider and data handling, capabilities, context limits, authorization and quota through their owners' contracts, budget), including for manual selection; atomic budget reservation and usage reconciliation for every paid invocation; token and cost accounting for every call (requested and actual model, routing reason, tokens, estimated cost, latency); prompts; structured outputs; persistence; SSE; error handling; LLM-only Workspace.
-- **Acceptance:** M1 — AI application foundation with both providers; manual selection is executed as selected or refused, never replaced; automatic routing runs only under an explicitly selected or authorized policy; concurrent requests cannot exceed the budget; routing policy negative tests pass.
+- **Acceptance:** M1 — AI application foundation with both providers; manual selection is executed as selected or refused, never replaced; automatic routing runs only under an explicitly selected or authorized policy; concurrent admission never reserves more than the configured available budget — actual provider charges may exceed an estimate, and such overruns are recorded, surfaced and prevent further unaffordable admission (an application admission budget, not a provider billing guarantee; corrected 2026-12-15); routing policy negative tests pass.
+- **Approved block breakdown (2026-12-15):** 3.1 Provider Verification & LLM Execution Design (2 h); 3.2 Model Registry & Pricing (1.5 h); 3.3 LLM Gateway & OpenAI Adapter (3 h); 3.4 Anthropic Adapter & Normalization Parity (1.5 h); 3.5 Token & Cost Accounting (2.5 h); 3.6 Application Admission, Budget Reservation & Reconciliation (3.5 h); 3.7 Model Router: Manual, Rule-Based, Budget-Aware (2.5 h); 3.8 Conversations, Chat Runs & SSE API (3.5 h); 3.9 Workspace LLM-only Chat (2.5 h); 3.10 Integrated Verification & M1 (1.5 h). Original allocation 24 h (unchanged); risk-adjusted forecast 28–32 h (a forecast, not a measured overrun; not deducted from the reserve). Design: [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md).
 - **Brief reference:** [§5.3](PROJECT_BRIEF.md#53-conversations-and-llm), [§5.9](PROJECT_BRIEF.md#59-api-and-streaming), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 2.
 
