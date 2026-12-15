@@ -9,8 +9,10 @@ gateway and the provider adapters:
 - ``ExecutionGrant``: the immutable authorization of exactly one provider
   attempt, built by the application after its budget reservation and attempt
   claim commit (Block 3.6). The gateway revalidates it before any provider call.
-- Stream events: ``ProviderAccepted``, ``TextDelta`` and exactly one terminal
-  ``AttemptFinished`` carrying the normalized ``AttemptOutcome``.
+- Stream events: ``ProviderAccepted``, ``TextDelta``, ``UsageObserved``
+  (provisional cumulative usage) and exactly one terminal ``AttemptFinished``
+  carrying the normalized ``AttemptOutcome``. Adapters may also yield
+  ``ProviderActivity``, which only resets the gateway's idle timer.
 - ``GatewayRefusalError``: raised before any provider call when revalidation fails.
 
 Provider failures are not raised: they end the stream with a failed outcome and
@@ -198,12 +200,16 @@ class ExecutionGrant:
 class UsageBasis(enum.StrEnum):
     """Where an outcome's token counts come from.
 
-    ``PROVIDER_REPORTED``: the provider's final usage object. ``MISSING``: no
-    usage was received; settlement then uses the reserved (estimated) amount,
-    which lives on the grant and the reservation, never in ``TokenUsage``.
+    ``PROVIDER_REPORTED``: the provider's final usage. ``PARTIAL``: cumulative
+    usage observed before the stream ended early; it is recorded but never
+    lowers the charge (ADR-0009 D7). ``MISSING``: no usage was received.
+    Settlement of ``PARTIAL`` and ``MISSING`` uses the reserved (estimated)
+    amount, which lives on the grant and the reservation, never in
+    ``TokenUsage``.
     """
 
     PROVIDER_REPORTED = "provider_reported"
+    PARTIAL = "partial"
     MISSING = "missing"
 
 
@@ -215,6 +221,9 @@ class UsageFlag(enum.StrEnum):
     CACHE_WRITE_UNATTRIBUTED = "cache_write_unattributed"
     INCONSISTENT_TOTALS = "inconsistent_totals"
     UNKNOWN_FIELDS = "unknown_fields"
+    # Reported service tier, speed or inference geography differs from the
+    # standard terms the registry prices (for example Anthropic ``us`` = 1.1x).
+    UNEXPECTED_SERVICE_TERMS = "unexpected_service_terms"
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +267,7 @@ class StopReason(enum.StrEnum):
     MAX_OUTPUT_TOKENS = "max_output_tokens"
     CONTENT_FILTER = "content_filter"
     REFUSAL = "refusal"
+    CONTEXT_WINDOW_EXCEEDED = "context_window_exceeded"
     OTHER = "other"
 
 
@@ -327,13 +337,29 @@ class TextDelta:
 
 
 @dataclass(frozen=True, slots=True)
+class UsageObserved:
+    """Provisional cumulative usage seen mid-stream; never the final record."""
+
+    usage: TokenUsage
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderActivity:
+    """A provider event without content (for example thinking).
+
+    Adapter-to-gateway only: it resets the idle timer and is not passed on.
+    """
+
+
+@dataclass(frozen=True, slots=True)
 class AttemptFinished:
     """The single terminal event of an attempt."""
 
     outcome: AttemptOutcome
 
 
-GatewayEvent = ProviderAccepted | TextDelta | AttemptFinished
+GatewayEvent = ProviderAccepted | TextDelta | UsageObserved | AttemptFinished
+AdapterEvent = GatewayEvent | ProviderActivity
 
 
 # --- refusals --------------------------------------------------------------

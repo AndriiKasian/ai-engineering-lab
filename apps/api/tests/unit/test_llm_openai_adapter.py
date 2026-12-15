@@ -583,3 +583,59 @@ async def test_openai_log_cannot_enable_sdk_debug_logging(
             assert secret not in caplog.text
     finally:
         sdk_logger.setLevel(logging.NOTSET)
+
+
+# --- cancellation (Block 3.4 closure) -------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("during", ["request", "stream"])
+async def test_cancellation_propagates_and_is_not_a_provider_failure(
+    during: str,
+) -> None:
+    started = asyncio.Event()
+    closed = asyncio.Event()
+
+    async def body() -> AsyncIterator[bytes]:
+        try:
+            yield sse(delta("a"))
+            started.set()
+            await asyncio.sleep(10)
+            yield b""
+        finally:
+            closed.set()
+
+    async def handler(_: httpx2.Request) -> httpx2.Response:
+        if during == "request":
+            started.set()
+            await asyncio.sleep(10)
+        return stream_response(body())
+
+    events: list[GatewayEvent] = []
+
+    async def consume() -> None:
+        async for event in await _gateway_stream(handler):
+            events.append(event)
+
+    task = asyncio.create_task(consume())
+    await started.wait()
+    await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    # No failed outcome is produced: the application settles a cancelled
+    # attempt itself (ADR-0009 D14), never as a provider failure.
+    assert not any(isinstance(e, AttemptFinished) for e in events)
+    if during == "stream":
+        assert closed.is_set()
+
+
+async def _gateway_stream(handler: Handler) -> AsyncIterator[GatewayEvent]:
+    recorder = Recorder(handler)
+    http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(recorder))
+    adapter = OpenAIAdapter(
+        create_openai_client(SecretStr(API_KEY), http_client=http_client)
+    )
+    registry = enabled_registry()
+    gateway = LLMGateway(registry, {Provider.OPENAI: adapter}, clock=clock)
+    return gateway.stream(grant(registry, "openai:gpt-6-luna"), request())

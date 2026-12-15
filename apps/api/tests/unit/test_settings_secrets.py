@@ -620,3 +620,28 @@ def test_invalid_openai_api_key_is_rejected_without_disclosure(value: str) -> No
     _assert_secret_not_rendered(info.value)
     assert _locations(info.value) == {"openai_api_key"}
     assert info.value.errors()[0]["type"] == "openai_api_key_format"
+
+
+ANTHROPIC_KEY = f"sk-ant-{MARKER}-0123456789"
+
+
+def test_anthropic_api_key_is_read_only_from_its_aiel_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", ANTHROPIC_KEY)
+    assert Settings().anthropic_api_key is None
+    monkeypatch.setenv("AIEL_ANTHROPIC_API_KEY", ANTHROPIC_KEY)
+    settings = Settings()
+    assert settings.anthropic_api_key is not None
+    assert settings.anthropic_api_key.get_secret_value() == ANTHROPIC_KEY
+    for rendering in (repr(settings), str(settings), settings.model_dump_json()):
+        assert MARKER not in rendering
+
+
+@pytest.mark.parametrize("value", ["", "short", f"{MARKER} with space"])
+def test_invalid_anthropic_api_key_is_rejected_without_disclosure(value: str) -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(anthropic_api_key=SecretStr(value))
+    _assert_secret_not_rendered(info.value)
+    assert _locations(info.value) == {"anthropic_api_key"}
+    assert info.value.errors()[0]["type"] == "anthropic_api_key_format"

@@ -5,6 +5,7 @@ description = "AI Engineering Lab backend: API and worker processes."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1,<1.21",
+    "anthropic>=2.18.0,<2.19",
     "fastapi>=0.165.0,<0.166",
     "httpx>=0.29.0,<0.30",
     "openai>=3.66.0,<3.67",
@@ -143,8 +144,8 @@ id = "provider-sdks-in-adapters"
 name = "Provider SDKs and their HTTP stack are used only by provider adapters"
 type = "forbidden"
 # ADR-0003 and ADR-0009 D1: the gateway contract, gateway, registry and every
-# other layer stay provider-independent; Block 3.3. The Anthropic adapter
-# (Block 3.4) is the only other permitted importer.
+# other layer stay provider-independent; Block 3.3. Only the two adapters and
+# their shared helpers (provider_common, httpx2 only) may import them.
 source_modules = [
     "app.main_api",
     "app.openapi_export",
@@ -159,6 +160,28 @@ source_modules = [
     "app.infrastructure.llm.gateway",
 ]
 forbidden_modules = ["openai", "anthropic", "httpx2"]
+
+[[tool.importlinter.contracts]]
+id = "provider-adapters-independent"
+name = "Each provider adapter uses only its own SDK"
+type = "forbidden"
+# Block 3.4: the adapters share only the provider-independent contract and
+# provider_common (httpx2 only); neither imports the other's SDK or module.
+source_modules = [
+    "app.infrastructure.llm.openai_adapter",
+    "app.infrastructure.llm.provider_common",
+]
+forbidden_modules = ["anthropic", "app.infrastructure.llm.anthropic_adapter"]
+
+[[tool.importlinter.contracts]]
+id = "anthropic-adapter-without-openai"
+name = "The Anthropic adapter and shared helpers do not use the OpenAI SDK"
+type = "forbidden"
+source_modules = [
+    "app.infrastructure.llm.anthropic_adapter",
+    "app.infrastructure.llm.provider_common",
+]
+forbidden_modules = ["openai", "app.infrastructure.llm.openai_adapter"]
 
 [[tool.importlinter.contracts]]
 id = "no-package-cycles"

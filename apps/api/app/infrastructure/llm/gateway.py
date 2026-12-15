@@ -16,6 +16,7 @@ that is not evidence that remote execution or billing stopped (D14).
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ from pydantic import ValidationError
 
 from app.infrastructure.llm.contracts import (
     DATA_CLASS_FOR_PRINCIPAL,
+    AdapterEvent,
     AttemptFinished,
     AttemptOutcome,
     AttemptTimeouts,
@@ -37,10 +39,13 @@ from app.infrastructure.llm.contracts import (
     LLMRequest,
     OutcomeStatus,
     ProviderAccepted,
+    ProviderActivity,
     ProviderErrorCode,
     RefusalCode,
     TextDelta,
+    TokenUsage,
     UsageBasis,
+    UsageObserved,
 )
 from app.infrastructure.llm.registry import (
     CapabilityStatus,
@@ -64,9 +69,10 @@ class ProviderAdapter(Protocol):
     """One provider's native-SDK execution of a revalidated grant.
 
     ``stream`` yields at most one ``ProviderAccepted``, any number of
-    ``TextDelta`` and then exactly one ``AttemptFinished``. Provider failures
-    become a failed outcome, never an exception. Closing the iterator closes
-    the provider stream.
+    ``TextDelta``, ``UsageObserved`` and ``ProviderActivity`` events, and then
+    exactly one ``AttemptFinished``. Provider failures become a failed outcome,
+    never an exception (the gateway still contains any exception that
+    escapes). Closing the iterator closes the provider stream.
     """
 
     @property
@@ -74,7 +80,7 @@ class ProviderAdapter(Protocol):
 
     def stream(
         self, grant: ExecutionGrant, entry: ModelEntry, request: LLMRequest
-    ) -> AsyncIterator[GatewayEvent]: ...
+    ) -> AsyncIterator[AdapterEvent]: ...
 
 
 def _is_int(value: object) -> bool:
@@ -216,8 +222,10 @@ class LLMGateway:
         self._adapters = dict(adapters)
         self._clock = clock
         # Second, in-process single-use guard (D1); the database claim is
-        # authoritative. Holds attempt IDs for the life of the process.
-        self._executed: set[UUID] = set()
+        # authoritative. Attempt ID -> deadline. An entry is pruned once its
+        # deadline has passed: revalidation refuses that grant anyway, so the
+        # set holds only attempts that could still run.
+        self._executed: dict[UUID, datetime] = {}
 
     def stream(
         self, grant: ExecutionGrant, request: LLMRequest
@@ -228,17 +236,26 @@ class LLMGateway:
         consume the stream to its ``AttemptFinished`` event or close it
         (``contextlib.aclosing``); closing or cancelling closes the provider
         stream and produces no outcome (the application settles conservatively).
+
+        The absolute deadline is fixed here, so a delay before the stream is
+        first read never extends it.
         """
         now = self._clock()
         entry = revalidate_grant(grant, request, self._registry, now)
+        self._executed = {
+            attempt: deadline
+            for attempt, deadline in self._executed.items()
+            if deadline > now
+        }
         if grant.attempt_id in self._executed:
             raise GatewayRefusalError(RefusalCode.GRANT_ALREADY_USED)
         adapter = self._adapters.get(grant.provider)
         if adapter is None:
             raise GatewayRefusalError(RefusalCode.PROVIDER_NOT_CONFIGURED)
-        self._executed.add(grant.attempt_id)
-        remaining = (grant.deadline_at - now).total_seconds()
-        return self._run(adapter, grant, entry, request, remaining)
+        self._executed[grant.attempt_id] = grant.deadline_at
+        # Monotonic clock (the asyncio event loop's default time source).
+        deadline = time.monotonic() + (grant.deadline_at - now).total_seconds()
+        return self._run(adapter, grant, entry, request, deadline)
 
     async def _run(
         self,
@@ -246,66 +263,100 @@ class LLMGateway:
         grant: ExecutionGrant,
         entry: ModelEntry,
         request: LLMRequest,
-        remaining_seconds: float,
+        deadline: float,
     ) -> AsyncGenerator[GatewayEvent]:
-        loop = asyncio.get_running_loop()
-        started = loop.time()
-        deadline = started + remaining_seconds
+        started = time.monotonic()
         first_delta_deadline = started + grant.timeouts.first_delta_seconds
         first_delta_at: float | None = None
         request_id: str | None = None
-        events = adapter.stream(grant, entry, request)
+        observed: TokenUsage | None = None
 
         def elapsed_ms(at: float | None) -> int | None:
             return None if at is None else int((at - started) * 1000)
 
-        def failure(code: ProviderErrorCode) -> AttemptFinished:
+        def failure(
+            code: ProviderErrorCode,
+            execution: ExecutionEvidence = ExecutionEvidence.POSSIBLY_EXECUTED,
+        ) -> AttemptFinished:
             return AttemptFinished(
                 AttemptOutcome(
                     status=OutcomeStatus.FAILED,
-                    execution=ExecutionEvidence.POSSIBLY_EXECUTED,
-                    usage_basis=UsageBasis.MISSING,
-                    usage=None,
+                    execution=execution,
+                    usage_basis=(
+                        UsageBasis.PARTIAL if observed else UsageBasis.MISSING
+                    ),
+                    usage=observed,
                     error_code=code,
                     provider_request_id=request_id,
-                    latency_ms=elapsed_ms(loop.time()),
+                    latency_ms=elapsed_ms(time.monotonic()),
                     first_delta_ms=elapsed_ms(first_delta_at),
                 )
             )
 
+        if started >= deadline:
+            # The deadline passed before the stream was read: the adapter is
+            # never started, so nothing was sent.
+            finished = failure(
+                ProviderErrorCode.DEADLINE_EXCEEDED, ExecutionEvidence.NOT_SENT
+            )
+            _log_outcome(grant, finished.outcome)
+            yield finished
+            return
+
+        loop = asyncio.get_running_loop()
+        # Convert the monotonic deadlines to event-loop time once.
+        offset = loop.time() - time.monotonic()
+        events = adapter.stream(grant, entry, request)
         try:
             while True:
-                bound = loop.time() + grant.timeouts.idle_seconds
+                now = time.monotonic()
+                bound = now + grant.timeouts.idle_seconds
                 if first_delta_at is None:
                     bound = min(bound, first_delta_deadline)
                 deadline_bound = deadline <= bound
                 bound = min(bound, deadline)
+                timer = asyncio.timeout_at(bound + offset)
                 try:
-                    async with asyncio.timeout_at(bound):
+                    async with timer:
                         event = await anext(events)
                 except StopAsyncIteration:
                     finished = failure(ProviderErrorCode.STREAM_INTERRUPTED)
-                except TimeoutError:
-                    finished = failure(
-                        ProviderErrorCode.DEADLINE_EXCEEDED
-                        if deadline_bound
-                        else ProviderErrorCode.TIMEOUT
-                    )
+                except TimeoutError as exc:
+                    if not timer.expired():  # raised by the adapter, not the timer
+                        _log_contained(grant, exc)
+                        finished = failure(ProviderErrorCode.PROVIDER_ERROR)
+                    else:
+                        finished = failure(
+                            ProviderErrorCode.DEADLINE_EXCEEDED
+                            if deadline_bound
+                            else ProviderErrorCode.TIMEOUT
+                        )
+                except Exception as exc:
+                    # A non-SDK failure escaped the adapter: still one safe,
+                    # possibly-executed outcome. The exception is not kept.
+                    _log_contained(grant, exc)
+                    finished = failure(ProviderErrorCode.PROVIDER_ERROR)
                 else:
+                    if isinstance(event, ProviderActivity):
+                        continue
                     if isinstance(event, ProviderAccepted):
                         request_id = event.provider_request_id
                         yield event
                         continue
+                    if isinstance(event, UsageObserved):
+                        observed = event.usage
+                        yield event
+                        continue
                     if isinstance(event, TextDelta):
                         if first_delta_at is None:
-                            first_delta_at = loop.time()
+                            first_delta_at = time.monotonic()
                         yield event
                         continue
                     finished = AttemptFinished(
                         self._finalize(
                             event.outcome,
                             request,
-                            latency_ms=elapsed_ms(loop.time()),
+                            latency_ms=elapsed_ms(time.monotonic()),
                             first_delta_ms=elapsed_ms(first_delta_at),
                         )
                     )
@@ -315,7 +366,12 @@ class LLMGateway:
         finally:
             aclose = getattr(events, "aclose", None)
             if aclose is not None:
-                await aclose()
+                try:
+                    await aclose()
+                except Exception:
+                    _logger.warning(
+                        "llm adapter close failed attempt_id=%s", grant.attempt_id
+                    )
 
     @staticmethod
     def _finalize(
@@ -343,6 +399,16 @@ class LLMGateway:
                 error_code=ProviderErrorCode.STRUCTURED_OUTPUT_INVALID,
             )
         return replace(outcome, structured=parsed)
+
+
+def _log_contained(grant: ExecutionGrant, exc: BaseException) -> None:
+    """An exception that escaped an adapter: its type only, never its text."""
+    _logger.error(
+        "llm adapter raised attempt_id=%s model=%s error_type=%s",
+        grant.attempt_id,
+        grant.model_key,
+        type(exc).__name__,
+    )
 
 
 def _log_outcome(grant: ExecutionGrant, outcome: AttemptOutcome) -> None:

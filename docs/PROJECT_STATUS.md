@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 (Model Registry & Pricing) completed and accepted 2026-12-15; Block 3.3 (LLM Gateway & OpenAI Adapter) completed and accepted 2026-12-15; Block 3.4 next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.74 |
+| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 (Model Registry & Pricing) completed and accepted 2026-12-15; Block 3.3 (LLM Gateway & OpenAI Adapter) completed and accepted 2026-12-15; Block 3.4 (Anthropic Adapter & Normalization Parity) completed and accepted 2026-12-15; Block 3.5 next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
+| Version | 1.76 |
 | Last updated | 2026-12-15 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,8 +15,8 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 3 — LLM Engineering: in progress (plan accepted 2026-12-15; Stage 2 — Identity & Access completed 2026-12-14) |
-| Current block | Block 3.4 — Anthropic Adapter & Normalization Parity: planned, not started (awaiting the developer's go-ahead) |
-| Last completed block | Block 3.3 — LLM Gateway & OpenAI Adapter (completed 2026-12-15; accepted; closure commit `feat(llm): add LLM gateway and OpenAI adapter`). Previous: Block 3.2 — Model Registry & Pricing (completed 2026-12-15; accepted; closure commit `feat(llm): add model registry and pricing`); Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`); Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
+| Current block | Block 3.5 — Token & Cost Accounting: planned, not started (awaiting the developer's go-ahead) |
+| Last completed block | Block 3.4 — Anthropic Adapter & Normalization Parity (completed 2026-12-15; accepted; closure commit `feat(llm): add Anthropic adapter and harden gateway streaming`). Previous: Block 3.3 — LLM Gateway & OpenAI Adapter (completed 2026-12-15; accepted; closure commit `feat(llm): add LLM gateway and OpenAI adapter`); Block 3.2 — Model Registry & Pricing (completed 2026-12-15; accepted; closure commit `feat(llm): add model registry and pricing`); Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`); Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
 | Last completed stage | Stage 2 — Identity & Access (completed and accepted 2026-12-14; closure commit `test(identity): verify isolation and complete identity and access stage`). Previous: Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`); Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); from Block 2.2 the identity module validates access tokens; from Task 2.3.1 the identity `users` table and its data access exist; from Task 2.3.2 verified callers are resolved into a private principal with just-in-time provisioning; from Task 2.3.3 the first authenticated endpoint, `GET /api/v1/me`; from Block 2.4 frontend authentication with Auth0 (Universal Login, guarded Workspace, authenticated API client, application identity), verified against the hosted development tenant; from Block 2.5 the separate demo principal and anonymous demo sessions; from Block 2.6 quota counters, demo issuance limits and insert-only security audit records; Block 2.7 verified the isolation of these mechanisms; no business endpoints or feature pages |
 | Track B measurements | Five baseline runs. TB-005 / A-R001: `Success`, compliant with observations — first completion after 4.2 min with gates 15/15 and checks 17/18 (three explanatory YAML comments rejected by frozen CHECK 02; no functional defect), one correction iteration, final acceptance after 29.0 of 40 min with checks 18/18, quality 13/14 at the first claim and 14/14 final, token accounting partial; first-pass metrics and full lifecycle eligible with caveats; see [TB-005 result](benchmarks/results/TB-005-R001.md). TB-004 / A-R001: `Aborted` — time limit (overnight developer interruption before manual acceptance; not an agent implementation failure) — first completion after 5.4 min with gates 7/7, checks 20/20 and 37 tests, no correction within the limit, quality 12/14 at the first claim; protocol deviated; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a separately accounted post-limit continuation; see [TB-004 result](benchmarks/results/TB-004-R001.md). TB-003 / A-R001: `Success`, compliant with observations — first completion after 2.4 min, one correction iteration, final acceptance after 12.3 of 40 min, quality 13/14, token accounting partial; first-pass metrics eligible for comparison with caveats, full lifecycle exploratory only (reviewer-induced confounder); see [TB-003 result](benchmarks/results/TB-003-R001.md). TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
@@ -25,15 +25,15 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at Block 3.2 closure (2026-12-15), before Block 3.3 started:
+Verified at Block 3.3 closure (2026-12-15), before Block 3.4 started:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `535bcfd` (`535bcfdbf03ff39a49b7cad7ff3997fadf2362e9`) — `feat(llm): add model registry and pricing`; CI run 49566583528: all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security) |
-| Previous verified commits | `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
+| Latest verified commit | `a1f4e4b` (`a1f4e4bf6d7fcf5eeb0a11353ea48bbc35353514`) — `feat(llm): add LLM gateway and OpenAI adapter`; CI run 49591012534: all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security) |
+| Previous verified commits | `535bcfd` — `feat(llm): add model registry and pricing` (CI run 49566583528, all five jobs passed); `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Private material | `.local/`, `infra/.env`, `apps/web/.env.local` and `apps/api/.env` are git-ignored and untracked |
@@ -1156,7 +1156,7 @@ Stage 3 plan accepted by the developer on 2026-12-15 with mandatory architectura
 | 3.1 | Provider Verification & LLM Execution Design | 2 | Completed 2026-12-15 (accepted) |
 | 3.2 | Model Registry & Pricing | 1.5 | Completed 2026-12-15 (accepted) |
 | 3.3 | LLM Gateway & OpenAI Adapter | 3 | Completed 2026-12-15 (accepted) |
-| 3.4 | Anthropic Adapter & Normalization Parity | 1.5 | Planned |
+| 3.4 | Anthropic Adapter & Normalization Parity | 1.5 | Completed 2026-12-15 (accepted) |
 | 3.5 | Token & Cost Accounting | 2.5 | Planned |
 | 3.6 | Application Admission, Budget Reservation & Reconciliation | 3.5 | Planned |
 | 3.7 | Model Router: Manual, Rule-Based, Budget-Aware | 2.5 | Planned |
@@ -1297,7 +1297,7 @@ Paid demo access stays unavailable for public deployment until the later-stage c
 **Remaining uncertainties** (non-blocking; each is checked in its implementing block, none blocks Block 3.2):
 
 - Whether 429, 529, 5xx or a closed stream are billed: not documented by either provider; handled conservatively (D7–D8).
-- Anthropic `max_tokens` includes thinking, and the effort parameter for Sonnet and Haiku 5.5: to verify in Block 3.4.
+- Anthropic `max_tokens` includes thinking, and the effort parameter for Sonnet and Haiku 5.5: effort decided in Block 3.4 (provider default for both); that `max_tokens` includes thinking is verified at run time in Block 3.6.
 - Haiku 5.5 disabled-thinking support: resolved in Block 3.2 (documented at effort `high` or below). Sol structured outputs, streaming and Responses support confirmed on its model page, 2026-12-15.
 - OpenAI cache-write usage field name, usage placement in streaming events and automatic caching behaviour for `gpt-6*`: resolved in Block 3.3 (see [Block 3.3](#block-33--llm-gateway--openai-adapter)); automatic caching needs `prompt_cache_options.mode: "explicit"`.
 - Anthropic: the error returned when the prepaid balance reaches zero; whether workspace notifications are strictly advisory; whether the retention page's unread remainder changes the 30-day assumption (kept conservatively).
@@ -1552,6 +1552,149 @@ Three amounts stay distinct:
 
 **Effort.** Elapsed and active effort: Not recorded (not measured).
 
+#### Block 3.4 — Anthropic Adapter & Normalization Parity
+
+**Status:** completed and accepted by the developer on 2026-12-15, with all seven implementation decisions approved; closure commit `feat(llm): add Anthropic adapter and harden gateway streaming`. Started from the verified checkpoint `a1f4e4b` (Block 3.3 closure; CI run 49591012534, all five jobs passed; clean tree, 0 / 0 with `origin/main`). No provider request, paid inference, migration, endpoint or frontend change. All four catalog entries keep `execution_enabled: false` and `private_data_approved: false`.
+
+**Implementation** (`apps/api/app/infrastructure/llm/`):
+
+| File | Change |
+|---|---|
+| `anthropic_adapter.py` (new) | `create_anthropic_client`, `AnthropicAdapter` (native SDK, Messages API, streaming), `normalize_anthropic_usage`, error and execution-evidence classification, `AmbientConfigurationError` |
+| `provider_common.py` (new) | Rules shared by both adapters: HTTP client without redirects and with bounded timeouts, SDK logger cap, connection-establishment evidence, `Retry-After`, cache-write attribution, usage field helpers |
+| `contracts.py` | `UsageObserved` (provisional cumulative usage), `ProviderActivity` (adapter-to-gateway idle signal), `AdapterEvent`, `UsageBasis.PARTIAL`, `StopReason.CONTEXT_WINDOW_EXCEEDED`, `UsageFlag.UNEXPECTED_SERVICE_TERMS` |
+| `gateway.py` | The three review findings (below); `UsageObserved` passed on; `ProviderActivity` resets the idle timer and is not passed on |
+| `openai_adapter.py` | Uses `provider_common` (no behaviour change); yields `ProviderActivity` for events without content; contains every mid-stream exception, not only SDK errors |
+| `config/settings.py` | `AIEL_ANTHROPIC_API_KEY` (`SecretStr`, optional, same shape rules and hidden errors as the OpenAI key); `ANTHROPIC_API_KEY` is never read |
+
+- **Anthropic requests** (same `ProviderAdapter` contract and gateway as OpenAI):
+  - Fields sent: `model`, `max_tokens` from the grant, `system` instructions, user and assistant messages, and `stream: true`.
+  - Pricing terms are pinned: `service_tier: "standard_only"` and `inference_geo` from the registry's approved data handling (`global`).
+  - Not sent: tools, `cache_control` and `speed`.
+  - Thinking from the registry policy: Haiku 5.5 `{"type": "disabled"}` and Sonnet 5.5 `{"type": "adaptive"}`, both at the provider-default effort (no `output_config.effort`).
+  - Structured output: `output_config.format` `{"type": "json_schema", "schema": …}`, validated with the Pydantic model by the gateway.
+  - Wire details checked in tests: the key is sent as `Authorization: Bearer`, and `anthropic-version` is `2026-10-21` (SDK constant, matching the documented example).
+- **Client:** `max_retries=0`, no redirects, 5 s connect timeout, 30 s read backstop, explicit key and base URL, SDK tracing and trace propagation off, SDK logger capped at `WARNING`.
+- **Streaming and outcome:**
+  - **Event mapping:** `message_start` gives the response ID and the initial usage (`UsageObserved`); text deltas become `TextDelta`; thinking, signature and citation deltas, block boundaries and unknown events become `ProviderActivity`; `message_delta` carries the cumulative usage and the stop reason.
+  - **The terminal outcome is built at `message_stop`:**
+    - `end_turn` → completed;
+    - `refusal` → completed with `StopReason.REFUSAL` (the streamed text is also the refusal and is not validated as structured output);
+    - `max_tokens` → incomplete (`max_output_tokens`);
+    - `model_context_window_exceeded` → incomplete (`context_window_exceeded`);
+    - `pause_turn` → incomplete (`other`);
+    - `tool_use`, a tool or server-tool block, or an `input_json_delta` → failed (`unexpected_tool_request`).
+  - **No `message_stop`:** a stream that ends without it fails as `provider_stream_interrupted`, keeping the observed usage as `partial`.
+- **Usage:**
+  - **Merging:** `message_start` usage is merged with the cumulative `message_delta` usage; a delta field replaces the start value.
+  - **Categories:** the separate input fields map directly to uncached input, cache reads, 5-minute writes (`cache_write_tokens`) and 1-hour writes (`cache_write_extended_tokens`); `output_tokens` includes thinking, and `output_tokens_details.thinking_tokens` is informational.
+  - **Basis:** `provider_reported` only at `message_stop` after a `message_delta`; otherwise `partial` (recorded, never lowers the charge, D7).
+  - **Flags:**
+    - cache reads or writes while caching is off;
+    - writes the breakdown does not attribute, counted as 1-hour writes;
+    - thinking above output;
+    - a reported `inference_geo`, `service_tier` or `speed` other than the approved standard terms (`unexpected_service_terms`; `us` costs 1.1×);
+    - unknown fields, kept by name.
+- **Errors and execution evidence:**
+  - Only `httpx2.ConnectError` / `ConnectTimeout` under the SDK's connection errors is `not_sent`. Every other failure, including an `error` event after HTTP 200, is possibly executed.
+  - Status mapping:
+    - 429 `rate_limit_error` → `provider_rate_limited` (with `Retry-After`);
+    - `enforced_spend_limit_reached`, 402 `billing_error`, and a 400 or 429 whose message names a usage or spend limit → `provider_spend_blocked` (the message is inspected for the marker and never kept);
+    - 529, 503 or `overloaded_error` → `provider_overloaded`;
+    - 504 or `timeout_error` → `provider_timeout`;
+    - anything else → `provider_error`.
+- **Ambient SDK configuration:**
+  - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE` and federation variables have no effect, because the key is explicit.
+  - `ANTHROPIC_BASE_URL` has no effect, because the base URL is explicit.
+  - `ANTHROPIC_OPEN_TELEMETRY*` has no effect, because the option is given explicitly with tracing off.
+  - `ANTHROPIC_LOG` and a debug root logger have no effect, because the SDK logger is capped at `WARNING`. This matters: the Anthropic SDK's debug log includes the request options, including content.
+  - `ANTHROPIC_CUSTOM_HEADERS` would add headers to every request and can override `anthropic-version`, so `create_anthropic_client` refuses to start while it is set (`AmbientConfigurationError`). Nothing in the developer's environment was changed.
+- **Dependency:** `anthropic>=2.18.0,<2.19` → 2.18.0 (published 2026-12-07, eight days before installation; the later releases 2.19.0–2.21.0 add features, and their one fix concerns tracing spans). New packages: `anthropic` (Apache-2.0) and `docstring-parser` 0.18.0 (MIT); `opentelemetry-api` 1.45.3 (Apache-2.0) and `httpx2` were already in the lock. `pip-audit`: no known vulnerabilities.
+- **Architecture checks:** two new Import Linter contracts. `provider-adapters-independent` stops the OpenAI adapter and `provider_common` from importing `anthropic` or the Anthropic adapter. `anthropic-adapter-without-openai` stops the Anthropic adapter and `provider_common` from importing `openai` or the OpenAI adapter. `provider-sdks-in-adapters` still keeps the SDKs out of every other layer.
+
+**Integration review findings (Block 3.3 learning review), assessed:**
+
+| Finding | Assessment | Resolution |
+|---|---|---|
+| The absolute deadline could be extended when the stream is consumed late | Confirmed: the remaining time was computed at `stream()` but started counting at the first read | **Fixed:** the absolute deadline is fixed on the monotonic clock in `stream()`. A stream first read after its deadline fails `deadline_exceeded` with `not_sent`, without starting the adapter. Regression tests cover a late start and a delayed consumer |
+| The in-process executed-attempt set grows indefinitely | Confirmed | **Fixed:** attempt ID → deadline, pruned on every `stream()` call once the deadline has passed (an expired grant is refused by revalidation anyway). Regression test |
+| Non-SDK exceptions during stream consumption may escape the normalized failure contract | Confirmed for the OpenAI adapter (it caught only SDK errors after HTTP 200) and for any adapter defect | **Fixed in two places:** both adapters contain every mid-stream exception, and the gateway contains any exception that still escapes an adapter. The result is a `provider_error` with `possibly_executed`, the request ID, any partial usage, and a log line with the exception type only. A `TimeoutError` raised by an adapter is not mistaken for the gateway's timer. Regression tests |
+
+**Block 3.6 requirements before enabling real inference** (added here):
+
+1. The database attempt claim and grant construction must use the same absolute deadline the gateway enforces (wall-clock `deadline_at`, monotonic inside the process).
+2. The in-process guard holds attempt IDs only until their deadlines; the database claim stays authoritative across processes.
+3. Settlement must treat `partial` like `missing` (full reserved amount, estimated and unconfirmed), recording the partial usage.
+4. The controlled inference verification must confirm, per model:
+   - Anthropic `max_tokens` includes thinking (Sonnet 5.5 at its 4,096 cap);
+   - the Haiku 5.5 disabled-thinking request is accepted;
+   - the stream event order and cumulative `message_delta` usage;
+   - no cache usage, and `service_tier`, `speed` and `inference_geo` report the standard terms;
+   - whether long adaptive thinking stays within the first-delta and idle timeouts. The SDK drops `ping` events, so a provider that thinks silently looks idle. If it does not fit, the timeout configuration is adjusted before enabling Sonnet 5.5.
+
+**Implementation decisions (all seven approved by the developer, 2026-12-15):**
+
+1. **Sonnet 5.5 chat effort:** the provider default (`high`; no `output_config.effort`), as accepted for the registry in Block 3.2. Haiku 5.5 sends disabled thinking at the provider default (`medium`), which is within the documented "high or below" rule.
+2. **Pinned pricing terms:** `inference_geo` from the registry's approved data handling (`global`) and `service_tier: "standard_only"` are sent explicitly, so a workspace default cannot silently change pricing or data handling. `speed` is not sent, and a non-standard reported value is flagged instead. The parameter's support on these models is undocumented.
+3. **`ANTHROPIC_CUSTOM_HEADERS` makes the client fail closed**, rather than being silently neutralized. The SDK offers no supported way to drop headers taken from the environment.
+4. **Contract extensions:**
+   - `UsageObserved` (and the ADR's optional `usage.updated` for Block 3.8);
+   - `UsageBasis.PARTIAL` (D7 "partial cumulative usage … recorded");
+   - `ProviderActivity`, an internal idle signal;
+   - `StopReason.CONTEXT_WINDOW_EXCEEDED`;
+   - `UsageFlag.UNEXPECTED_SERVICE_TERMS`.
+5. **Refusal mapping:** an Anthropic refusal is `completed` with `StopReason.REFUSAL`, and the refusal text is the streamed text, as with OpenAI's separate refusal channel.
+6. **Spend-limit detection:** a 400 or 429 is classified as `provider_spend_blocked` from its message (the documented workspace-limit text), because no error code is documented for it. This is a **heuristic, not a guaranteed provider contract**: if the wording changes, the error falls back to `provider_error`, which is equally not retried and settled conservatively. The message is never kept.
+7. **Version:** `anthropic` 2.18.0 instead of 2.21.0, following the D20 stable-release preference.
+
+**Verification** (2026-12-15):
+
+| Check | Result |
+|---|---|
+| Unit tests | 989 passed (938 before): `test_llm_anthropic_adapter.py` 37 new (including two cancellation tests at closure), `test_llm_openai_adapter.py` +2 cancellation tests, `test_llm_gateway.py` +8 (review findings and partial usage), `test_settings_secrets.py` +4, settings defaults updated |
+| Real SDK against a mock transport | `httpx2.MockTransport` for every Anthropic test; no network. Covered: exact request body and headers, one request (no retry, no redirect), event mapping, thinking keeping the stream alive, structured output, stop reasons, usage merge and flags, partial usage, tool blocks, HTTP, transport and mid-stream errors, ambient variables, `ANTHROPIC_CUSTOM_HEADERS`, logs free of the key, provider messages and request content |
+| Mutation checks (temporary, reverted) | Removing the Anthropic logger cap, the early deadline check, the pruning, the exception containment or the activity handling, or passing activity on, makes the regression tests fail |
+| ruff check and format; mypy (strict) | Passed; mypy: no issues in 89 files |
+| Import Linter | 8 contracts kept, 0 broken |
+| `uv lock --check`; Python dependency audit | Passed; no known vulnerabilities |
+| Secret scan | No findings |
+| Not run | PostgreSQL integration, frontend, contract and E2E suites (no database, API, contract or frontend change); provider requests (none allowed) |
+
+**Remaining limitations and deferred items:**
+
+- **Not exercised against Anthropic until Block 3.6:** inference, streaming order, usage values, thinking within `max_tokens`, the disabled-thinking request and the explicit `inference_geo` and `service_tier` values.
+- **Anthropic documentation gaps:** the error for exhausted prepaid credit is undocumented; spend-limit detection for a 400 depends on message wording.
+- **Proxy and TLS environment:** both adapters' HTTP clients still honour the standard proxy and TLS environment variables (`HTTPS_PROXY`, `SSL_CERT_FILE`). This is deployment network configuration (Stage 10), not SDK configuration.
+- **Block 3.5:** cost from `TokenUsage` for both providers (Haiku tier from the sum of the input categories, aggregation before rounding) and pricing of flagged usage.
+- **Block 3.6:** the requirements above, plus grants, claims, reservations, settlement and connect-failure retries.
+- **Block 3.8:** SSE mapping, including `UsageObserved` → `usage.updated`.
+
+**Closure confirmations (2026-12-15):**
+
+1. **Spend-limit detection is a heuristic.** Message-based detection of Anthropic workspace and user-set spend limits is documented in the code, here and in Security as a heuristic on provider wording, not a guaranteed contract. A missed match yields `provider_error`, which is equally not retried and settled conservatively.
+2. **Cancellation stays distinct from provider failures.**
+   - Every broad handler in the gateway and both adapters catches `Exception` only. `asyncio.CancelledError` (a `BaseException`) and generator close therefore propagate.
+   - The gateway's timer turns only its own expiry into a timeout (`timer.expired()`).
+   - Four new tests (both adapters, real SDK, cancelled while the request is pending and mid-stream) confirm that cancellation propagates, produces no `AttemptFinished` and closes the provider stream. They fail if the adapters catch `BaseException` (mutation check, reverted).
+3. **Partial usage is never final.**
+   - `UsageBasis.PROVIDER_REPORTED` is set only for OpenAI's terminal response usage and Anthropic's usage at `message_stop` after a `message_delta`. Every earlier or interrupted observation is `PARTIAL`, and gateway-generated failures carry `PARTIAL` or `MISSING`, never `PROVIDER_REPORTED` (tests in all three test files).
+   - Block 3.6 settlement must treat `PARTIAL` like `MISSING` (full reserved amount, estimated and unconfirmed).
+4. **Block 3.6 runtime verification requirements, consolidated:**
+
+   | # | Requirement | Source |
+   |---|---|---|
+   | 1 | Controlled inference per model: streaming event order, usage fields and values, structured output, reasoning or thinking settings | Blocks 3.1–3.4 |
+   | 2 | OpenAI: explicit cache mode yields no cached or cache-write tokens; if caching occurs, the worst case uses the most expensive input-category rate before any model is enabled | Block 3.3 |
+   | 3 | Anthropic: `max_tokens` includes thinking (Sonnet 5.5 at 4,096); Haiku 5.5 accepts disabled thinking; no cache usage; `service_tier`, `speed` and `inference_geo` report the standard terms | Block 3.4 |
+   | 4 | Long adaptive thinking fits the first-delta and idle timeouts (the SDK drops `ping` events); otherwise the timeouts are adjusted before enabling Sonnet 5.5 | Block 3.4 |
+   | 5 | The database attempt claim and grant use the same absolute deadline the gateway enforces | Block 3.4 |
+   | 6 | The database claim stays the authoritative single-use guard; the in-process guard holds IDs only until their deadlines | Blocks 3.3–3.4 |
+   | 7 | Settlement treats `PARTIAL` like `MISSING`; only `PROVIDER_REPORTED` usage is settled at the calculated cost | Block 3.4 |
+   | 8 | Connect-failure retries only for `not_sent`; configurable timeouts and output caps from settings | Blocks 3.2–3.3 |
+   | 9 | Record `inference_verified_on` before any `execution_enabled` becomes true; `private_data_approved` only after the developer approves each provider's data handling | Block 3.2 |
+
+**Effort.** Elapsed and active effort: Not recorded (not measured).
+
 ## Open decisions and blockers
 
 ### Blockers
@@ -1637,7 +1780,7 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 
 ## Next implementation action
 
-1. Block 3.4 — Anthropic Adapter & Normalization Parity (after the developer's go-ahead), on the Block 3.3 `ProviderAdapter` contract. All four models stay `execution_enabled: false` (no real provider call before Block 3.6).
+1. Block 3.5 — Token & Cost Accounting (after the developer's go-ahead): cost from `TokenUsage` for both providers, aggregation before rounding, pricing of flagged usage. All four models stay `execution_enabled: false` (no real provider call before Block 3.6); the Block 3.6 runtime verification requirements are consolidated in [Block 3.4](#block-34--anthropic-adapter--normalization-parity).
 
 Stage 3 plan accepted 2026-12-15. Completing Stage 2 is not a production deployment approval; trusted-proxy configuration, platform-level abuse protection, retention and production authentication configuration remain Stage 10 decisions.
 
@@ -1738,3 +1881,5 @@ Stages −1, 0, 1 and 2 are completed (Stage 1 on 2026-12-08, Stage 2 on 2026-12
 | 2026-12-15 | 1.72 | **Block 3.2 completed and accepted** (four implementation decisions approved). Monetary rounding semantics of `cost_micro_usd` confirmed and documented: one category, an exact product, rounded up once; no defect. Aggregation before rounding recorded as a Block 3.5 requirement; reservation stays a separate worst-case amount (Block 3.6). 2 rounding tests added (unit 842 passed). Deferred limitations mapped to Blocks 3.3–3.7; all four models keep execution and private data disabled; documented capabilities stay distinct from runtime-verified ones; active effort Not recorded. |
 | 2026-12-15 | 1.73 | **Block 3.3 — LLM Gateway & OpenAI Adapter implemented, awaiting review** (not committed). Provider-independent gateway contract, pure grant revalidation (exact principal-kind types, data class, enablement, capabilities, limits, context, pricing version, worst-case cost against the reservation, single use), gateway timeouts and structured-output validation; OpenAI adapter on SDK 3.66.0 (Responses API, streaming, `store: false`, `prompt_cache_options.mode: "explicit"`, no tools, no SDK retries or redirects), usage normalization with basis and flags, safe error codes and execution evidence; `AIEL_OPENAI_API_KEY` setting; registry hardening; contract `provider-sdks-in-adapters`. OpenAI cache-write field, stream usage placement and automatic caching resolved (ADR-0009 D19 mechanism corrected). Latest verified Git checkpoint corrected to `535bcfd` (CI run 49566583528). 934 unit tests; all four models stay disabled; no provider request. |
 | 2026-12-15 | 1.74 | **Block 3.3 completed and accepted** (six implementation decisions approved). Review points addressed: the reservation check's long-context tier selection confirmed with regression tests (Luna, Haiku); runtime caching behaviour and its effect on reservation adequacy recorded as a Block 3.6 verification requirement; ambient `OPENAI_ORG_ID` / `OPENAI_PROJECT_ID` neutralized by omitting the organization and project headers per request, and the SDK logger capped at `WARNING` against `OPENAI_LOG`, with regression tests. 938 unit tests. All four models keep execution and private data disabled; no provider request. Active effort: Not recorded. Next: Block 3.4 after the developer's go-ahead. |
+| 2026-12-15 | 1.75 | **Block 3.4 — Anthropic Adapter & Normalization Parity implemented, awaiting review** (not committed). Anthropic adapter on SDK 2.18.0 (Messages API, streaming, no SDK retries or redirects, no tools or caching, `service_tier: "standard_only"`, `inference_geo` from the registry, registry thinking settings, structured output through `output_config.format`); usage merge of `message_start` and cumulative `message_delta` with basis `partial` for unfinished streams; errors, spend blocks and execution evidence; ambient SDK configuration neutralized or refused; shared `provider_common`; `AIEL_ANTHROPIC_API_KEY`. Block 3.3 review findings fixed in the gateway (fixed absolute deadline, pruned single-use guard, contained adapter exceptions) with regression and mutation checks; remaining items recorded as Block 3.6 requirements. Latest verified Git checkpoint updated to `a1f4e4b` (CI run 49591012534). 985 unit tests; 8 import contracts; all four models stay disabled; no provider request. |
+| 2026-12-15 | 1.76 | **Block 3.4 completed and accepted** (seven implementation decisions approved). Closure confirmations: message-based spend-limit detection documented as a heuristic; cancellation propagates and is not caught by the broad handlers (new real-SDK cancellation tests for both adapters, with a mutation check); partial usage never counts as provider-reported; Block 3.6 runtime verification requirements consolidated. 989 unit tests. All four models keep execution and private data disabled; no provider request. Active effort: Not recorded. Next: Block 3.5 after the developer's go-ahead. |

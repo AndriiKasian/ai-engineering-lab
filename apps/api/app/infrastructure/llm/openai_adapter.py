@@ -28,6 +28,7 @@ safe codes, HTTP status, request IDs and ``Retry-After``.
 
 import logging
 from collections.abc import AsyncIterator, Iterable
+from dataclasses import replace
 from typing import Any, Final, cast
 
 import httpx2
@@ -36,7 +37,6 @@ from openai import (
     APIStatusError,
     APITimeoutError,
     AsyncOpenAI,
-    OpenAIError,
     omit,
 )
 from openai.types.responses import (
@@ -48,20 +48,30 @@ from openai.types.shared_params import Reasoning
 from pydantic import SecretStr
 
 from app.infrastructure.llm.contracts import (
+    AdapterEvent,
     AttemptFinished,
     AttemptOutcome,
     ExecutionEvidence,
     ExecutionGrant,
-    GatewayEvent,
     LLMRequest,
     OutcomeStatus,
     ProviderAccepted,
+    ProviderActivity,
     ProviderErrorCode,
     StopReason,
     TextDelta,
     TokenUsage,
     UsageBasis,
     UsageFlag,
+)
+from app.infrastructure.llm.provider_common import (
+    attribute_cache_writes,
+    build_http_client,
+    cap_sdk_logger,
+    connection_not_established,
+    count,
+    extra_fields,
+    retry_after_seconds,
 )
 from app.infrastructure.llm.registry import ModelEntry, Provider
 
@@ -88,7 +98,6 @@ _SPEND_CODES: Final = frozenset(
     }
 )
 _SPEND_CODE_SUFFIX: Final = "_spend_limit_exceeded"
-_MAX_RETRY_AFTER_SECONDS: Final = 86_400
 # Output items a chat request may produce; anything else is a tool or hosted
 # action that chat never executes (D18).
 _ALLOWED_OUTPUT_ITEMS: Final = frozenset({"message", "reasoning"})
@@ -118,14 +127,11 @@ def create_openai_client(
     every request, and the SDK logger is capped at ``WARNING`` whatever
     ``OPENAI_LOG`` says.
     """
-    logging.getLogger(_SDK_LOGGER).setLevel(logging.WARNING)
-    timeout = httpx2.Timeout(
-        connect=connect_timeout_seconds,
-        read=read_timeout_seconds,
-        write=read_timeout_seconds,
-        pool=connect_timeout_seconds,
+    cap_sdk_logger(_SDK_LOGGER)
+    timeout, default_client = build_http_client(
+        connect_timeout_seconds, read_timeout_seconds
     )
-    client = http_client or httpx2.AsyncClient(timeout=timeout, follow_redirects=False)
+    client = http_client or default_client
     return AsyncOpenAI(
         api_key=api_key.get_secret_value(),
         base_url=OPENAI_BASE_URL,
@@ -133,19 +139,6 @@ def create_openai_client(
         timeout=timeout,
         http_client=client,
     )
-
-
-def _not_sent(exc: BaseException) -> bool:
-    """True only if the transport failed to establish the connection."""
-    cause = exc.__cause__
-    return isinstance(cause, httpx2.ConnectError | httpx2.ConnectTimeout)
-
-
-def _retry_after(headers: httpx2.Headers) -> int | None:
-    value = headers.get("retry-after", "").strip()
-    if value.isascii() and value.isdigit():
-        return min(int(value), _MAX_RETRY_AFTER_SECONDS)
-    return None
 
 
 def _error_code_for(code: str | None, status: int | None) -> ProviderErrorCode:
@@ -164,7 +157,7 @@ def outcome_from_exception(
     """A failed outcome for an SDK or transport exception; no message is kept."""
     retry_after = None
     execution = ExecutionEvidence.POSSIBLY_EXECUTED
-    if isinstance(exc, APIConnectionError) and _not_sent(exc):
+    if isinstance(exc, APIConnectionError) and connection_not_established(exc):
         code = ProviderErrorCode.CONNECTION_FAILED
         execution = ExecutionEvidence.NOT_SENT
     elif isinstance(exc, APITimeoutError):
@@ -172,7 +165,7 @@ def outcome_from_exception(
     elif isinstance(exc, APIStatusError):
         code = _error_code_for(exc.code, exc.status_code)
         request_id = exc.request_id or request_id
-        retry_after = _retry_after(exc.response.headers)
+        retry_after = retry_after_seconds(exc.response.headers)
     else:
         code = ProviderErrorCode.PROVIDER_ERROR
     _logger.warning(
@@ -193,16 +186,6 @@ def outcome_from_exception(
     )
 
 
-def _extra_fields(prefix: str, model: object) -> list[str]:
-    extra = getattr(model, "model_extra", None) or {}
-    return [f"{prefix}{name}" for name in sorted(extra)]
-
-
-def _count(model: object, name: str) -> int:
-    value = getattr(model, name, None)
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
 def normalize_openai_usage(usage: ResponseUsage) -> TokenUsage:
     """Map OpenAI's nested usage to disjoint categories; flag every anomaly.
 
@@ -214,34 +197,33 @@ def normalize_openai_usage(usage: ResponseUsage) -> TokenUsage:
     input_details = getattr(usage, "input_tokens_details", None)
     output_details = getattr(usage, "output_tokens_details", None)
     write_details = getattr(input_details, "cache_write_tokens_details", None)
-    total_input = _count(usage, "input_tokens")
-    output = _count(usage, "output_tokens")
-    cached = _count(input_details, "cached_tokens")
-    writes = _count(input_details, "cache_write_tokens")
-    reasoning = _count(output_details, "reasoning_tokens")
-    writes_30m = _count(write_details, "ttl_30m_tokens")
-    writes_12h = _count(write_details, "ttl_12h_tokens")
-    if writes_30m + writes_12h != writes:
-        flags.add(UsageFlag.CACHE_WRITE_UNATTRIBUTED)
-        writes_12h += max(0, writes - writes_30m - writes_12h)
+    total_input = count(usage, "input_tokens")
+    output = count(usage, "output_tokens")
+    cached = count(input_details, "cached_tokens")
+    writes = count(input_details, "cache_write_tokens")
+    reasoning = count(output_details, "reasoning_tokens")
+    writes_30m, writes_12h = attribute_cache_writes(
+        writes,
+        count(write_details, "ttl_30m_tokens"),
+        count(write_details, "ttl_12h_tokens"),
+        flags,
+    )
     if cached:
         flags.add(UsageFlag.CACHE_READ_WHILE_DISABLED)
-    if writes_30m or writes_12h:
-        flags.add(UsageFlag.CACHE_WRITE_WHILE_DISABLED)
     uncached = total_input - cached - writes_30m - writes_12h
     if (
         uncached < 0
         or reasoning > output
-        or _count(usage, "total_tokens") != total_input + output
+        or count(usage, "total_tokens") != total_input + output
     ):
         flags.add(UsageFlag.INCONSISTENT_TOTALS)
     unknown = (
-        _extra_fields("", usage)
-        + _extra_fields("input_tokens_details.", input_details)
-        + _extra_fields(
+        extra_fields("", usage)
+        + extra_fields("input_tokens_details.", input_details)
+        + extra_fields(
             "input_tokens_details.cache_write_tokens_details.", write_details
         )
-        + _extra_fields("output_tokens_details.", output_details)
+        + extra_fields("output_tokens_details.", output_details)
     )
     if unknown:
         flags.add(UsageFlag.UNKNOWN_FIELDS)
@@ -395,7 +377,7 @@ class OpenAIAdapter:
 
     async def stream(
         self, grant: ExecutionGrant, entry: ModelEntry, request: LLMRequest
-    ) -> AsyncIterator[GatewayEvent]:
+    ) -> AsyncIterator[AdapterEvent]:
         try:
             stream = await self._client.responses.create(
                 model=entry.spec.provider_model_id,
@@ -421,9 +403,11 @@ class OpenAIAdapter:
             yield ProviderAccepted(state.request_id)
             async for event in stream:
                 result = state.handle(event)
-                if isinstance(result, TextDelta):
+                if result is None:
+                    yield ProviderActivity()
+                elif isinstance(result, TextDelta):
                     yield result
-                elif result is not None:
+                else:
                     if result.error_code is not None:
                         _logger.warning(
                             "openai attempt ended code=%s request_id=%s",
@@ -440,24 +424,19 @@ class OpenAIAdapter:
                     error_code=ProviderErrorCode.STREAM_INTERRUPTED,
                 )
             )
-        except OpenAIError as exc:
+        except Exception as exc:  # SDK, transport or parsing: a safe outcome
             failed = outcome_from_exception(exc, request_id=state.request_id)
             # After HTTP 200 the request was sent: never NOT_SENT.
             yield AttemptFinished(
-                AttemptOutcome(
-                    status=OutcomeStatus.FAILED,
+                replace(
+                    failed,
                     execution=ExecutionEvidence.POSSIBLY_EXECUTED,
-                    usage_basis=UsageBasis.MISSING,
-                    usage=None,
                     error_code=(
-                        ProviderErrorCode.TIMEOUT
-                        if isinstance(exc, APITimeoutError)
-                        else ProviderErrorCode.PROVIDER_ERROR
+                        ProviderErrorCode.PROVIDER_ERROR
                         if failed.error_code is ProviderErrorCode.CONNECTION_FAILED
                         else failed.error_code
                     ),
                     text="".join(state.text),
-                    provider_request_id=state.request_id,
                     provider_response_id=state.response_id,
                 )
             )

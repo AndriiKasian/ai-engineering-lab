@@ -4,6 +4,7 @@ A scripted fake adapter stands in for the provider; no network is used.
 """
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import replace
@@ -31,6 +32,7 @@ from app.infrastructure.llm import (
     PrincipalKind,
     Provider,
     ProviderAccepted,
+    ProviderActivity,
     ProviderErrorCode,
     ReasoningSetting,
     RefusalCode,
@@ -39,6 +41,7 @@ from app.infrastructure.llm import (
     TextDelta,
     TokenUsage,
     UsageBasis,
+    UsageObserved,
     worst_case_cost_micro_usd,
 )
 from tests.support.llm import (
@@ -80,9 +83,7 @@ def completed(text: str = "hi", **fields: Any) -> AttemptFinished:
 class FakeAdapter:
     """Yields scripted events; a float entry sleeps that many seconds."""
 
-    def __init__(
-        self, script: list[GatewayEvent | float], provider: Provider = Provider.OPENAI
-    ) -> None:
+    def __init__(self, script: list[Any], provider: Provider = Provider.OPENAI) -> None:
         self._script = script
         self._provider = provider
         self.calls = 0
@@ -100,6 +101,8 @@ class FakeAdapter:
             for item in self._script:
                 if isinstance(item, float):
                     await asyncio.sleep(item)
+                elif isinstance(item, BaseException):
+                    raise item
                 else:
                     yield item
         finally:
@@ -539,3 +542,111 @@ def test_reservation_check_uses_the_long_context_tier_above_the_threshold(
         assert refusal(gw, under) == expected
     else:
         gw.stream(under, request())
+
+
+# --- Block 3.4 review findings ----------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_deadline_is_fixed_when_the_stream_is_created() -> None:
+    adapter = FakeAdapter([completed()])
+    gw = gateway(adapter)
+    g = grant(gw._registry, deadline_at=NOW + timedelta(seconds=0.05))
+    stream = gw.stream(g, request())
+    await asyncio.sleep(0.1)  # the consumer starts reading late
+    events = await collect(stream)
+    final = events[-1]
+    assert isinstance(final, AttemptFinished)
+    assert final.outcome.error_code is ProviderErrorCode.DEADLINE_EXCEEDED
+    # The adapter never started, so nothing was sent.
+    assert final.outcome.execution is ExecutionEvidence.NOT_SENT
+    assert adapter.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_delayed_consumption_does_not_extend_the_deadline() -> None:
+    adapter = FakeAdapter([TextDelta("a"), 0.2, completed()])
+    gw = gateway(adapter)
+    g = grant(gw._registry, deadline_at=NOW + timedelta(seconds=0.2))
+    stream = gw.stream(g, request())
+    await asyncio.sleep(0.1)
+    events = await collect(stream)
+    final = events[-1]
+    assert isinstance(final, AttemptFinished)
+    assert final.outcome.error_code is ProviderErrorCode.DEADLINE_EXCEEDED
+    assert final.outcome.execution is ExecutionEvidence.POSSIBLY_EXECUTED
+
+
+def test_executed_attempts_are_pruned_after_their_deadline() -> None:
+    now = [NOW]
+    registry = enabled_registry()
+    adapter = FakeAdapter([completed()])
+    gw = LLMGateway(registry, {Provider.OPENAI: adapter}, clock=lambda: now[0])
+    first = grant(registry, deadline_at=NOW + timedelta(seconds=10))
+    gw.stream(first, request())
+    assert refusal(gw, first) == "grant_already_used"
+    now[0] = NOW + timedelta(seconds=11)
+    later = grant(registry, deadline_at=now[0] + timedelta(seconds=10))
+    gw.stream(later, request())
+    assert set(gw._executed) == {later.attempt_id}
+    # The expired grant stays refused, by its deadline.
+    assert refusal(gw, first) == "deadline_exceeded"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError(SECRET_CONTENT),
+        KeyError(SECRET_CONTENT),
+        TimeoutError(SECRET_CONTENT),
+    ],
+)
+async def test_exceptions_escaping_an_adapter_become_a_safe_failure(
+    error: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    adapter = FakeAdapter(
+        [ProviderAccepted("req_x"), UsageObserved(USAGE), TextDelta("a"), error]
+    )
+    gw = gateway(adapter)
+    events = await collect(gw.stream(grant(gw._registry), request()))
+    final = events[-1]
+    assert isinstance(final, AttemptFinished)
+    assert final.outcome.status is OutcomeStatus.FAILED
+    assert final.outcome.error_code is ProviderErrorCode.PROVIDER_ERROR
+    assert final.outcome.execution is ExecutionEvidence.POSSIBLY_EXECUTED
+    assert final.outcome.provider_request_id == "req_x"
+    # Usage observed before the failure is kept as partial, never as final.
+    assert final.outcome.usage_basis is UsageBasis.PARTIAL
+    assert final.outcome.usage == USAGE
+    assert type(error).__name__ in caplog.text
+    assert SECRET_CONTENT not in caplog.text
+    assert adapter.closed
+
+
+@pytest.mark.asyncio
+async def test_provider_activity_resets_the_idle_timer_and_is_not_passed_on() -> None:
+    activity: list[Any] = []
+    for _ in range(6):
+        activity += [0.03, ProviderActivity()]
+    adapter = FakeAdapter([TextDelta("a"), *activity, TextDelta("b"), completed()])
+    gw = gateway(adapter)
+    g = grant(gw._registry, idle_seconds=0.1)
+    events = await collect(gw.stream(g, request()))
+    assert not any(isinstance(e, ProviderActivity) for e in events)
+    final = events[-1]
+    assert isinstance(final, AttemptFinished)
+    assert final.outcome.status is OutcomeStatus.COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_timeout_keeps_partial_usage() -> None:
+    adapter = FakeAdapter([UsageObserved(USAGE), TextDelta("a"), 0.5])
+    gw = gateway(adapter)
+    events = await collect(gw.stream(grant(gw._registry, idle_seconds=0.05), request()))
+    assert UsageObserved(USAGE) in events
+    final = events[-1]
+    assert isinstance(final, AttemptFinished)
+    assert final.outcome.error_code is ProviderErrorCode.TIMEOUT
+    assert final.outcome.usage_basis is UsageBasis.PARTIAL

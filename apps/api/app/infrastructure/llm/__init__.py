@@ -3,13 +3,19 @@
 From Block 3.2: the typed, static Model Registry. It describes models and their
 dated prices. From Block 3.3: the provider-independent gateway contract
 (``contracts``), the LLM Gateway with pure grant revalidation (``gateway``) and
-the OpenAI adapter (``openai_adapter``). Nothing here decides routing, quota or
-budget; the Anthropic adapter and the Model Router follow in later Stage 3
-blocks. This package imports nothing from ``app.modules``.
+the OpenAI adapter (``openai_adapter``). From Block 3.4: the Anthropic adapter
+(``anthropic_adapter``). Nothing here decides routing, quota or budget; the
+Model Router follows in Block 3.7. This package imports nothing from ``app.modules``.
 """
 
+from app.infrastructure.llm.anthropic_adapter import (
+    AmbientConfigurationError,
+    AnthropicAdapter,
+    create_anthropic_client,
+)
 from app.infrastructure.llm.catalog import MODEL_REGISTRY, REGISTRY_VERSION
 from app.infrastructure.llm.contracts import (
+    AdapterEvent,
     AttemptFinished,
     AttemptOutcome,
     AttemptTimeouts,
@@ -22,6 +28,7 @@ from app.infrastructure.llm.contracts import (
     Message,
     OutcomeStatus,
     ProviderAccepted,
+    ProviderActivity,
     ProviderErrorCode,
     RefusalCode,
     StopReason,
@@ -31,6 +38,7 @@ from app.infrastructure.llm.contracts import (
     TokenUsage,
     UsageBasis,
     UsageFlag,
+    UsageObserved,
 )
 from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter, revalidate_grant
 from app.infrastructure.llm.openai_adapter import OpenAIAdapter, create_openai_client
@@ -61,6 +69,9 @@ from app.infrastructure.llm.registry import (
 __all__ = [
     "MODEL_REGISTRY",
     "REGISTRY_VERSION",
+    "AdapterEvent",
+    "AmbientConfigurationError",
+    "AnthropicAdapter",
     "AttemptFinished",
     "AttemptOutcome",
     "AttemptTimeouts",
@@ -87,6 +98,7 @@ __all__ = [
     "PrincipalKind",
     "Provider",
     "ProviderAccepted",
+    "ProviderActivity",
     "ProviderAdapter",
     "ProviderErrorCode",
     "ReasoningControl",
@@ -103,7 +115,9 @@ __all__ = [
     "UnknownModelError",
     "UsageBasis",
     "UsageFlag",
+    "UsageObserved",
     "cost_micro_usd",
+    "create_anthropic_client",
     "create_openai_client",
     "model_key",
     "revalidate_grant",
