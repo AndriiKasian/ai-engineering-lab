@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1,<1.21",
     "fastapi>=0.165.0,<0.166",
     "httpx>=0.29.0,<0.30",
+    "openai>=3.66.0,<3.67",
     "psycopg[binary]>=3.3.9,<3.4",
     "pydantic>=2.14.4,<3",
     "pydantic-settings>=2.16.3,<3",
@@ -136,6 +137,28 @@ forbidden_modules = [
     "app.infrastructure.database",
     "sqlalchemy",
 ]
+
+[[tool.importlinter.contracts]]
+id = "provider-sdks-in-adapters"
+name = "Provider SDKs and their HTTP stack are used only by provider adapters"
+type = "forbidden"
+# ADR-0003 and ADR-0009 D1: the gateway contract, gateway, registry and every
+# other layer stay provider-independent; Block 3.3. The Anthropic adapter
+# (Block 3.4) is the only other permitted importer.
+source_modules = [
+    "app.main_api",
+    "app.openapi_export",
+    "app.api",
+    "app.modules",
+    "app.config",
+    "app.infrastructure.database",
+    "app.infrastructure.telemetry",
+    "app.infrastructure.llm.registry",
+    "app.infrastructure.llm.catalog",
+    "app.infrastructure.llm.contracts",
+    "app.infrastructure.llm.gateway",
+]
+forbidden_modules = ["openai", "anthropic", "httpx2"]
 
 [[tool.importlinter.contracts]]
 id = "no-package-cycles"

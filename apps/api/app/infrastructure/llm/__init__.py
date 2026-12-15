@@ -1,12 +1,39 @@
 """Shared LLM infrastructure (Architecture §9.5; ADR-0006, ADR-0009).
 
 From Block 3.2: the typed, static Model Registry. It describes models and their
-dated prices; it makes no provider call and no routing, admission or budget
-decision. The LLM Gateway, provider adapters and the Model Router are added in
-later Stage 3 blocks. This package imports nothing from ``app.modules``.
+dated prices. From Block 3.3: the provider-independent gateway contract
+(``contracts``), the LLM Gateway with pure grant revalidation (``gateway``) and
+the OpenAI adapter (``openai_adapter``). Nothing here decides routing, quota or
+budget; the Anthropic adapter and the Model Router follow in later Stage 3
+blocks. This package imports nothing from ``app.modules``.
 """
 
 from app.infrastructure.llm.catalog import MODEL_REGISTRY, REGISTRY_VERSION
+from app.infrastructure.llm.contracts import (
+    AttemptFinished,
+    AttemptOutcome,
+    AttemptTimeouts,
+    DataClass,
+    ExecutionEvidence,
+    ExecutionGrant,
+    GatewayEvent,
+    GatewayRefusalError,
+    LLMRequest,
+    Message,
+    OutcomeStatus,
+    ProviderAccepted,
+    ProviderErrorCode,
+    RefusalCode,
+    StopReason,
+    StructuredOutput,
+    StructuredOutputError,
+    TextDelta,
+    TokenUsage,
+    UsageBasis,
+    UsageFlag,
+)
+from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter, revalidate_grant
+from app.infrastructure.llm.openai_adapter import OpenAIAdapter, create_openai_client
 from app.infrastructure.llm.registry import (
     Capabilities,
     CapabilityStatus,
@@ -28,29 +55,57 @@ from app.infrastructure.llm.registry import (
     UnknownModelError,
     cost_micro_usd,
     model_key,
+    worst_case_cost_micro_usd,
 )
 
 __all__ = [
     "MODEL_REGISTRY",
     "REGISTRY_VERSION",
+    "AttemptFinished",
+    "AttemptOutcome",
+    "AttemptTimeouts",
     "Capabilities",
     "CapabilityStatus",
+    "DataClass",
     "DataHandling",
+    "ExecutionEvidence",
+    "ExecutionGrant",
+    "GatewayEvent",
+    "GatewayRefusalError",
+    "LLMGateway",
+    "LLMRequest",
     "LongContextTier",
+    "Message",
     "ModelEntry",
     "ModelPolicy",
     "ModelRegistry",
     "ModelSpec",
+    "OpenAIAdapter",
+    "OutcomeStatus",
     "PriceSet",
     "PriceTier",
     "PrincipalKind",
     "Provider",
+    "ProviderAccepted",
+    "ProviderAdapter",
+    "ProviderErrorCode",
     "ReasoningControl",
     "ReasoningSetting",
     "ReasoningSpec",
+    "RefusalCode",
     "RegistryValidationError",
+    "StopReason",
+    "StructuredOutput",
+    "StructuredOutputError",
+    "TextDelta",
     "ThinkingMode",
+    "TokenUsage",
     "UnknownModelError",
+    "UsageBasis",
+    "UsageFlag",
     "cost_micro_usd",
+    "create_openai_client",
     "model_key",
+    "revalidate_grant",
+    "worst_case_cost_micro_usd",
 ]

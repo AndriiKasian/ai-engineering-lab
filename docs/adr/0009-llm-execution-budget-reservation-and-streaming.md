@@ -125,14 +125,14 @@ Most of these facts were read through a fetching agent that returned partial or 
   - `output_tokens` with `output_tokens_details.reasoning_tokens`;
   - `total_tokens`.
   - Reasoning tokens are inside `output_tokens`.
-  - Cached tokens and cache writes are inside `input_tokens` *(summary)*. The cache-write field name is to be confirmed in the SDK types (Block 3.3).
+  - Cached tokens and cache writes are inside `input_tokens` *(summary)*. **Resolved in Block 3.3:** cache writes are `input_tokens_details.cache_write_tokens`, broken down into `cache_write_tokens_details.ttl_30m_tokens` and `ttl_12h_tokens` (SDK 3.66.0 types; prompt-caching guide).
 - **Prompt caching:** "enabled by default for supported models". For GPT-5.6 and later, a request without explicit breakpoints uses no caching and creates no cache writes. Which models the GPT-5.6-and-later rule covers is inferred from the model generation, to confirm in Block 3.3.
 - **Reasoning:** `max_output_tokens` includes reasoning tokens. Reaching it yields status `incomplete` (`max_output_tokens`), possibly before any visible text.
 - **Streaming:**
   - **Events:** `response.created`, `response.output_text.delta`, `response.refusal.delta`, `response.completed`, `response.incomplete`, `response.failed`, `error`, plus output-item events.
   - **Text is provisional:** OpenAI says to "keep streamed text provisional until you receive `response.completed`".
   - **Unfinished streams:** the iterator can end without an exception on an unfinished response.
-  - **Usage placement:** where usage appears in the stream is not verified (it is part of the response object).
+  - **Usage placement:** **resolved in Block 3.3** from the SDK 3.66.0 event types: usage is only in the `response` object of the terminal `response.completed`, `response.incomplete` and `response.failed` events; `error` events carry none. The streaming guide does not state it.
 - **Structured outputs:**
   - **Parameter:** `text.format` with `json_schema` and `strict: true`.
   - **Schema rules:** every field is required and `additionalProperties: false` *(summary)*.
@@ -258,6 +258,8 @@ It is created only in the Conversations admission use case after the reservation
 - **No retry by re-execution:** a retried attempt is a new attempt row with its own reservation and claim. An attempt is never executed twice.
 
 The gateway imports nothing from `app.modules`. Usage leaves the gateway as a normalized result that the use case passes to Telemetry and Identity. No new module, event bus or generic policy framework is introduced.
+
+**Implementation note (Block 3.3, accepted 2026-12-15):** the contract, the pure revalidation and the in-process single-use guard are in `app/infrastructure/llm/contracts.py` and `gateway.py`; the OpenAI adapter is in `openai_adapter.py` ([Project Status](../PROJECT_STATUS.md#block-33--llm-gateway--openai-adapter)). The grant's data class is `private` (requires `private_data_approved`) or `demo`, each bound to its principal kind. Provider failures end the stream with a failed outcome carrying a safe code, the usage basis (`provider_reported` or `missing`) and the execution evidence (`not_sent` only for a connection-establishment failure).
 
 ### D2–D5 — Registry, pricing, money and token estimation (accepted; mechanisms proposed)
 
@@ -548,7 +550,7 @@ Every other transition is refused.
   - application-controlled prompt caching: no `cache_control`, and no OpenAI cache breakpoints;
   - OpenAI background mode;
   - batch, fast, priority and regional tiers.
-- **Automatic caching:** Anthropic caches only on request. OpenAI's automatic caching is avoided for GPT-5.6-and-later models by placing no breakpoints (to confirm in Block 3.3). Cache usage fields are always accounted (D2–D5).
+- **Automatic caching:** Anthropic caches only on request. OpenAI's automatic caching is avoided for GPT-5.6-and-later models by sending `prompt_cache_options: {"mode": "explicit"}` with no breakpoints. **Corrected in Block 3.3:** the default mode is `implicit`, which creates one automatic breakpoint with cache writes, so placing no breakpoints alone does not avoid caching; in explicit mode with no breakpoints "the request does not use prompt caching or create cache writes" (prompt-caching guide and SDK 3.66.0 types, read 2026-12-15). Approved at Block 3.3 closure (2026-12-15); the runtime behaviour is verified in Block 3.6, and if caching occurs anyway the worst case must use the most expensive input-category rate. Cache usage fields are always accounted (D2–D5), and cache usage reported anyway is flagged.
 - **OpenAI storage:** `store: false` on every Responses request.
 - **Retention:** disabled storage is not zero data retention. Both providers still keep API data for up to 30 days for abuse monitoring unless a ZDR arrangement exists. No ZDR is assumed.
 
@@ -556,7 +558,7 @@ Every other transition is refused.
 
 | Package | Latest (registry, 2026-12-15) | License | Python / peers | Direct dependencies and notes | Proposed |
 |---|---|---|---|---|---|
-| `openai` | 3.69.1 (published 2026-12-14) | Apache-2.0 | ≥3.10; classifiers include 3.13 | `httpx2`, `anyio`, `jiter`, `pydantic`, `sniffio`, `typing-extensions` | Install in 3.3 |
+| `openai` | 3.69.1 (published 2026-12-14) | Apache-2.0 | ≥3.10; classifiers include 3.13 | `httpx2`, `anyio`, `jiter`, `pydantic`, `sniffio`, `typing-extensions` | **Installed in 3.3:** `>=3.66.0,<3.67` → 3.66.0 (published 2026-12-07); accepted at Block 3.3 closure |
 | `anthropic` | 2.21.0 (published 2026-12-14) | Apache-2.0 | ≥3.10; 3.13 | `httpx2`, `anyio`, `jiter`, `pydantic`, `docstring-parser`, `opentelemetry-api`, `sniffio`, `typing-extensions` | Install in 3.4 |
 | `httpx2` (transitive) | 2.18.1 | BSD-3-Clause | ≥3.11 | `httpcore2`, `anyio`, `idna`, `truststore` (operating-system trust store instead of `certifi`) | Reviewed with the SDKs |
 | `tiktoken` | 0.14.0 (2026-08-17) | MIT | ≥3.9; cp313 wheels | `regex`, `requests`; downloads encoding files on first use unless cached; no `gpt-6*` mapping | Not installed in Stage 3 (D5) |

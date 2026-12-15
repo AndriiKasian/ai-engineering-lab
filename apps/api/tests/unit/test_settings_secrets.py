@@ -583,3 +583,40 @@ async def test_configured_secret_changes_neither_health_nor_openapi(
     assert openapi.status_code == 200
     assert MARKER not in openapi.text
     assert set(openapi.json()["paths"]) == API_PATHS
+
+
+# --- OpenAI API key (Block 3.3) -------------------------------------------------
+
+OPENAI_KEY = f"sk-svcacct-{MARKER}-0123456789"
+
+
+def test_openai_api_key_is_optional_and_masked() -> None:
+    assert Settings().openai_api_key is None
+    settings = Settings(openai_api_key=SecretStr(OPENAI_KEY))
+    assert settings.openai_api_key is not None
+    assert settings.openai_api_key.get_secret_value() == OPENAI_KEY
+    for rendering in (repr(settings), str(settings), settings.model_dump_json()):
+        assert MARKER not in rendering
+
+
+def test_openai_api_key_is_read_only_from_its_aiel_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", OPENAI_KEY)
+    assert Settings().openai_api_key is None
+    monkeypatch.setenv("AIEL_OPENAI_API_KEY", OPENAI_KEY)
+    key = Settings().openai_api_key
+    assert key is not None
+    assert key.get_secret_value() == OPENAI_KEY
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "short", f"{MARKER} with space", f"{MARKER}\n0123456789", "x" * 513],
+)
+def test_invalid_openai_api_key_is_rejected_without_disclosure(value: str) -> None:
+    with pytest.raises(ValidationError) as info:
+        Settings(openai_api_key=SecretStr(value))
+    _assert_secret_not_rendered(info.value)
+    assert _locations(info.value) == {"openai_api_key"}
+    assert info.value.errors()[0]["type"] == "openai_api_key_format"

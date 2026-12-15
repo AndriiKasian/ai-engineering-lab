@@ -11,7 +11,8 @@ Sources, highest precedence first:
 Invalid configuration raises ``pydantic.ValidationError`` on construction, so the
 composition root fails fast before an application is built.
 
-Secrets (``AIEL_DATABASE_URL`` and ``AIEL_MIGRATION_DATABASE_URL``) are
+Secrets (``AIEL_DATABASE_URL``, ``AIEL_MIGRATION_DATABASE_URL`` and
+``AIEL_OPENAI_API_KEY``) are
 ``SecretStr`` values, masked in ``repr`` and serialization. ``SecretStr`` does not
 protect diagnostics, so:
 
@@ -91,6 +92,10 @@ _RULE_MESSAGES: dict[str, str] = {
     "auth_audience_format": (
         "AIEL_AUTH_AUDIENCE must be 1 to 255 printable characters without whitespace"
     ),
+    "openai_api_key_format": (
+        "AIEL_OPENAI_API_KEY must be 20 to 512 printable ASCII characters "
+        "without whitespace"
+    ),
     "auth_client_id_format": (
         "AIEL_AUTH_CLIENT_ID must be 1 to 128 characters from [A-Za-z0-9._-]"
     ),
@@ -128,6 +133,7 @@ _AUTH_HOST_PATTERN = re.compile(
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
     re.ASCII,
 )
+_API_KEY_PATTERN = re.compile(r"[\x21-\x7e]{20,512}", re.ASCII)
 _AUTH_CLIENT_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}", re.ASCII)
 _AUTH_AUDIENCE_MAX_LENGTH = 255
 _DEMO_ISSUANCE_LIMIT_MAX = 100_000
@@ -214,6 +220,13 @@ class Settings(BaseSettings):
     )
     auth_client_id: str | None = Field(
         default=None, validation_alias="AIEL_AUTH_CLIENT_ID"
+    )
+
+    # Secret: the OpenAI project service-account key (ADR-0009, Block 3.3).
+    # Optional here; the composition root that builds the OpenAI adapter
+    # requires it (Block 3.8). The SDK's own OPENAI_API_KEY is never read.
+    openai_api_key: SecretStr | None = Field(
+        default=None, validation_alias="AIEL_OPENAI_API_KEY"
     )
 
     # Shared limits on anonymous demo session issuance (Block 2.6). Global for
@@ -367,6 +380,15 @@ class Settings(BaseSettings):
             or any(char.isspace() or not char.isprintable() for char in value)
         ):
             raise _rule_error("auth_audience_format")
+        return value
+
+    @field_validator("openai_api_key")
+    @classmethod
+    def _openai_api_key_format(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        if _API_KEY_PATTERN.fullmatch(value.get_secret_value()) is None:
+            raise _rule_error("openai_api_key_format")
         return value
 
     @field_validator("auth_client_id")

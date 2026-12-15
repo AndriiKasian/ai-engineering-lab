@@ -24,10 +24,11 @@ The registry validates every entry when it is built and raises
 """
 
 import enum
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_CEILING, Context, Decimal, Inexact, Rounded
+from types import MappingProxyType
 from typing import Final
 
 # Exact arithmetic for amounts: a result that would need rounding inside the
@@ -221,10 +222,20 @@ class ModelPolicy:
         return frozenset(kinds)
 
     def max_output_tokens_for(self, kind: PrincipalKind) -> int | None:
-        """The application output cap for a principal kind, or None if not allowed."""
+        """The application output cap for a principal kind, or None if not allowed.
+
+        Only ``PrincipalKind`` members are accepted. A plain string (even
+        ``"private"``, which compares equal to the member) or any other value
+        raises ``TypeError``, so an untrusted value can never fall through to
+        another kind's permissions.
+        """
+        if not isinstance(kind, PrincipalKind):
+            raise TypeError("kind must be a PrincipalKind")
         if kind is PrincipalKind.PRIVATE:
             return self.private_max_output_tokens
-        return self.demo_max_output_tokens
+        if kind is PrincipalKind.DEMO:
+            return self.demo_max_output_tokens
+        raise TypeError("unsupported principal kind")  # pragma: no cover
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,6 +299,33 @@ def cost_micro_usd(tokens: int, usd_per_million_tokens: Decimal) -> int:
     return int(amount.to_integral_value(rounding=ROUND_CEILING))
 
 
+def worst_case_cost_micro_usd(
+    price_set: PriceSet, input_tokens: int, max_output_tokens: int
+) -> int:
+    """Worst-case cost of one attempt, in whole micro-USD (ADR-0009 D2, D5).
+
+    ``input_tokens`` (the admission estimate) at the uncached input rate plus
+    ``max_output_tokens`` at the output rate, both from the tier selected by
+    ``input_tokens``. The exact ``Decimal`` sum is rounded up once. Application
+    prompt caching is disabled (D19), so no cache-write rate applies; a cache
+    field reported anyway is flagged in the normalized usage. This is the bound
+    the gateway checks against a grant's reservation; it is not a calculated
+    cost from reported usage (Block 3.5).
+    """
+    for name, value in (
+        ("input_tokens", input_tokens),
+        ("max_output_tokens", max_output_tokens),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    rates = price_set.tier_for(input_tokens)
+    amount = _MONEY_CONTEXT.add(
+        _MONEY_CONTEXT.multiply(Decimal(input_tokens), rates.input),
+        _MONEY_CONTEXT.multiply(Decimal(max_output_tokens), rates.output),
+    )
+    return int(amount.to_integral_value(rounding=ROUND_CEILING))
+
+
 class ModelRegistry:
     """Immutable, validated lookup of catalog entries by model key."""
 
@@ -305,7 +343,8 @@ class ModelRegistry:
             by_key[entry.key] = entry
         self._version = version
         self._entries = entries
-        self._by_key = by_key
+        # Read-only view: the lookup table cannot be changed through the registry.
+        self._by_key: Mapping[str, ModelEntry] = MappingProxyType(by_key)
 
     @property
     def version(self) -> str:
