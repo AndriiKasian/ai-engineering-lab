@@ -124,6 +124,20 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+id = "llm-infrastructure-independent"
+name = "LLM infrastructure uses no domain module, database or HTTP layer"
+type = "forbidden"
+# ADR-0009 D1: the registry, router and gateway import nothing from
+# app.modules, and gateway revalidation is pure (no database access); Block 3.2.
+source_modules = ["app.infrastructure.llm"]
+forbidden_modules = [
+    "app.modules",
+    "app.api",
+    "app.infrastructure.database",
+    "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
 id = "no-package-cycles"
 name = "No dependency cycles between sibling packages or modules"
 type = "acyclic_siblings"

@@ -193,12 +193,12 @@ The pages below were re-read on 2026-12-15 after the developer configured the ac
 | Topic | Finding |
 |---|---|
 | OpenAI snapshots | Each model page lists only the plain ID as "Default snapshot". No dated snapshot is listed, and whether the plain ID can move is not stated. Each registry price set therefore keeps its own verification date (D2). |
-| OpenAI `gpt-6.2-sol` | Streaming, structured outputs and function calling are supported on Responses and Chat Completions. "The API rejects requests that set reasoning effort to `none`." Its full effort list and default are not shown on its page. |
+| OpenAI `gpt-6.2-sol` | Streaming, structured outputs and function calling are supported on Responses and Chat Completions. "The API rejects requests that set reasoning effort to `none`." Its effort list and default are not shown on its page. The [models catalog](https://developers.openai.com/api/docs/models) lists `low`, `medium`, `high`, `xhigh` and `max` (Block 3.2). The default is not documented. |
 | OpenAI knowledge cutoffs | Luna: 2026-05-18. Sol: 2026-06-01. |
 | OpenAI regional processing | Regional processing adds a 10% premium for models released on or after 2026-03-05. It is not used (D19). |
 | OpenAI spend limits | A reached project limit returns `429` `project_spend_limit_exceeded`. Enforcement "is not instantaneous". The limit "resets with the next monthly cycle"; the reset time zone is not stated. Spend alerts send a notification while "API traffic continues". |
 | OpenAI allowed models | Projects have model permissions. The error for a model that is not allowed in the project is not documented: `model_not_found` is named only for a missing model. |
-| Anthropic thinking | Default effort is `medium` for Haiku 5.5 and `high` for Sonnet 5.5. Manual `budget_tokens` thinking is not accepted on later models. Whether Haiku 5.5 accepts disabled thinking is still not stated (Block 3.2). |
+| Anthropic thinking | Default effort is `medium` for Haiku 5.5 and `high` for Sonnet 5.5. Manual `budget_tokens` thinking is not accepted on later models. Effort is set at `output_config.effort` (`low`, `medium`, `high`, `xhigh`, `max`), and thinking counts toward `max_tokens`. **Resolved in Block 3.2:** Haiku 5.5 accepts `thinking: {"type": "disabled"}` "at `high` effort or below" and returns `400` at `xhigh` or `max`; thinking is on by default ([effort](https://platform.claude.com/docs/en/build-with-claude/effort)). Sonnet 5.5 cannot disable thinking; `between_tools` exists for tool flows. |
 | Anthropic knowledge cutoff | June 2026 for both models. |
 | Anthropic workspace spend limits | Set per workspace as a monthly limit. It must be lower than the organization limit and "can't raise" it, and it defaults to the organization limit. It is not available for the Default Workspace. When reached, requests return `400` `invalid_request_error` ("You have reached your specified workspace API usage limits"). The tier spend cap remains `429` `enforced_spend_limit_reached`. Email notifications are described with no enforcement and are treated as advisory. |
 | Anthropic geography | Workspace geo controls "where data is stored at rest and where endpoint processing … occurs". Only `us` is offered, and it cannot be changed after creation. `inference_geo` (`global` default, or `us`) controls where inference runs; `global` means inference "may run in any available geography". `us` costs 1.1× on every token category; `global` uses standard prices. A workspace can restrict the allowed values, and a disallowed value returns `400`. |
@@ -261,7 +261,7 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
 
 ### D2–D5 — Registry, pricing, money and token estimation (accepted; mechanisms proposed)
 
-- **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). Each model entry records:
+- **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). **Implemented in Block 3.2** (`registry.py`, `catalog.py`; [Project Status](../PROJECT_STATUS.md#block-32--model-registry--pricing)). The registry is validated when it is built, so it fails fast on first import. The entry parts are kept apart: provider facts, price sets, data handling and application policy. Routing policies are added in Block 3.7. Each model entry records:
   - provider and exact model ID;
   - capabilities (streaming, structured output; tool calling recorded as unused in chat);
   - provider context window and maximum output;
@@ -277,7 +277,7 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
   - **Unknown fields:** an unrecognized usage field, or a cache field reported while caching is disabled, is still priced at the most expensive applicable input rate and flagged. It is never dropped.
 - **Money:** persisted as USD integer micro-dollars (`BIGINT`), computed with `Decimal`. **Rounding (Proposed):**
   - reservations round each attempt's worst case up to the next micro-dollar;
-  - calculated cost from provider-reported usage rounds up per attempt;
+  - calculated cost from provider-reported usage rounds up per attempt: the exact `Decimal` sum over all usage categories is rounded **once**. Independently rounded category costs are never summed, since that would inflate a reported cost by up to one micro-USD per extra category. The Block 3.2 helper `cost_micro_usd` prices a single category, rounded up once. Aggregation is implemented and tested in Block 3.5;
   - settlement never rounds down.
 - **Kept apart:** these quantities are stored and named separately and never conflated:
 
