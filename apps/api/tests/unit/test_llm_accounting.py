@@ -665,10 +665,10 @@ def test_worst_case_bounds_the_cost_of_any_usage_within_the_estimate() -> None:
             assert cost.micro_usd <= worst
 
 
-def test_real_registry_keeps_every_model_disabled() -> None:
+def test_real_registry_never_approves_private_data() -> None:
     for entry in MODEL_REGISTRY.entries():
-        assert entry.policy.execution_enabled is False
         assert entry.policy.private_data_approved is False
+    assert not MODEL_REGISTRY.get(SONNET).policy.execution_enabled
 
 
 # --- registry helpers ------------------------------------------------------

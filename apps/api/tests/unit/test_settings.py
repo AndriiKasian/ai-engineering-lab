@@ -9,6 +9,27 @@ from pydantic import ValidationError
 import app
 from app.config import ENV_FILE_PATH, Settings
 
+LLM_DEFAULTS = {
+    "llm_private_max_output_tokens": 4_096,
+    "llm_demo_max_output_tokens": 512,
+    "llm_private_max_input_bytes": 65_536,
+    "llm_demo_max_input_bytes": 8_192,
+    "llm_connect_timeout_seconds": 5,
+    "llm_idle_timeout_seconds": 30,
+    "llm_private_first_delta_seconds": 60,
+    "llm_demo_first_delta_seconds": 30,
+    "llm_private_run_deadline_seconds": 120,
+    "llm_demo_run_deadline_seconds": 60,
+    "llm_budget_project_global_micro_usd": 3_000_000,
+    "llm_budget_private_user_micro_usd": 2_000_000,
+    "llm_budget_demo_global_micro_usd": 500_000,
+    "llm_budget_demo_session_micro_usd": 100_000,
+    "llm_private_runs_per_hour": 30,
+    "llm_private_runs_per_day": 200,
+    "llm_demo_runs_per_10_minutes": 5,
+    "llm_demo_runs_per_session": 10,
+    "llm_demo_runs_per_day": 100,
+}
 DEFAULTS = {
     "app_name": "AI Engineering Lab API",
     "app_version": "0.1.0",
@@ -24,6 +45,7 @@ DEFAULTS = {
     "auth_client_id": None,
     "demo_issuance_limit_per_hour": 30,
     "demo_issuance_limit_per_day": 200,
+    **LLM_DEFAULTS,
 }
 
 
@@ -67,6 +89,7 @@ def test_environment_variables_are_loaded(monkeypatch: pytest.MonkeyPatch) -> No
         "auth_client_id": None,
         "demo_issuance_limit_per_hour": 30,
         "demo_issuance_limit_per_day": 200,
+        **LLM_DEFAULTS,
     }
 
 

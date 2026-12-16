@@ -26,6 +26,7 @@ from app.infrastructure.llm import (
     Provider,
     ProviderAccepted,
     ProviderErrorCode,
+    ReasoningObservation,
     StopReason,
     StructuredOutput,
     TextDelta,
@@ -637,3 +638,117 @@ async def _gateway_stream(handler: Handler) -> AsyncIterator[GatewayEvent]:
     registry = enabled_registry()
     gateway = LLMGateway(registry, {Provider.ANTHROPIC: adapter}, clock=clock)
     return gateway.stream(grant(registry, HAIKU), request())
+
+
+# --- reasoning observation (Block 3.6 review) ---------------------------------
+
+
+THINKING_SECRET = "SENSITIVE-THINKING-TEXT-5d1e"  # noqa: S105 - synthetic marker
+
+
+def _thinking_stream(
+    thinking_text: str, *, thinking_tokens: int | None, redacted: bool = False
+) -> bytes:
+    usage: dict[str, Any] = {"output_tokens": 300}
+    if thinking_tokens is not None:
+        usage["output_tokens_details"] = {"thinking_tokens": thinking_tokens}
+    first: dict[str, Any] = (
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "redacted_thinking", "data": "opaque"},
+        }
+        if redacted
+        else block_start("thinking")
+    )
+    deltas: list[dict[str, Any]] = (
+        []
+        if redacted
+        else [
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "thinking_delta", "thinking": thinking_text},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "signature_delta", "signature": "sig-opaque"},
+            },
+        ]
+    )
+    return sse(
+        message_start(),
+        first,
+        *deltas,
+        {"type": "content_block_stop", "index": 0},
+        block_start("text", index=1),
+        {
+            "type": "content_block_delta",
+            "index": 1,
+            "delta": {"type": "text_delta", "text": "240"},
+        },
+        {"type": "content_block_stop", "index": 1},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": usage,
+        },
+        STOP,
+    )
+
+
+@pytest.mark.parametrize(
+    ("display_text", "thinking_tokens"),
+    [("", 250), (THINKING_SECRET, 250)],
+    ids=["display-omitted", "display-summarized"],
+)
+@pytest.mark.asyncio
+async def test_thinking_blocks_are_observed_without_their_content(
+    display_text: str, thinking_tokens: int
+) -> None:
+    body = _thinking_stream(display_text, thinking_tokens=thinking_tokens)
+    _, outcome, _ = await run(
+        lambda _: stream_response(body), key=SONNET, max_output_tokens=4_096
+    )
+    assert outcome.reasoning == ReasoningObservation(
+        blocks=1, redacted_blocks=0, signatures=1, tokens_reported=True
+    )
+    assert outcome.usage is not None
+    assert outcome.usage.reasoning_tokens == thinking_tokens
+    assert outcome.text == "240"
+    assert THINKING_SECRET not in repr(outcome)
+    assert THINKING_SECRET not in outcome.text
+
+
+@pytest.mark.asyncio
+async def test_missing_thinking_count_is_not_reported_as_zero_evidence() -> None:
+    body = _thinking_stream("", thinking_tokens=None)
+    _, outcome, _ = await run(
+        lambda _: stream_response(body), key=SONNET, max_output_tokens=4_096
+    )
+    assert outcome.usage is not None
+    assert outcome.usage.reasoning_tokens == 0
+    # The block was streamed, but no count was reported: 0 is not evidence.
+    assert outcome.reasoning == ReasoningObservation(
+        blocks=1, redacted_blocks=0, signatures=1, tokens_reported=False
+    )
+
+
+@pytest.mark.asyncio
+async def test_redacted_thinking_blocks_are_counted() -> None:
+    body = _thinking_stream("", thinking_tokens=120, redacted=True)
+    _, outcome, _ = await run(
+        lambda _: stream_response(body), key=SONNET, max_output_tokens=4_096
+    )
+    assert outcome.reasoning == ReasoningObservation(
+        blocks=0, redacted_blocks=1, signatures=0, tokens_reported=True
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_thinking_reports_no_blocks() -> None:
+    _, outcome, _ = await run(lambda _: stream_response(happy(text("ok"))))
+    assert outcome.reasoning == ReasoningObservation(
+        blocks=0, redacted_blocks=0, signatures=0, tokens_reported=False
+    )

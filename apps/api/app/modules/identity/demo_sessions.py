@@ -44,7 +44,7 @@ from app.modules.identity.infrastructure.demo_sessions import (
     add_demo_session,
     find_active_demo_session,
 )
-from app.modules.identity.principals import DemoPrincipal
+from app.modules.identity.principals import DEMO_SESSION_LIFETIME, DemoPrincipal
 from app.modules.identity.quotas import (
     QuotaExceededError,
     QuotaLimit,
@@ -52,7 +52,6 @@ from app.modules.identity.quotas import (
     record_quota_rejection,
 )
 
-DEMO_SESSION_LIFETIME: Final = timedelta(hours=2)
 DEMO_SESSION_ISSUED_EVENT: Final = "demo_session.issued"
 ISSUE_DEMO_SESSION_ACTION: Final = "issue_demo_session"
 

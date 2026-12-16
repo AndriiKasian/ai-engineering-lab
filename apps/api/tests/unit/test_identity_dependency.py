@@ -361,6 +361,19 @@ def test_public_interface_is_limited_to_its_consumers() -> None:
         "consume_private_quota",
         "consume_demo_quota",
         "record_quota_rejection",
+        # Session-anchored demo limits and the budget ledger (Block 3.6).
+        "SessionLifetimeLimit",
+        "BudgetLimits",
+        "BudgetScope",
+        "BudgetExceededError",
+        "SettlementBasis",
+        "SettlementResult",
+        "reserve_budget",
+        "settle_reservation",
+        "release_reservation",
+        "recover_reservation",
+        "remaining_budget",
+        "record_budget_rejection",
     }
 
 

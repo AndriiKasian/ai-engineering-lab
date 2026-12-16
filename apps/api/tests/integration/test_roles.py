@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-HEAD_REVISION = "9b4e2f7c1a3d"
+HEAD_REVISION = "3c7d9e1f5a20"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "9b4e2f7c1a3d"
+down_revision = "3c7d9e1f5a20"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "9b4e2f7c1a3d"
+down_revision = "3c7d9e1f5a20"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "9b4e2f7c1a3d"
+down_revision = "3c7d9e1f5a20"
 branch_labels = None
 depends_on = None
 
@@ -595,14 +595,28 @@ def test_migrator_applies_the_migrations_without_drift(
 
     assert _versions(as_migrator) == [HEAD_REVISION]
     assert _schema_objects(admin_url) == [
+        (APPLICATION_SCHEMA, "budget_reservation_scopes", "r"),
+        (APPLICATION_SCHEMA, "budget_reservations", "r"),
+        (APPLICATION_SCHEMA, "budget_windows", "r"),
+        (APPLICATION_SCHEMA, "chat_attempts", "r"),
         (APPLICATION_SCHEMA, "demo_sessions", "r"),
+        (APPLICATION_SCHEMA, "llm_usage_records", "r"),
+        (APPLICATION_SCHEMA, "pk_budget_reservation_scopes", "i"),
+        (APPLICATION_SCHEMA, "pk_budget_reservations", "i"),
+        (APPLICATION_SCHEMA, "pk_budget_windows", "i"),
+        (APPLICATION_SCHEMA, "pk_chat_attempts", "i"),
         (APPLICATION_SCHEMA, "pk_demo_sessions", "i"),
+        (APPLICATION_SCHEMA, "pk_llm_usage_records", "i"),
         (APPLICATION_SCHEMA, "pk_quota_counters", "i"),
         (APPLICATION_SCHEMA, "pk_security_audit_events", "i"),
         (APPLICATION_SCHEMA, "pk_users", "i"),
         (APPLICATION_SCHEMA, "quota_counters", "r"),
         (APPLICATION_SCHEMA, "security_audit_events", "r"),
+        (APPLICATION_SCHEMA, "uq_budget_reservations_attempt_id", "i"),
+        (APPLICATION_SCHEMA, "uq_chat_attempts_reservation_id", "i"),
+        (APPLICATION_SCHEMA, "uq_chat_attempts_run_id_attempt_number", "i"),
         (APPLICATION_SCHEMA, "uq_demo_sessions_token_hash", "i"),
+        (APPLICATION_SCHEMA, "uq_llm_usage_records_attempt_id_source", "i"),
         (APPLICATION_SCHEMA, "uq_users_issuer_subject", "i"),
         (APPLICATION_SCHEMA, "users", "r"),
         (VERSION_SCHEMA, "alembic_version", "r"),
@@ -641,15 +655,29 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("aiel_it_probe", "r", MIGRATOR_ROLE),
         ("aiel_it_probe_id_seq", "S", MIGRATOR_ROLE),
         ("aiel_it_probe_pkey", "i", MIGRATOR_ROLE),
+        ("budget_reservation_scopes", "r", MIGRATOR_ROLE),
+        ("budget_reservations", "r", MIGRATOR_ROLE),
+        ("budget_windows", "r", MIGRATOR_ROLE),
+        ("chat_attempts", "r", MIGRATOR_ROLE),
         ("demo_sessions", "r", MIGRATOR_ROLE),
         ("ix_aiel_it_probe_label", "i", MIGRATOR_ROLE),
+        ("llm_usage_records", "r", MIGRATOR_ROLE),
+        ("pk_budget_reservation_scopes", "i", MIGRATOR_ROLE),
+        ("pk_budget_reservations", "i", MIGRATOR_ROLE),
+        ("pk_budget_windows", "i", MIGRATOR_ROLE),
+        ("pk_chat_attempts", "i", MIGRATOR_ROLE),
         ("pk_demo_sessions", "i", MIGRATOR_ROLE),
+        ("pk_llm_usage_records", "i", MIGRATOR_ROLE),
         ("pk_quota_counters", "i", MIGRATOR_ROLE),
         ("pk_security_audit_events", "i", MIGRATOR_ROLE),
         ("pk_users", "i", MIGRATOR_ROLE),
         ("quota_counters", "r", MIGRATOR_ROLE),
         ("security_audit_events", "r", MIGRATOR_ROLE),
+        ("uq_budget_reservations_attempt_id", "i", MIGRATOR_ROLE),
+        ("uq_chat_attempts_reservation_id", "i", MIGRATOR_ROLE),
+        ("uq_chat_attempts_run_id_attempt_number", "i", MIGRATOR_ROLE),
         ("uq_demo_sessions_token_hash", "i", MIGRATOR_ROLE),
+        ("uq_llm_usage_records_attempt_id_source", "i", MIGRATOR_ROLE),
         ("uq_users_issuer_subject", "i", MIGRATOR_ROLE),
         ("users", "r", MIGRATOR_ROLE),
     ]

@@ -2,10 +2,16 @@
 
 Four models: a low-cost and a balanced model per provider. Facts and prices
 come from the official provider pages read on 2026-12-15 (sources on each
-entry). Every entry has ``execution_enabled=False`` until the controlled
-inference verification in Block 3.6, and ``private_data_approved=False`` until
-the developer approves each provider's data handling. Adding or changing a
-model or a price is a reviewed code change with a new verification date.
+entry). An entry has ``execution_enabled=False`` until its controlled
+inference verification is accepted (Block 3.6): ``gpt-6-luna``, ``gpt-6.2-sol``
+and ``claude-haiku-5-5`` were verified on 2026-12-16 and accepted by the
+developer; ``claude-sonnet-5-5`` stays a disabled candidate (its runtime
+thinking verification is unresolved; revisited only for Model Routing or
+Evaluations). Every entry keeps ``private_data_approved=False`` until the
+developer approves each provider's data handling, so private principals are
+refused by every model; enablement alone admits demo principals only to the
+demo-allowed models (Luna, Haiku). Adding or changing a model or a price is a
+reviewed code change with a new verification date.
 
 Values derived rather than read from a table are marked in comments.
 """
@@ -33,8 +39,11 @@ from app.infrastructure.llm.registry import (
     model_key,
 )
 
-REGISTRY_VERSION: Final = "2026-12-15.1"
+REGISTRY_VERSION: Final = "2026-12-16.1"  # Block 3.6: verified models enabled
 VERIFIED_ON: Final = date(2026, 12, 15)
+# Controlled inference verification accepted (Block 3.6; evidence
+# .local/inference-verification/20261216T095131Z.json, summarized in Project Status).
+INFERENCE_VERIFIED_ON: Final = date(2026, 12, 16)
 
 _SUPPORTED = CapabilityStatus.SUPPORTED
 _UNSUPPORTED = CapabilityStatus.UNSUPPORTED
@@ -151,7 +160,8 @@ GPT_6_LUNA: Final = ModelEntry(
     ),
     data_handling=_OPENAI_DATA_HANDLING,
     policy=ModelPolicy(
-        execution_enabled=False,
+        execution_enabled=True,
+        inference_verified_on=INFERENCE_VERIFIED_ON,
         private_data_approved=False,
         private_max_output_tokens=2_048,
         demo_max_output_tokens=512,
@@ -199,7 +209,8 @@ GPT_6_2_SOL: Final = ModelEntry(
     ),
     data_handling=_OPENAI_DATA_HANDLING,
     policy=ModelPolicy(
-        execution_enabled=False,
+        execution_enabled=True,
+        inference_verified_on=INFERENCE_VERIFIED_ON,
         private_data_approved=False,
         private_max_output_tokens=2_048,
         demo_max_output_tokens=None,
@@ -246,7 +257,8 @@ CLAUDE_HAIKU_5_5: Final = ModelEntry(
     ),
     data_handling=_ANTHROPIC_DATA_HANDLING,
     policy=ModelPolicy(
-        execution_enabled=False,
+        execution_enabled=True,
+        inference_verified_on=INFERENCE_VERIFIED_ON,
         private_data_approved=False,
         private_max_output_tokens=2_048,
         demo_max_output_tokens=512,
@@ -288,6 +300,9 @@ CLAUDE_SONNET_5_5: Final = ModelEntry(
     ),
     data_handling=_ANTHROPIC_DATA_HANDLING,
     policy=ModelPolicy(
+        # Disabled candidate (Block 3.6 closure): adaptive thinking was not
+        # observed in the controlled verification; revisit only when Model
+        # Routing or Evaluations require it.
         execution_enabled=False,
         private_data_approved=False,
         # Larger cap because thinking cannot be disabled and counts toward it.

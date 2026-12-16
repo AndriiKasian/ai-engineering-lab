@@ -29,11 +29,11 @@ from app.main_api import create_app
 from app.modules.identity import DemoPrincipal, PrivatePrincipal, VerifiedIdentity
 from app.modules.identity.api import DemoSessionCreatedResponse
 from app.modules.identity.demo_sessions import (
-    DEMO_SESSION_LIFETIME,
     IssuedDemoSession,
     demo_issuance_limits,
     is_well_formed_demo_token,
 )
+from app.modules.identity.principals import DEMO_SESSION_LIFETIME
 from app.modules.identity.quotas import QuotaExceededError, QuotaLimit
 from app.openapi_export import build_openapi_document
 from tests.support.identity import (

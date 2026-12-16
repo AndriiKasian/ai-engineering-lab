@@ -51,7 +51,8 @@ DATABASE_MARKER = "synthetic_missing_db_9b2c"
 BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
 DEMO_SESSIONS_REVISION = "5d83dc2409b1"
-HEAD_REVISION = "9b4e2f7c1a3d"
+QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
+HEAD_REVISION = "3c7d9e1f5a20"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -62,6 +63,12 @@ HEAD_TABLES = {
     DEMO_SESSIONS_TABLE,
     QUOTA_COUNTERS_TABLE,
     AUDIT_TABLE,
+    # Block 3.6.
+    "aiel.budget_windows",
+    "aiel.budget_reservations",
+    "aiel.budget_reservation_scopes",
+    "aiel.chat_attempts",
+    "aiel.llm_usage_records",
 }
 
 # A revision that creates a table and then fails on a missing table whose name
@@ -71,7 +78,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "9b4e2f7c1a3d"
+down_revision = "3c7d9e1f5a20"
 branch_labels = None
 depends_on = None
 
@@ -445,13 +452,21 @@ def test_cli_upgrade_current_and_downgrade(
         "create identity demo sessions"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {DEMO_SESSIONS_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {DEMO_SESSIONS_REVISION} -> {QUOTAS_AUDIT_REVISION}, "
         "create quota counters and security audit events"
     ) in upgrade.stdout
     assert current.returncode == 0, current.stdout
+    assert (
+        f"Running upgrade {QUOTAS_AUDIT_REVISION} -> {HEAD_REVISION}, "
+        "create budget ledger, chat attempts and LLM usage records"
+    ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
-    assert f"Running downgrade {HEAD_REVISION} -> {DEMO_SESSIONS_REVISION}" in (
+    assert (
+        f"Running downgrade {HEAD_REVISION} -> {QUOTAS_AUDIT_REVISION}"
+        in downgrade.stdout
+    )
+    assert f"Running downgrade {QUOTAS_AUDIT_REVISION} -> {DEMO_SESSIONS_REVISION}" in (
         downgrade.stdout
     )
     assert f"Running downgrade {DEMO_SESSIONS_REVISION} -> {USERS_REVISION}" in (

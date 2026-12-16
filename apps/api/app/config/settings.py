@@ -107,6 +107,27 @@ _RULE_MESSAGES: dict[str, str] = {
         "AIEL_DEMO_ISSUANCE_LIMIT_PER_HOUR and AIEL_DEMO_ISSUANCE_LIMIT_PER_DAY "
         "must be integers from 1 to 100000"
     ),
+    "llm_output_cap_range": (
+        "AIEL_LLM_PRIVATE_MAX_OUTPUT_TOKENS and AIEL_LLM_DEMO_MAX_OUTPUT_TOKENS "
+        "must be integers from 1 to 32768"
+    ),
+    "llm_input_cap_range": (
+        "AIEL_LLM_PRIVATE_MAX_INPUT_BYTES and AIEL_LLM_DEMO_MAX_INPUT_BYTES "
+        "must be integers from 1 to 1048576"
+    ),
+    "llm_timeout_range": (
+        "AIEL_LLM_* timeouts and run deadlines must be integers from 1 to 600 seconds"
+    ),
+    "llm_budget_range": (
+        "AIEL_LLM_BUDGET_* limits must be integers from 1 to 1000000000 micro-USD"
+    ),
+    "llm_run_quota_range": (
+        "AIEL_LLM_*_RUNS_* quotas must be integers from 1 to 100000"
+    ),
+    "llm_timeout_order": (
+        "LLM first-delta and idle timeouts must not exceed the run deadline of the "
+        "same principal kind, and the connect timeout must be below both"
+    ),
     "production_debug": (
         "AIEL_DEBUG must be false when AIEL_ENVIRONMENT is production"
     ),
@@ -141,6 +162,11 @@ _API_KEY_PATTERN = re.compile(r"[\x21-\x7e]{20,512}", re.ASCII)
 _AUTH_CLIENT_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,128}", re.ASCII)
 _AUTH_AUDIENCE_MAX_LENGTH = 255
 _DEMO_ISSUANCE_LIMIT_MAX = 100_000
+_LLM_OUTPUT_CAP_MAX = 32_768
+_LLM_INPUT_CAP_MAX = 1_048_576
+_LLM_TIMEOUT_MAX = 600
+_LLM_BUDGET_MAX = 1_000_000_000
+_LLM_RUN_QUOTA_MAX = 100_000
 
 _UNKNOWN_ERROR_TYPE = "invalid_setting"
 _UNKNOWN_ERROR_MESSAGE = "Invalid value"
@@ -248,6 +274,67 @@ class Settings(BaseSettings):
         default=200, validation_alias="AIEL_DEMO_ISSUANCE_LIMIT_PER_DAY"
     )
 
+    # LLM execution (Block 3.6; ADR-0009 D6, D8, D11). Development values from
+    # ADR-0009; configurable, not production defaults. The registry's per-model
+    # output caps and the provider maxima still apply; the smallest one wins.
+    llm_private_max_output_tokens: int = Field(
+        default=4_096, validation_alias="AIEL_LLM_PRIVATE_MAX_OUTPUT_TOKENS"
+    )
+    llm_demo_max_output_tokens: int = Field(
+        default=512, validation_alias="AIEL_LLM_DEMO_MAX_OUTPUT_TOKENS"
+    )
+    llm_private_max_input_bytes: int = Field(
+        default=65_536, validation_alias="AIEL_LLM_PRIVATE_MAX_INPUT_BYTES"
+    )
+    llm_demo_max_input_bytes: int = Field(
+        default=8_192, validation_alias="AIEL_LLM_DEMO_MAX_INPUT_BYTES"
+    )
+    llm_connect_timeout_seconds: int = Field(
+        default=5, validation_alias="AIEL_LLM_CONNECT_TIMEOUT_SECONDS"
+    )
+    llm_idle_timeout_seconds: int = Field(
+        default=30, validation_alias="AIEL_LLM_IDLE_TIMEOUT_SECONDS"
+    )
+    llm_private_first_delta_seconds: int = Field(
+        default=60, validation_alias="AIEL_LLM_PRIVATE_FIRST_DELTA_SECONDS"
+    )
+    llm_demo_first_delta_seconds: int = Field(
+        default=30, validation_alias="AIEL_LLM_DEMO_FIRST_DELTA_SECONDS"
+    )
+    llm_private_run_deadline_seconds: int = Field(
+        default=120, validation_alias="AIEL_LLM_PRIVATE_RUN_DEADLINE_SECONDS"
+    )
+    llm_demo_run_deadline_seconds: int = Field(
+        default=60, validation_alias="AIEL_LLM_DEMO_RUN_DEADLINE_SECONDS"
+    )
+    llm_budget_project_global_micro_usd: int = Field(
+        default=3_000_000, validation_alias="AIEL_LLM_BUDGET_PROJECT_GLOBAL_MICRO_USD"
+    )
+    llm_budget_private_user_micro_usd: int = Field(
+        default=2_000_000, validation_alias="AIEL_LLM_BUDGET_PRIVATE_USER_MICRO_USD"
+    )
+    llm_budget_demo_global_micro_usd: int = Field(
+        default=500_000, validation_alias="AIEL_LLM_BUDGET_DEMO_GLOBAL_MICRO_USD"
+    )
+    llm_budget_demo_session_micro_usd: int = Field(
+        default=100_000, validation_alias="AIEL_LLM_BUDGET_DEMO_SESSION_MICRO_USD"
+    )
+    llm_private_runs_per_hour: int = Field(
+        default=30, validation_alias="AIEL_LLM_PRIVATE_RUNS_PER_HOUR"
+    )
+    llm_private_runs_per_day: int = Field(
+        default=200, validation_alias="AIEL_LLM_PRIVATE_RUNS_PER_DAY"
+    )
+    llm_demo_runs_per_10_minutes: int = Field(
+        default=5, validation_alias="AIEL_LLM_DEMO_RUNS_PER_10_MINUTES"
+    )
+    llm_demo_runs_per_session: int = Field(
+        default=10, validation_alias="AIEL_LLM_DEMO_RUNS_PER_SESSION"
+    )
+    llm_demo_runs_per_day: int = Field(
+        default=100, validation_alias="AIEL_LLM_DEMO_RUNS_PER_DAY"
+    )
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -293,7 +380,9 @@ class Settings(BaseSettings):
             # Raised outside the ``except`` block, so the sanitized error has no
             # ``__context__`` referring to the original error and its inputs.
             raise _sanitized_validation_error(cls.__name__, details)
-        violation = settings._production_rule_violation()
+        violation = (
+            settings._production_rule_violation() or settings._llm_rule_violation()
+        )
         if violation is not None:
             raise _sanitized_validation_error(
                 cls.__name__,
@@ -419,6 +508,76 @@ class Settings(BaseSettings):
         if not 1 <= value <= _DEMO_ISSUANCE_LIMIT_MAX:
             raise _rule_error("demo_issuance_limit_range")
         return value
+
+    @field_validator("llm_private_max_output_tokens", "llm_demo_max_output_tokens")
+    @classmethod
+    def _llm_output_cap_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_OUTPUT_CAP_MAX:
+            raise _rule_error("llm_output_cap_range")
+        return value
+
+    @field_validator("llm_private_max_input_bytes", "llm_demo_max_input_bytes")
+    @classmethod
+    def _llm_input_cap_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_INPUT_CAP_MAX:
+            raise _rule_error("llm_input_cap_range")
+        return value
+
+    @field_validator(
+        "llm_connect_timeout_seconds",
+        "llm_idle_timeout_seconds",
+        "llm_private_first_delta_seconds",
+        "llm_demo_first_delta_seconds",
+        "llm_private_run_deadline_seconds",
+        "llm_demo_run_deadline_seconds",
+    )
+    @classmethod
+    def _llm_timeout_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_TIMEOUT_MAX:
+            raise _rule_error("llm_timeout_range")
+        return value
+
+    @field_validator(
+        "llm_budget_project_global_micro_usd",
+        "llm_budget_private_user_micro_usd",
+        "llm_budget_demo_global_micro_usd",
+        "llm_budget_demo_session_micro_usd",
+    )
+    @classmethod
+    def _llm_budget_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_BUDGET_MAX:
+            raise _rule_error("llm_budget_range")
+        return value
+
+    @field_validator(
+        "llm_private_runs_per_hour",
+        "llm_private_runs_per_day",
+        "llm_demo_runs_per_10_minutes",
+        "llm_demo_runs_per_session",
+        "llm_demo_runs_per_day",
+    )
+    @classmethod
+    def _llm_run_quota_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_RUN_QUOTA_MAX:
+            raise _rule_error("llm_run_quota_range")
+        return value
+
+    def _llm_rule_violation(self) -> str | None:
+        """Cross-field LLM timeout rules (fixed error type, no values)."""
+        for first_delta, deadline in (
+            (
+                self.llm_private_first_delta_seconds,
+                self.llm_private_run_deadline_seconds,
+            ),
+            (self.llm_demo_first_delta_seconds, self.llm_demo_run_deadline_seconds),
+        ):
+            if (
+                first_delta > deadline
+                or self.llm_idle_timeout_seconds > deadline
+                or self.llm_connect_timeout_seconds >= min(first_delta, deadline)
+            ):
+                return "llm_timeout_order"
+        return None
 
     def _production_rule_violation(self) -> str | None:
         """Return the error type of the first violated production rule, if any."""

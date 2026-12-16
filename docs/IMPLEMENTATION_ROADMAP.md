@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
 | Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance); capacity update, delivery workflow, 2026-12-14 reforecast and target date approved 2026-12-14 |
-| Version | 1.4 |
-| Last updated | 2026-12-15 |
+| Version | 1.5 |
+| Last updated | 2026-12-16 |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -312,7 +312,7 @@ Every stage additionally requires: all required checks actually run and passing,
 Every block follows this sequence (Specify → Design: steps 1–3; Delegate: 4; Verify: 5; Learn: 6; Ship: 7–8):
 
 1. Explain what, why and which competency the block develops.
-2. Record an architecture decision if one is needed.
+2. Record an architecture decision if one is needed. At closure, material decisions keep their problem, rationale, guarantees, limitations and evidence ([Engineering Standards §8](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow), item 5).
 3. Issue a precise Claude Code task with scope, constraints, acceptance criteria, required checks and a required report.
 4. Implement.
 5. Inspect actual diffs and test results where needed.

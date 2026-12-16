@@ -5,6 +5,9 @@ From Block 2.6: durable, restricted security audit persistence
 owning modules decide on; it owns no business or security policy. Application
 logs and operational telemetry (metrics, traces) are separate and are not audit
 records.
+
+From Block 3.6: LLM usage records (``record_llm_usage``; ADR-0009 D15),
+insert-only for the runtime role, without prompt or response content.
 """
 
 from app.infrastructure.telemetry.audit import (
@@ -14,11 +17,19 @@ from app.infrastructure.telemetry.audit import (
     SubjectKind,
     record_security_event,
 )
+from app.infrastructure.telemetry.usage import (
+    LLMUsageRecord,
+    UsageRecord,
+    record_llm_usage,
+)
 
 __all__ = [
     "AUDIT_CODE_MAX_LENGTH",
+    "LLMUsageRecord",
     "SecurityAuditEvent",
     "SecurityEvent",
     "SubjectKind",
+    "UsageRecord",
+    "record_llm_usage",
     "record_security_event",
 ]

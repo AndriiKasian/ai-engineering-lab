@@ -300,6 +300,23 @@ class ExecutionEvidence(enum.StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class ReasoningObservation:
+    """Safe metadata about reasoning seen in a stream; never its content.
+
+    Anthropic adaptive thinking decides per request whether to think, and on
+    Claude Sonnet 5.5 thinking text is omitted by default while the blocks still
+    stream. Zero reported thinking tokens alone therefore does not show that no
+    thinking happened: ``blocks`` counts streamed thinking blocks and
+    ``tokens_reported`` says whether the provider reported a count at all.
+    """
+
+    blocks: int
+    redacted_blocks: int
+    signatures: int
+    tokens_reported: bool
+
+
+@dataclass(frozen=True, slots=True)
 class AttemptOutcome:
     """The normalized result of one attempt. ``text`` is excluded from ``repr``."""
 
@@ -317,6 +334,8 @@ class AttemptOutcome:
     retry_after_seconds: int | None = None
     latency_ms: int | None = None
     first_delta_ms: int | None = None
+    # Set by adapters that can observe reasoning in the stream (Anthropic).
+    reasoning: ReasoningObservation | None = None
 
 
 # --- stream events ---------------------------------------------------------

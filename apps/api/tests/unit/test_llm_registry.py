@@ -77,11 +77,25 @@ def test_catalog_contains_exactly_the_four_approved_models() -> None:
     }
 
 
+# Block 3.6: enabled only after the developer accepted the controlled
+# inference verification of 2026-12-16; Sonnet 5.5 is pending its thinking
+# verification. Private data stays unapproved for every model.
+VERIFIED_INFERENCE = {
+    "openai:gpt-6-luna": date(2026, 12, 16),
+    "openai:gpt-6.2-sol": date(2026, 12, 16),
+    "anthropic:claude-haiku-5-5": date(2026, 12, 16),
+    "anthropic:claude-sonnet-5-5": None,
+}
+
+
 @pytest.mark.parametrize("entry", MODEL_REGISTRY.entries(), ids=lambda e: e.key)
-def test_execution_and_private_data_are_disabled(entry: ModelEntry) -> None:
-    assert entry.policy.execution_enabled is False
+def test_execution_follows_accepted_verification_and_private_data_is_off(
+    entry: ModelEntry,
+) -> None:
+    verified = VERIFIED_INFERENCE[entry.key]
+    assert entry.policy.inference_verified_on == verified
+    assert entry.policy.execution_enabled is (verified is not None)
     assert entry.policy.private_data_approved is False
-    assert entry.policy.inference_verified_on is None
 
 
 @pytest.mark.parametrize("entry", MODEL_REGISTRY.entries(), ids=lambda e: e.key)
@@ -409,13 +423,16 @@ def test_shipped_entries_validate_individually() -> None:
 
 def test_enabling_execution_requires_a_recorded_inference_verification() -> None:
     with pytest.raises(RegistryValidationError, match="inference verification"):
-        _registry(_replace(GPT_6_LUNA, policy__execution_enabled=True))
+        _registry(_replace(CLAUDE_SONNET_5_5, policy__execution_enabled=True))
+    with pytest.raises(RegistryValidationError, match="inference verification"):
+        _registry(_replace(GPT_6_LUNA, policy__inference_verified_on=None))
     enabled = _replace(
-        GPT_6_LUNA,
+        CLAUDE_SONNET_5_5,
         policy__execution_enabled=True,
         policy__inference_verified_on=VERIFIED,
     )
-    assert _registry(enabled).get(LUNA).policy.execution_enabled is True
+    key = CLAUDE_SONNET_5_5.key
+    assert _registry(enabled).get(key).policy.execution_enabled is True
 
 
 def test_registry_rejects_empty_and_duplicate_catalogs() -> None:

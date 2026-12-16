@@ -312,6 +312,8 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
 
 ### D6–D7 — Budget reservation and reconciliation (accepted; lifecycle proposed)
 
+**Implementation note (Block 3.6, accepted 2026-12-16):** Identity's `budgets` module implements the D1 ledger contract on `budget_windows`, `budget_reservations` and `budget_reservation_scopes`. The material decisions (I1–I11), with their problem, rationale, guarantees, limitations and evidence, are recorded in [Block 3.6 implementation record](#block-36-implementation-record-accepted-2026-12-16).
+
 The ledger is separate from the quota counters and owned by Identity. Two kinds of rows:
 
 - **Window totals:** `(scope, scope_key, window_start)` → `reserved_micro_usd`, `settled_micro_usd`, `overrun_micro_usd`.
@@ -516,6 +518,14 @@ Every other transition is refused.
 
 ### Model catalog enablement (accepted provisionally)
 
+**Enablement result (Block 3.6 closure, 2026-12-16):**
+
+- **Enabled:** `gpt-6-luna`, `gpt-6.2-sol` and `claude-haiku-5-5` passed the controlled inference verification and are enabled with `inference_verified_on: 2026-12-16`.
+- **Disabled candidate:** `claude-sonnet-5-5`. Its production adaptive-thinking configuration produced no thinking on two synthetic multistep requests; on R5, a thinking-token count of 0 was reported and no thinking block streamed. Its runtime thinking requirements are therefore unresolved. It stays in the registry and is revisited only when Model Routing or Evaluations require it.
+- **Private data:** `private_data_approved` stays false for every model.
+
+Details: [Project Status](../PROJECT_STATUS.md#block-36--application-admission-budget-reservation--reconciliation).
+
 - **Provisional catalog:** the four-model catalog (Project Status, Block 3.1) is accepted provisionally.
 - **Disabled until verified:** each entry is created with `execution_enabled: false`, and a capability without recorded evidence counts as absent. An entry is enabled only after the following are verified and recorded with dates:
   - the exact model ID;
@@ -577,6 +587,124 @@ Every other transition is refused.
   - **Release age:** a release about seven days old is a preference, not a security or stability guarantee.
   - **Before installing:** review compatibility (Python 3.13, `pydantic`, `anyio`), known defects (changelog and issues), the transitive dependency tree, licenses and `pip-audit` findings.
   - **Pinning:** pin with an upper bound, following the project's version-constraint policy.
+
+### Block 3.6 implementation record (accepted 2026-12-16)
+
+Each material decision of Block 3.6 below records the problem, the decision, the rationale, its guarantees and limitations, and the evidence. "Tests" refers to `apps/api/tests/integration/test_llm_execution.py` (PostgreSQL, runtime role `aiel_app`) unless stated otherwise. Implementation details and the full verification table are in [Project Status](../PROJECT_STATUS.md#block-36--application-admission-budget-reservation--reconciliation).
+
+**I1 — Quota versus monetary budget**
+
+- **Problem:** a request quota (how many runs) and a monetary budget (how much an attempt may cost) need different units, windows and lifecycles. Merging them would either charge retries as new runs or let a run's retries escape the budget.
+- **Decision:** both are owned by Identity, but as separate mechanisms.
+  - **Quota:** counts logical runs in `quota_counters`, one unit per run, consumed in transaction 1.
+  - **Budget:** holds micro-USD per provider attempt in `budget_windows` and `budget_reservations`.
+  - **Separation:** neither consumes the other.
+  - **Demo session limits:** the per-session demo quota and the `demo_session` budget use one window anchored at the session's creation (D11).
+- **Rationale:** retries are new attempts that need money but are not new user requests (D8, D11).
+- **Guarantees:** one quota unit per run, regardless of attempts; every attempt holds its own reservation; demo session limits never reset during a session.
+- **Limitations:** epoch-aligned quota windows still admit up to twice a limit across a window boundary (Block 2.6). The anchored window relies on the fixed two-hour session lifetime.
+- **Evidence:** tests `test_run_quota_is_consumed_once_per_run_…`, `test_connect_failures_are_retried_…` (one quota unit over three attempts) and `test_demo_budget_and_run_limits_are_per_session_and_anchored`; unit tests in `test_llm_execution_policy.py`.
+
+**I2 — Atomic multi-scope reservation and concurrency**
+
+- **Problem:** concurrent admissions must never reserve more than the configured available budget in any scope, and a partial reservation must never remain.
+- **Decision:** in one transaction, one conditional upsert per scope window. A new window is inserted only if `amount ≤ limit`; an existing one is updated only `WHERE reserved + settled + amount ≤ limit`. The first refusal raises `BudgetExceededError`, and the caller rolls back the whole transaction (quota, attempt row, every scope).
+- **Rationale:** PostgreSQL serializes concurrent upserts of one row and re-checks the condition against the committed value at `READ COMMITTED`. This needs no table locks and no `SERIALIZABLE`.
+- **Guarantees:** the sum of open reservations and settled charges admitted by reservations never exceeds a scope's limit. A rejection leaves nothing behind except a rejection count and at most one `budget.exceeded` audit record per scope window.
+- **Limitations:** settled charges can exceed the limit through overruns (I7). The lock-free remaining-budget snapshot is only for ranking (Block 3.7).
+- **Evidence:** `test_concurrent_admission_never_exceeds_the_budget` (20 concurrent: exactly 4 fit, 16 rejected, one audit record, no residue) and `test_rejected_admission_rolls_back_…`. Mutation check: removing the limit condition is caught.
+
+**I3 — Fixed lock acquisition order**
+
+- **Problem:** two transactions that touch the same scope rows in different orders can deadlock.
+- **Decision:** every reservation, settlement adjustment and recovery touches scope rows in the order `project_global → demo_global → private_user → demo_session`, then by key. Quota counters keep their own fixed order (Block 2.6). Within one admission, quota rows are touched before budget rows.
+- **Rationale:** a single global order removes lock cycles between ledger operations without coarser locks.
+- **Guarantees:** no deadlock between ledger operations that follow the order.
+- **Limitations:** it does not rule out every possible deadlock with unrelated statements. PostgreSQL would abort one transaction, and the request then fails closed. The order is enforced by code and review, not by the database.
+- **Evidence:** the concurrent admission test ran without deadlocks; code review (`_ORDER` in `budgets.py`).
+
+**I4 — Transaction boundaries and external provider execution**
+
+- **Problem:** holding a database transaction or connection across a provider call ties pool capacity and row locks to provider latency, and a crash leaves locks behind.
+- **Decision:** short transactions only:
+  1. transaction 1: admission (quota, attempt, reservation);
+  2. the claim transaction;
+  3. the provider stream, outside any transaction;
+  4. transaction 2: finalization (finish, usage record, settlement), retried once on a database error.
+- **Rationale:** D9–D10. The provider call is the slowest and least reliable step.
+- **Guarantees:** no transaction or row lock is held while the provider executes. Each state change commits on its own, so a crash leaves a recoverable state (I10).
+- **Limitations:** a crash between the provider call and finalization leaves an `executing` attempt until recovery (I10). A failed second finalization leaves the attempt to recovery as well.
+- **Evidence:** the executor structure in `execution.py`; the cancellation and recovery tests.
+
+**I5 — Atomic execution claim and single use**
+
+- **Problem:** an immutable grant can be replayed, and two workers or a retry loop could execute the same paid attempt twice.
+- **Decision:** before every provider request, a short transaction runs `UPDATE chat_attempts SET state = 'executing' … WHERE id = :id AND state = 'authorized' AND deadline_at > now()`. The grant is built only if exactly one row changed, and it carries the same absolute deadline the gateway enforces. The gateway's in-process guard is a second line.
+- **Rationale:** the database claim holds across processes and restarts; the in-process guard does not.
+- **Guarantees:** an attempt is sent to a provider at most once, and never after its deadline. A retry is always a new attempt.
+- **Limitations:** the deadline is set on the application clock and compared with the database clock, so clock skew changes the effective deadline.
+- **Evidence:** `test_concurrent_claims_execute_an_attempt_once`, `test_grant_deadline_is_the_attempt_deadline` and `test_expired_and_abandoned_…` (claim refused after the deadline). Mutation checks: dropping the state or the deadline condition is caught.
+
+**I6 — Idempotent settlement and late reconciliation**
+
+- **Problem:** finalization, recovery and a late finalizer can race, and a repeated finalization after an ambiguous commit must not charge again.
+- **Decision:** all reservation transitions are state-conditional: `reserved → settled | settled_estimated | released`, and once `settled_estimated → settled`. Only the writer whose update changed the row adjusts the original windows, in the same transaction. Late reconciliation adjusts by `calculated − previously settled` and keeps the previous amount.
+- **Rationale:** D7. Conditional updates make every transition exactly-once without distributed coordination.
+- **Guarantees:** an attempt is charged once. A repeated or concurrent settlement, release or recovery changes nothing (`NO_CHANGE`). Usage records may hold several historical sources, but the ledger never double-counts (I11).
+- **Limitations:** no external usage source exists for later reconciliation in Stage 3.
+- **Evidence:** `test_settlement_transitions_are_idempotent`, `test_late_authoritative_usage_reconciles_…` and `test_finalization_recovery_and_reconciliation_charge_once` (double finalization, double recovery, two concurrent late finalizers). Mutation check: an unconditional settlement is caught.
+
+**I7 — Conditional reservation bounds and overrun accounting**
+
+- **Problem:** the worst-case reservation is computed from an input estimate, the output cap and the standard prices. Real usage can exceed it, through caching, input above the estimate or non-standard terms.
+- **Decision:** the reservation is a conditional bound, not a guarantee. A charge above it is settled in full; the excess over the attempt's reservation is added to `overrun_micro_usd`. Settled amounts count against later admission.
+- **Rationale:** D7 forbids absorbing or dropping real cost. Counting the overrun blocks further unaffordable admission until the window ends.
+- **Guarantees:** recorded spend is never lowered to fit a reservation, and an overrun blocks further admission in its windows.
+- **Limitations:** one attempt can exceed its reservation, and therefore a window limit. Application-side limits cannot guarantee the provider's invoice; the provider-side spend limits are the outer layer.
+- **Evidence:** `test_overrun_is_charged_in_full_and_blocks_further_admission`. Mutation check: dropping the overrun is caught. Live run: no overrun, and calculated cost was 4.1 % of the reserved worst case (Project Status).
+
+**I8 — Retry safety**
+
+- **Problem:** retrying an attempt that may have reached the provider can bill twice.
+- **Decision:** retry only after `provider_connection_failed`, which requires transport evidence that no request bytes were sent, a `not_executed` cost basis and no delivered delta. Each retry is a new attempt with its own admission checks, reservation and claim, within the same run deadline, with no new quota unit and no model change. Retries are immediate (no backoff) and bounded by `max_attempts` (3 in the application; 1 in the controlled verification).
+- **Rationale:** D8 allows retries only on established non-execution.
+- **Guarantees:** no retry of a possibly executed attempt; at most `max_attempts` provider requests per run.
+- **Limitations:** immediate retries do not help with longer outages. Spend-limit and other rejections are never retried.
+- **Evidence:** `test_connect_failures_are_retried_…` (real OpenAI SDK), `test_retries_stop_after_three_attempts`, `test_only_connection_failures_are_retried`, `test_possibly_executed_failures_are_not_retried_…` and `test_max_attempts_one_disables_retries`. Mutation checks: retrying any not-executed failure, and consuming quota on retries, are caught.
+
+**I9 — Cancellation and uncertain provider execution**
+
+- **Problem:** a cancelled request task or a closed client stream does not prove that the provider stopped executing or billing.
+- **Decision:** on `CancelledError` or `GeneratorExit`, the attempt is finalized in a shielded step as `possibly_executed`, with any observed usage kept as `partial`, and settled as estimated (at least the reservation). The interruption is then re-raised. Partial, missing, contradictory (`not_sent` with usage) and pricing-uncertain usage is settled the same way. Only `not_sent` without usage is released.
+- **Rationale:** neither provider documents that closing a stream stops billing (D14), so uncertainty is settled conservatively.
+- **Guarantees:** unknown consumption is never recorded as zero, and a cancelled attempt is never released.
+- **Limitations:** estimated charges can overstate real spend. A second cancellation during the shielded finalization leaves it running in the background.
+- **Evidence:** `test_cancellation_settles_as_possibly_executed_…`, `test_closing_the_event_stream_finalizes_…` and `test_incomplete_or_uncertain_usage_settles_conservatively` (partial, missing, contradictory, uncertain). Mutation check: unfinalized cancellation is caught.
+
+**I10 — Stale attempt recovery**
+
+- **Problem:** a crashed or hung executor leaves attempts `authorized` or `executing`, with funds held indefinitely.
+- **Decision:** `recover_stale` is bounded and uses `FOR UPDATE SKIP LOCKED`.
+  - **Never claimed:** an `authorized` attempt past its deadline can no longer be claimed, so no request was or will be sent. It becomes `expired` and is released.
+  - **Abandoned:** an `executing` attempt past its deadline plus 5 minutes becomes `recovered` and is settled as estimated at the full reservation, with a `recovery` usage record.
+- **Rationale:** the executor enforces the deadline, so a live one never meets the condition. Releasing only unclaimed attempts follows D8.
+- **Guarantees:** recovery and a late finalization cannot both win, and recovery repeated changes nothing.
+- **Limitations:**
+  - the heartbeat condition of D14 and the triggers (on run read, new submission and startup) belong to runs (Block 3.8);
+  - clock skew affects the grace period.
+- **Evidence:** `test_expired_and_abandoned_attempts_are_recovered_once` and `test_finalization_recovery_and_reconciliation_charge_once`. Mutation check: recovery releasing claimed attempts is caught.
+
+**I11 — Financial ledger versus historical usage records**
+
+- **Problem:** cost history, audit and the authoritative balance have different integrity needs. Mixing them would let a history insert change money, or a balance change rewrite history.
+- **Decision:**
+  - **Ledger:** the Identity ledger (`budget_windows`, `budget_reservations`, `budget_reservation_scopes`) is the only financial state, changed only by the conditional transitions above.
+  - **History:** Telemetry's `llm_usage_records` is insert-only history, at most one record per attempt and source (`finalization`, `reconciliation`, `recovery`). It holds attribution, tokens, flags, estimates, the reserved, calculated, observed and charged amounts with their bases, and safe codes, never content.
+  - **Runtime privileges:** the runtime role cannot read, update or delete usage records, cannot delete ledger rows and cannot change reservation scopes.
+- **Rationale:** D1 and D15 ownership; least privilege (ADR-0007).
+- **Guarantees:** balances come from the ledger alone; several records for one attempt never imply several charges.
+- **Limitations:** insert-only for the runtime role is not immutability against the table owner. There is no retention policy yet (Stage 10).
+- **Evidence:** `test_tables_owner_and_runtime_privileges`, `test_runtime_role_cannot_rewrite_the_ledger_or_read_usage` and the charge-once test.
 
 ## Alternatives considered
 

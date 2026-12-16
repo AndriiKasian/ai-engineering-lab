@@ -34,6 +34,13 @@ Known limitation: a fixed window admits up to twice its limit within a period of
 one window length that spans a window boundary (the end of one window and the
 start of the next).
 
+Session-lifetime limits (Block 3.6; ADR-0009 D11): ``SessionLifetimeLimit`` on a
+``DemoQuotaPolicy`` counts per demo session in one window anchored at the
+session's creation and as long as its lifetime, so it never resets during a
+session (an epoch-aligned window could roll over mid-session). A policy may not
+also have an epoch-aligned per-session limit with the same action and window
+length, which could share the anchored counter row.
+
 Rejection accounting: after the rollback, ``record_quota_rejection`` counts the
 attempt on the exact counter and window that rejected it (preserved in
 ``QuotaExceededError``, so a window rollover in between cannot attribute it to
@@ -54,7 +61,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,7 +84,11 @@ from app.modules.identity.infrastructure.quota_counters import (
     seconds_until_window_end,
     try_consume,
 )
-from app.modules.identity.principals import DemoPrincipal, PrivatePrincipal
+from app.modules.identity.principals import (
+    DEMO_SESSION_LIFETIME,
+    DemoPrincipal,
+    PrivatePrincipal,
+)
 
 # ``used + amount`` stays within PostgreSQL's ``integer`` for any accepted values.
 MAX_QUOTA_LIMIT: Final = 1_000_000_000
@@ -160,17 +171,45 @@ class PrivateQuotaPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionLifetimeLimit:
+    """At most ``limit`` units of ``action`` during one demo session's lifetime."""
+
+    action: str
+    limit: int
+
+    def __post_init__(self) -> None:
+        QuotaLimit(self.action, self.limit, DEMO_SESSION_LIFETIME)  # same rules
+
+
+@dataclass(frozen=True, slots=True)
 class DemoQuotaPolicy:
-    """Limits per demo session and shared by all demo sessions; both required."""
+    """Limits per demo session and shared by all demo sessions; both required.
+
+    ``per_session_lifetime`` limits are anchored at the session's creation.
+    """
 
     per_session: tuple[QuotaLimit, ...]
     demo_wide: tuple[QuotaLimit, ...]
+    per_session_lifetime: tuple[SessionLifetimeLimit, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "per_session", _limits(self.per_session, "per_session")
         )
         object.__setattr__(self, "demo_wide", _limits(self.demo_wide, "demo_wide"))
+        lifetime = tuple(self.per_session_lifetime)
+        if not all(isinstance(limit, SessionLifetimeLimit) for limit in lifetime):
+            raise TypeError("per_session_lifetime must contain SessionLifetimeLimit")
+        actions = [limit.action for limit in lifetime]
+        if len(set(actions)) != len(actions):
+            raise ValueError("per_session_lifetime has two limits for one action")
+        seconds = int(DEMO_SESSION_LIFETIME.total_seconds())
+        if any(
+            limit.action in actions and limit.window_seconds == seconds
+            for limit in self.per_session
+        ):
+            raise ValueError("a per-session limit would share the lifetime counter")
+        object.__setattr__(self, "per_session_lifetime", lifetime)
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +248,7 @@ async def _consume(
     entries: list[tuple[QuotaScope, uuid.UUID, QuotaLimit]],
     requester: _Requester,
     amount: int,
+    anchored: Iterable[tuple[uuid.UUID, QuotaLimit, datetime]] = (),
 ) -> None:
     _require_positive_int(amount, MAX_QUOTA_LIMIT, "amount")
     ordered = sorted(
@@ -220,8 +260,18 @@ async def _consume(
             entry[2].window_seconds,
         ),
     )
-    for scope, subject, limit in ordered:
-        window_start = await current_window_start(session, limit.window_seconds)
+    anchored_keys = [
+        (QuotaScope.DEMO_SESSION, subject, limit, start)
+        for subject, limit, start in anchored
+    ]
+    for scope, subject, limit, start in [
+        (scope, subject, limit, None) for scope, subject, limit in ordered
+    ] + anchored_keys:
+        window_start = (
+            start
+            if start is not None
+            else await current_window_start(session, limit.window_seconds)
+        )
         key = CounterKey(
             scope=scope.value,
             subject=subject,
@@ -271,7 +321,16 @@ async def consume_demo_quota(
         for limit in policy.demo_wide
     ]
     requester = _Requester(SubjectKind.DEMO_SESSION, principal.session_id)
-    await _consume(session, entries, requester, amount)
+    started = principal.expires_at - DEMO_SESSION_LIFETIME
+    anchored = [
+        (
+            principal.session_id,
+            QuotaLimit(limit.action, limit.limit, DEMO_SESSION_LIFETIME),
+            started,
+        )
+        for limit in policy.per_session_lifetime
+    ]
+    await _consume(session, entries, requester, amount, anchored)
 
 
 async def consume_demo_issuance_quota(

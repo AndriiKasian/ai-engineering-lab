@@ -69,7 +69,7 @@ select = [
 
 [tool.mypy]
 strict = true
-files = ["app", "migrations", "tests"]
+files = ["app", "migrations", "tests", "tools"]
 # Test and migration directories have no __init__.py; name modules by path
 # (tests.conftest, tests.integration.conftest) so that several conftest.py files
 # can coexist.
@@ -115,15 +115,44 @@ id = "identity-internals-private"
 name = "Identity persistence and provisioning are private to the identity module"
 type = "forbidden"
 # Consumers use the public interface (app.modules.identity); Task 2.3.2.
-source_modules = ["app.main_api", "app.openapi_export", "app.api"]
+# Block 3.6: the conversations module is a consumer too.
+source_modules = [
+    "app.main_api",
+    "app.openapi_export",
+    "app.api",
+    "app.modules.conversations",
+]
 forbidden_modules = [
     "app.modules.identity.infrastructure",
     "app.modules.identity.provisioning",
     "app.modules.identity.demo_sessions",
     "app.modules.identity.quotas",
+    "app.modules.identity.budgets",
 ]
 # Direct imports only: the public interface itself uses these internals.
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "conversations-internals-private"
+name = "Conversations persistence is private to the conversations module"
+type = "forbidden"
+# Block 3.6: consumers use app.modules.conversations; identity never depends on
+# conversations (ADR-0009 D1: Identity owns budgets, Conversations orchestrates).
+source_modules = [
+    "app.main_api",
+    "app.openapi_export",
+    "app.api",
+    "app.modules.identity",
+]
+forbidden_modules = ["app.modules.conversations.infrastructure"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "identity-without-conversations"
+name = "Identity does not depend on the conversations module"
+type = "forbidden"
+source_modules = ["app.modules.identity"]
+forbidden_modules = ["app.modules.conversations"]
 
 [[tool.importlinter.contracts]]
 id = "llm-infrastructure-independent"

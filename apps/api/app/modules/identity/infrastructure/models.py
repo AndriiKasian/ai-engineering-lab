@@ -29,8 +29,10 @@ from datetime import datetime
 from typing import Final
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
+    ForeignKeyConstraint,
     Integer,
     LargeBinary,
     PrimaryKeyConstraint,
@@ -40,6 +42,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.elements import conv
 
 from app.infrastructure.database.base import Base
 
@@ -163,3 +166,143 @@ class QuotaCounter(Base):
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used: Mapped[int] = mapped_column(Integer)
     rejected: Mapped[int] = mapped_column(Integer)
+
+
+# Monetary budget ledger (Block 3.6; ADR-0009 D6-D7). Amounts are whole
+# micro-USD. The bounds are enforced again by ``budgets``.
+BUDGET_SCOPES: Final = ("project_global", "demo_global", "private_user", "demo_session")
+BUDGET_SHARED_SCOPES: Final = ("project_global", "demo_global")
+BUDGET_RESERVATION_STATES: Final = (
+    "reserved",
+    "settled",
+    "settled_estimated",
+    "released",
+)
+BUDGET_SETTLEMENT_BASES: Final = ("provider_reported", "estimated_unconfirmed")
+
+
+class BudgetWindow(Base):
+    """Totals of one budget scope and key in one window (Block 3.6).
+
+    ``reserved`` holds open reservations; ``settled`` the settled charges, which
+    may exceed the limit; ``overrun`` the part of settled charges above their
+    reservations (D7). The runtime role may read, insert and update rows (the
+    conditional upsert needs all three) but not delete them.
+    """
+
+    __tablename__ = "budget_windows"
+    __table_args__ = (
+        PrimaryKeyConstraint("scope", "scope_key", "window_start"),
+        CheckConstraint(f"scope IN ({_sql_list(BUDGET_SCOPES)})", name="scope_known"),
+        CheckConstraint(
+            f"(scope IN ({_sql_list(BUDGET_SHARED_SCOPES)})) = "
+            f"(scope_key = '{QUOTA_SHARED_SUBJECT}')",
+            name="shared_key",
+        ),
+        CheckConstraint("reserved_micro_usd >= 0", name="reserved_not_negative"),
+        CheckConstraint("settled_micro_usd >= 0", name="settled_not_negative"),
+        CheckConstraint("overrun_micro_usd >= 0", name="overrun_not_negative"),
+        CheckConstraint("rejected >= 0", name="rejected_not_negative"),
+    )
+
+    scope: Mapped[str] = mapped_column(String(16))
+    scope_key: Mapped[uuid.UUID] = mapped_column(Uuid)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reserved_micro_usd: Mapped[int] = mapped_column(BigInteger)
+    settled_micro_usd: Mapped[int] = mapped_column(BigInteger)
+    overrun_micro_usd: Mapped[int] = mapped_column(BigInteger)
+    rejected: Mapped[int] = mapped_column(Integer)
+
+
+class BudgetReservation(Base):
+    """One reservation per provider attempt (Block 3.6; ADR-0009 D1, D7).
+
+    States: ``reserved`` → ``settled`` | ``settled_estimated`` | ``released``;
+    ``settled_estimated`` → ``settled`` once (late reconciliation). Every
+    transition is a state-conditional update. ``previous_settled_micro_usd``
+    keeps the estimated amount replaced by a late reconciliation. The runtime
+    role may read, insert and update rows but not delete them.
+    """
+
+    __tablename__ = "budget_reservations"
+    __table_args__ = (
+        UniqueConstraint("attempt_id"),
+        CheckConstraint(
+            f"state IN ({_sql_list(BUDGET_RESERVATION_STATES)})", name="state_known"
+        ),
+        CheckConstraint(
+            f"basis IS NULL OR basis IN ({_sql_list(BUDGET_SETTLEMENT_BASES)})",
+            name="basis_known",
+        ),
+        CheckConstraint("reserved_micro_usd >= 0", name="reserved_not_negative"),
+        CheckConstraint(
+            "settled_micro_usd IS NULL OR settled_micro_usd >= 0",
+            name="settled_not_negative",
+        ),
+        CheckConstraint(
+            "(state IN ('settled', 'settled_estimated')) = "
+            "(settled_micro_usd IS NOT NULL AND basis IS NOT NULL "
+            "AND settled_at IS NOT NULL)",
+            name="settlement_complete",
+        ),
+        CheckConstraint(
+            "basis IS NULL OR (state = 'settled') = (basis = 'provider_reported')",
+            name="basis_matches_state",
+        ),
+        CheckConstraint(
+            "(state = 'released') = (released_at IS NOT NULL)",
+            name="release_complete",
+        ),
+        CheckConstraint(
+            "principal_kind IN ('private', 'demo')", name="principal_kind_known"
+        ),
+        CheckConstraint("expires_at > created_at", name="expires_after_creation"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    attempt_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    principal_kind: Mapped[str] = mapped_column(String(16))
+    principal_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    state: Mapped[str] = mapped_column(String(24))
+    reserved_micro_usd: Mapped[int] = mapped_column(BigInteger)
+    settled_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    previous_settled_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    basis: Mapped[str | None] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BudgetReservationScope(Base):
+    """The exact window a reservation was taken from, per scope (D7).
+
+    Settlement adjusts these windows, never "the current window". Insert-only
+    for the runtime role (``SELECT`` and ``INSERT``).
+    """
+
+    __tablename__ = "budget_reservation_scopes"
+    __table_args__ = (
+        PrimaryKeyConstraint("reservation_id", "scope"),
+        ForeignKeyConstraint(
+            ["reservation_id"],
+            ["budget_reservations.id"],
+            name=conv("fk_budget_reservation_scopes_reservation"),
+        ),
+        ForeignKeyConstraint(
+            ["scope", "scope_key", "window_start"],
+            [
+                "budget_windows.scope",
+                "budget_windows.scope_key",
+                "budget_windows.window_start",
+            ],
+            name=conv("fk_budget_reservation_scopes_window"),
+        ),
+    )
+
+    reservation_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    scope: Mapped[str] = mapped_column(String(16))
+    scope_key: Mapped[uuid.UUID] = mapped_column(Uuid)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))

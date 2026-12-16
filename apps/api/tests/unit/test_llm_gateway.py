@@ -305,14 +305,26 @@ def test_non_strict_structured_output_model_is_rejected() -> None:
 # --- revalidation and refusals ------------------------------------------------
 
 
-def test_every_catalog_model_is_refused_because_execution_is_disabled() -> None:
+def test_shipped_catalog_refuses_private_data_and_unverified_models() -> None:
+    # Block 3.6: Luna, Sol and Haiku are enabled, Sonnet is not; no model is
+    # approved for private data, so every private grant is refused.
     adapter = FakeAdapter([completed()])
     gw = LLMGateway(MODEL_REGISTRY, {Provider.OPENAI: adapter}, clock=clock)
+    expected = {
+        "openai:gpt-6-luna": "provider_not_approved_for_data",
+        "openai:gpt-6.2-sol": "provider_not_approved_for_data",
+        "anthropic:claude-haiku-5-5": "provider_not_approved_for_data",
+        "anthropic:claude-sonnet-5-5": "model_not_enabled",
+    }
     for entry in MODEL_REGISTRY.entries():
-        assert not entry.policy.execution_enabled
         assert not entry.policy.private_data_approved
         g = grant(MODEL_REGISTRY, entry.key)
-        assert refusal(gw, g) == "model_not_enabled"
+        assert refusal(gw, g) == expected[entry.key]
+    # Demo grants pass revalidation only for the enabled demo-allowed models.
+    demo = grant(MODEL_REGISTRY, LUNA, principal_kind=PrincipalKind.DEMO)
+    assert revalidate_grant(demo, request(), MODEL_REGISTRY, NOW).key == LUNA
+    sol_demo = grant(MODEL_REGISTRY, SOL, principal_kind=PrincipalKind.DEMO)
+    assert refusal(gw, sol_demo) == "model_not_allowed"
     assert adapter.calls == 0
 
 

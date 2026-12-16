@@ -60,6 +60,7 @@ from app.infrastructure.llm.contracts import (
     ProviderAccepted,
     ProviderActivity,
     ProviderErrorCode,
+    ReasoningObservation,
     StopReason,
     TextDelta,
     TokenUsage,
@@ -300,6 +301,27 @@ class _StreamState:
         self.start_usage: object | None = None
         self.delta_usage: object | None = None
         self.stop_reason: str | None = None
+        # Reasoning metadata only; thinking text and signatures are never kept.
+        self.thinking_blocks = 0
+        self.redacted_thinking_blocks = 0
+        self.signatures = 0
+
+    def reasoning(self) -> ReasoningObservation:
+        reported = any(
+            isinstance(
+                getattr(
+                    getattr(u, "output_tokens_details", None), "thinking_tokens", None
+                ),
+                int,
+            )
+            for u in (self.delta_usage, self.start_usage)
+        )
+        return ReasoningObservation(
+            blocks=self.thinking_blocks,
+            redacted_blocks=self.redacted_thinking_blocks,
+            signatures=self.signatures,
+            tokens_reported=reported,
+        )
 
     def usage(self) -> TokenUsage | None:
         if self.start_usage is None and self.delta_usage is None:
@@ -337,6 +359,7 @@ class _StreamState:
             refusal=text if stop_reason is StopReason.REFUSAL else None,
             provider_request_id=self.request_id,
             provider_response_id=self.response_id,
+            reasoning=self.reasoning(),
         )
 
     def tool_request(self) -> AttemptOutcome:
@@ -355,8 +378,13 @@ class _StreamState:
             return UsageObserved(usage) if usage else ProviderActivity()
         if kind == "content_block_start":
             block = getattr(event, "content_block", None)
-            if getattr(block, "type", None) not in _ALLOWED_BLOCKS:
+            block_type = getattr(block, "type", None)
+            if block_type not in _ALLOWED_BLOCKS:
                 return self.tool_request()
+            if block_type == "thinking":
+                self.thinking_blocks += 1
+            elif block_type == "redacted_thinking":
+                self.redacted_thinking_blocks += 1
             return ProviderActivity()
         if kind == "content_block_delta":
             delta = getattr(event, "delta", None)
@@ -367,6 +395,8 @@ class _StreamState:
                 return TextDelta(text)
             if delta_type in _TOOL_DELTAS:
                 return self.tool_request()
+            if delta_type == "signature_delta":
+                self.signatures += 1
             return ProviderActivity()  # thinking, signature, citations
         if kind == "message_delta":
             self.stop_reason = getattr(

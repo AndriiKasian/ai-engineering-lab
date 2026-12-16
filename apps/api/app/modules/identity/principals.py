@@ -18,7 +18,14 @@ converted into the other.
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Final
+
+# Fixed lifetime of a demo session, without renewal (Block 2.5). Kept here so
+# that quotas and budgets can anchor per-session windows at the session's
+# creation (``expires_at - DEMO_SESSION_LIFETIME``) without importing session
+# handling.
+DEMO_SESSION_LIFETIME: Final = timedelta(hours=2)
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
-| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 (Model Registry & Pricing) completed and accepted 2026-12-15; Block 3.3 (LLM Gateway & OpenAI Adapter) completed and accepted 2026-12-15; Block 3.4 (Anthropic Adapter & Normalization Parity) completed and accepted 2026-12-15; Block 3.5 (Token & Cost Accounting) completed and accepted 2026-12-16; Block 3.6 next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.78 |
+| Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 (Model Registry & Pricing) completed and accepted 2026-12-15; Block 3.3 (LLM Gateway & OpenAI Adapter) completed and accepted 2026-12-15; Block 3.4 (Anthropic Adapter & Normalization Parity) completed and accepted 2026-12-15; Block 3.5 (Token & Cost Accounting) completed and accepted 2026-12-16; Block 3.6 (Application Admission, Budget Reservation & Reconciliation) completed and accepted 2026-12-16, with Sonnet 5.5 kept disabled (accepted limitation); retrospective Architecture Documentation Audit next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
+| Version | 1.84 |
 | Last updated | 2026-12-16 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
@@ -15,8 +15,8 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 3 — LLM Engineering: in progress (plan accepted 2026-12-15; Stage 2 — Identity & Access completed 2026-12-14) |
-| Current block | Block 3.6 — Application Admission, Budget Reservation & Reconciliation: planned, not started (awaiting the developer's go-ahead) |
-| Last completed block | Block 3.5 — Token & Cost Accounting (completed 2026-12-16; accepted; closure commit `feat(llm): add token and cost accounting`). Previous: Block 3.4 — Anthropic Adapter & Normalization Parity (completed 2026-12-15; accepted; closure commit `feat(llm): add Anthropic adapter and harden gateway streaming`); Block 3.3 — LLM Gateway & OpenAI Adapter (completed 2026-12-15; accepted; closure commit `feat(llm): add LLM gateway and OpenAI adapter`); Block 3.2 — Model Registry & Pricing (completed 2026-12-15; accepted; closure commit `feat(llm): add model registry and pricing`); Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`); Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
+| Current block | None in progress. Next activity: the retrospective Architecture Documentation Audit, led by ChatGPT and the developer; Block 3.7 — Model Router: not started |
+| Last completed block | Block 3.6 — Application Admission, Budget Reservation & Reconciliation (completed 2026-12-16; accepted; closure commit `feat(llm): add budget ledger, attempt execution and inference verification`). Previous: Block 3.5 — Token & Cost Accounting (completed 2026-12-16; accepted; closure commit `feat(llm): add token and cost accounting`); Block 3.4 — Anthropic Adapter & Normalization Parity (completed 2026-12-15; accepted; closure commit `feat(llm): add Anthropic adapter and harden gateway streaming`); Block 3.3 — LLM Gateway & OpenAI Adapter (completed 2026-12-15; accepted; closure commit `feat(llm): add LLM gateway and OpenAI adapter`); Block 3.2 — Model Registry & Pricing (completed 2026-12-15; accepted; closure commit `feat(llm): add model registry and pricing`); Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`); Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
 | Last completed stage | Stage 2 — Identity & Access (completed and accepted 2026-12-14; closure commit `test(identity): verify isolation and complete identity and access stage`). Previous: Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`); Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); from Block 2.2 the identity module validates access tokens; from Task 2.3.1 the identity `users` table and its data access exist; from Task 2.3.2 verified callers are resolved into a private principal with just-in-time provisioning; from Task 2.3.3 the first authenticated endpoint, `GET /api/v1/me`; from Block 2.4 frontend authentication with Auth0 (Universal Login, guarded Workspace, authenticated API client, application identity), verified against the hosted development tenant; from Block 2.5 the separate demo principal and anonymous demo sessions; from Block 2.6 quota counters, demo issuance limits and insert-only security audit records; Block 2.7 verified the isolation of these mechanisms; no business endpoints or feature pages |
 | Track B measurements | Five baseline runs. TB-005 / A-R001: `Success`, compliant with observations — first completion after 4.2 min with gates 15/15 and checks 17/18 (three explanatory YAML comments rejected by frozen CHECK 02; no functional defect), one correction iteration, final acceptance after 29.0 of 40 min with checks 18/18, quality 13/14 at the first claim and 14/14 final, token accounting partial; first-pass metrics and full lifecycle eligible with caveats; see [TB-005 result](benchmarks/results/TB-005-R001.md). TB-004 / A-R001: `Aborted` — time limit (overnight developer interruption before manual acceptance; not an agent implementation failure) — first completion after 5.4 min with gates 7/7, checks 20/20 and 37 tests, no correction within the limit, quality 12/14 at the first claim; protocol deviated; first-pass metrics eligible with caveats, full lifecycle not eligible; implementation accepted after a separately accounted post-limit continuation; see [TB-004 result](benchmarks/results/TB-004-R001.md). TB-003 / A-R001: `Success`, compliant with observations — first completion after 2.4 min, one correction iteration, final acceptance after 12.3 of 40 min, quality 13/14, token accounting partial; first-pass metrics eligible for comparison with caveats, full lifecycle exploratory only (reviewer-induced confounder); see [TB-003 result](benchmarks/results/TB-003-R001.md). TB-001 / A-R001, `Aborted` — time limit (first completion after about 3 min; final acceptance only after a post-limit continuation); token accounting partial; protocol deviated — retained as historical evidence, not eligible for strict comparison (exploratory comparison only); see [TB-001 result](benchmarks/results/TB-001-R001.md). TB-002 / A-R001: `Invalid` — acceptance tooling defect (two false failures in frozen checks 5 and 8b); first completion after 1.4 min, no corrections or interventions, quality 16/16, terminated after 20.7 of 30 min; token accounting partial; exploratory evidence only; see [TB-002 result](benchmarks/results/TB-002-R001.md) |
@@ -25,15 +25,15 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at Block 3.4 closure (2026-12-15), before Block 3.5 started:
+Verified at Block 3.5 closure (2026-12-16), before Block 3.6 started:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `b0c355e` (`b0c355ec7bae51cc64d8e1ef07c1efa8fa39c90e`) — `feat(llm): add Anthropic adapter and harden gateway streaming`; CI run 49634740383: all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security) |
-| Previous verified commits | `a1f4e4b` — `feat(llm): add LLM gateway and OpenAI adapter` (CI run 49591012534, all five jobs passed); `535bcfd` — `feat(llm): add model registry and pricing` (CI run 49566583528, all five jobs passed); `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
+| Latest verified commit | `346a05d` (`346a05d03d1f923aa01da751837e37c0144e231a`) — `feat(llm): add token and cost accounting`; CI run 49752185860: all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security) |
+| Previous verified commits | `b0c355e` — `feat(llm): add Anthropic adapter and harden gateway streaming` (CI run 49634740383, all five jobs passed); `a1f4e4b` — `feat(llm): add LLM gateway and OpenAI adapter` (CI run 49591012534, all five jobs passed); `535bcfd` — `feat(llm): add model registry and pricing` (CI run 49566583528, all five jobs passed); `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
 | Working tree | Clean |
 | Local / remote divergence | 0 / 0 |
 | Private material | `.local/`, `infra/.env`, `apps/web/.env.local` and `apps/api/.env` are git-ignored and untracked |
@@ -1158,7 +1158,7 @@ Stage 3 plan accepted by the developer on 2026-12-15 with mandatory architectura
 | 3.3 | LLM Gateway & OpenAI Adapter | 3 | Completed 2026-12-15 (accepted) |
 | 3.4 | Anthropic Adapter & Normalization Parity | 1.5 | Completed 2026-12-15 (accepted) |
 | 3.5 | Token & Cost Accounting | 2.5 | Completed 2026-12-16 (accepted) |
-| 3.6 | Application Admission, Budget Reservation & Reconciliation | 3.5 | Planned |
+| 3.6 | Application Admission, Budget Reservation & Reconciliation | 3.5 | Completed 2026-12-16 (accepted; Sonnet 5.5 disabled, accepted limitation) |
 | 3.7 | Model Router: Manual, Rule-Based, Budget-Aware | 2.5 | Planned |
 | 3.8 | Conversations, Chat Runs & SSE API | 3.5 | Planned |
 | 3.9 | Workspace LLM-only Chat | 2.5 | Planned |
@@ -1773,6 +1773,355 @@ Three amounts stay distinct:
 
 **Effort.** Elapsed and active effort: Not recorded (not measured).
 
+#### Block 3.6 — Application Admission, Budget Reservation & Reconciliation
+
+**Status:** completed and accepted by the developer on 2026-12-16, with the Sonnet 5.5 limitation explicitly accepted (Option 3 below); closure commit `feat(llm): add budget ledger, attempt execution and inference verification`. Started from the verified checkpoint `346a05d` (Block 3.5 closure; CI run 49752185860, all five jobs passed). The developer approved the controlled live inference: 17 synthetic provider requests in total. Catalog at closure: `gpt-6-luna`, `gpt-6.2-sol` and `claude-haiku-5-5` enabled (`inference_verified_on: 2026-12-16`); `claude-sonnet-5-5` disabled; `private_data_approved: false` for all four. The sections below record the work in order; earlier statements that no inference had run describe the state at that point.
+
+**Implementation:**
+
+| File | Change |
+|---|---|
+| `app/modules/identity/budgets.py` (new) | Budget ledger contract (ADR-0009 D1, D6–D7): `BudgetLimits`, `BudgetScope`, `BudgetExceededError`, `reserve_budget`, `settle_reservation`, `release_reservation`, `recover_reservation`, `remaining_budget`, `record_budget_rejection` (`budget.exceeded` audit once per scope window) |
+| `app/modules/identity/infrastructure/budget_ledger.py` (new), `infrastructure/models.py` | Conditional upserts and state-conditional transitions; tables `budget_windows`, `budget_reservations`, `budget_reservation_scopes` |
+| `app/modules/identity/quotas.py`, `principals.py`, `demo_sessions.py` | `SessionLifetimeLimit`: demo limits anchored at the session's creation (D11). `DEMO_SESSION_LIFETIME` moved to `principals.py` (unchanged value), so quotas and budgets can anchor windows without importing session handling |
+| `app/modules/conversations/` (new module) | `execution.py`: `ExecutionPolicy` (from settings), `ChatExecutor` (admission, claim, grant, gateway execution, finalization, not-sent retry, stale recovery). `infrastructure/`: table `chat_attempts` and its conditional statements |
+| `app/infrastructure/telemetry/usage.py` (new) | `llm_usage_records` (insert-only for the runtime role), `UsageRecord`, `record_llm_usage` |
+| `app/config/settings.py`, `.env.example` | 19 validated `AIEL_LLM_*` settings: output and input caps, connect, idle and first-delta timeouts, run deadlines, budget limits and run quotas. Each group has a fixed rule error, plus a cross-field order rule; inputs are hidden |
+| `migrations/versions/20261216_3c7d9e1f5a20_…` (new) | The five tables, with the runtime role's privileges narrowed (below) |
+| `pyproject.toml` | Import Linter: `conversations-internals-private`, `identity-without-conversations`, and `identity-internals-private` extended to the conversations module and `identity.budgets` (10 contracts); mypy also checks `tools` |
+| `tools/inference_verification.py` (new) | The isolated controlled-inference harness (below). It is a dry run by default |
+
+- **Admission (transaction 1):**
+  - **Pure checks first:** the same gateway revalidation the provider call will face runs on a candidate grant. It checks that the model is enabled, the principal kind is allowed and the data class is approved, the capabilities, the output cap, the estimate, the context limit, the pricing version, the worst case and the deadline. It also checks the assembled-input cap (`input_too_large`). A failed check refuses the request with `AdmissionRefusedError(code)` before anything is written.
+  - **The transaction:** one transaction then consumes one run-quota unit, inserts attempt 1 (`authorized`, with the absolute run deadline) and reserves `estimate_attempt`'s worst case in every scope. A private attempt uses `project_global` and `private_user`; a demo attempt uses `project_global`, `demo_global` and `demo_session`, always locked in that fixed order.
+  - **Rejection:** a quota or budget rejection rolls back the whole transaction and is recorded in a new one.
+- **Claim:** a short transaction moves the attempt `authorized → executing` only while `deadline_at > now()`. This database claim is the authoritative single-use guard. The grant is built from the claimed attempt, with the same absolute deadline, which the gateway enforces.
+- **Execution:** runs outside any transaction. The executor relays `ProviderAccepted`, `TextDelta` and `UsageObserved`, then ends with exactly one `ExecutionFinished`.
+- **Finalization (transaction 2, retried once on a database error):** `executing → finished`, one usage record, and the settlement the `AttemptCostRecord` decides:
+  - `not_executed`: the reservation is released;
+  - `provider_reported`: settled at the calculated cost, in full even above the reservation, with the excess booked as overrun;
+  - otherwise: settled as estimated at the higher of the reservation and the observed cost.
+
+  A finalizer that loses to recovery can only reconcile `settled_estimated → settled` once, with authoritative usage. It then writes a `reconciliation` usage record.
+- **Retry:** only after `provider_connection_failed` with a `not_executed` cost basis and no delta delivered. Each retry gets a new attempt row, its own reservation and its own claim, with the same model and run deadline and no further quota unit. A run has at most three attempts. There is no backoff, model fallback or routing.
+- **Cancellation and closing the stream:** the attempt is finalized in a shielded step as possibly executed, with any observed usage kept as partial. The `CancelledError` or `GeneratorExit` is then re-raised. Closing the provider stream is never treated as proof that execution or billing stopped.
+- **Recovery (`recover_stale`, bounded, `FOR UPDATE SKIP LOCKED`):**
+  - an `authorized` attempt past its deadline can no longer be claimed, so no request was or will be sent: `expired`, reservation released;
+  - an `executing` attempt past its deadline plus 5 minutes: `recovered`, reservation settled as estimated at the full amount, `recovery` usage record.
+
+  Both transitions are conditional, so recovery and a late finalization cannot both win.
+- **Runtime privileges** (revision `3c7d9e1f5a20`, owned by `aiel_migrator`):
+
+  | Table | Runtime role |
+  |---|---|
+  | `budget_windows`, `budget_reservations`, `chat_attempts` | `SELECT`, `INSERT`, `UPDATE` |
+  | `budget_reservation_scopes` | `SELECT`, `INSERT` |
+  | `llm_usage_records` | `INSERT` only |
+
+  `DELETE` and `TRUNCATE` are not granted on any of them.
+
+**Implementation decisions for review:**
+
+1. **The conversations module now exists, with attempts only.** `chat_attempts.run_id` has no foreign key until runs exist (Block 3.8), and the attempt and the reservation reference each other by unique IDs with no cross-module foreign key. Identity owns the ledger, Telemetry the usage records, and Conversations orchestrates through public interfaces only (enforced by Import Linter).
+2. **Windows:** UTC days for `project_global`, `private_user` and `demo_global`. `demo_session` is one window anchored at the session's creation (`expires_at − 2 h`). The demo run quota of 10 per session uses the same anchoring (`SessionLifetimeLimit`). An epoch-aligned per-session limit with the same action and length is refused, because it could share that counter.
+3. **Overrun** is the part of a charge above the attempt's reservation (the D7 "actual cost above the reservation" rule). Settled amounts, overrun included, count against later admission (`reserved + settled + amount ≤ limit`), so an overrun blocks further admission in that window.
+4. **Expiry and recovery:**
+   - **Never-claimed attempts:** released as soon as their deadline passes, because the claim gate makes a provider request impossible.
+   - **Claimed attempts:** recovered after the deadline plus 5 minutes.
+   - **Heartbeat:** the D14 heartbeat condition belongs to runs (Block 3.8). An attempt cannot outlive its deadline while its executor is alive, because the gateway enforces the deadline.
+5. **A grant refused after the claim is released:** the attempt was claimed, but no provider request was made. It finishes as `refused`.
+6. **Admission reuses gateway revalidation** on a candidate grant, so admission and execution apply one rule set. Unknown model keys, or models with no output cap for the principal kind, are refused as `model_not_allowed`.
+7. **Retries (clarified at review, 2026-12-16):**
+   - **When:** only after an established connection-establishment failure, with `not_sent` transport evidence, a released reservation and no delivered delta.
+   - **Timing:** immediately, with no backoff, within the same absolute run deadline.
+   - **Admission:** each retry is a new attempt with its own admission checks, reservation and claim. It never creates a second run-quota unit or a model change.
+   - **Limit:** at most `max_attempts` provider attempts per run. The application uses 3 (D8); the controlled inference verification uses 1, so retries are disabled there. Any other failure is never retried.
+8. **Usage records:** at most one per attempt and source (`finalization`, `reconciliation`, `recovery`). Each holds attribution, tokens, flags, the estimate, the reservation, the calculated, observed and charged amounts with their bases, and safe codes. It never holds content. Provider request IDs longer than 128 characters or not printable ASCII are dropped.
+9. **Settings:** the per-kind output caps are global ceilings, and the registry's per-model caps and the provider maxima still apply. The defaults are the D6/D8/D11 development values.
+10. **Inference harness outside `app`:** `tools/inference_verification.py` is not importable by the application and is a dry run unless explicitly executed with an approved limit. Its execution path is the normal `ChatExecutor`, against the development database's ledger. Synthetic-only isolation is described below.
+
+**Accumulated requirements (Blocks 3.1–3.5):**
+
+| # | Requirement | Status |
+|---|---|---|
+| 3.4-1 | Controlled inference per model: event order, usage, structured output, reasoning or thinking | Procedure and harness ready (R1–R4); **not executed** |
+| 3.4-2 | OpenAI explicit cache mode reports no cache usage | Planned as R4a/R4b: two identical prompts of about 12 KiB, at least 2,048 reported input tokens (twice OpenAI's 1,024-token minimum for GPT-5.6 and later); not executed |
+| 3.4-3 | Anthropic `max_tokens` includes thinking; Haiku disabled thinking accepted; standard service terms | Planned (R3, R1–R4, `no_usage_flags` check); not executed |
+| 3.4-4 | Long adaptive thinking within first-delta and idle timeouts | Planned (R3 on Sonnet 5.5 at 4,096). It counts only if thinking tokens are reported; not executed |
+| 3.4-5 | One absolute deadline for the claim and the gateway | **Implemented and tested:** the grant's deadline equals the stored attempt deadline; the claim refuses after it |
+| 3.4-6 | Database claim authoritative | **Implemented and tested:** two concurrent executions of one attempt make one provider call |
+| 3.4-7 | `PARTIAL` settled like `MISSING`; only `PROVIDER_REPORTED` at the calculated cost | **Implemented and tested** |
+| 3.4-8 | Retries only for `not_sent`; timeouts and output caps from settings | **Implemented and tested** (real OpenAI SDK, mock transport) |
+| 3.4-9 | Record `inference_verified_on` before enabling; private data only after approval | Enforced by the registry; recorded only after accepted evidence (a separate catalog change) |
+| 3.5-1 | Reservations use `estimate_attempt` | **Implemented** |
+| 3.5-2 | Settlement uses `cost_basis` and `charge_micro_usd`; only `not_executed` releases | **Implemented and tested**, including the contradictory case |
+| 3.5-3 | Compare reported input with the estimate per model | Planned (`input_within_estimate`); not executed |
+| 3.5-4 | Persist usage records from `AttemptCostRecord` | **Implemented** (`llm_usage_records`) |
+| 3.5-5 | Overruns booked in full, never absorbed | **Implemented and tested** (`overrun_micro_usd`, admission blocked) |
+
+**Verification** (2026-12-16):
+
+| Check | Result |
+|---|---|
+| Unit tests | 1,075 passed (1,042 before): `test_llm_execution_policy.py` 23 new (settings ranges and order rule with hidden inputs, policy mapping, budget and session-lifetime limit validation), `test_inference_verification_tool.py` 10 new (plan bounds, dry run, guards, registry copy); migration and identity interface tests updated |
+| PostgreSQL integration (disposable instance, `aiel_app`) | 287 passed (250 before). `test_llm_execution.py` adds 37 test cases (two added at review: `max_attempts=1` disables retries; finalization, recovery and late reconciliation charge once): privileges and `alembic check`; the runtime role cannot delete, truncate or rewrite ledger rows or read usage records; completed run settled at the calculated cost; idempotent settlement and release; 20 concurrent admissions give exactly the 4 that fit (16 rejections, one audit record, no residue); concurrent claims give one provider call; rollback of every scope, quota and attempt on rejection; run quota once per run and per user; demo session budget and run limit anchored at creation; model, data-class and input refusals; three-attempt connect retries with released reservations and one quota unit (real OpenAI SDK); retries stop after three; other `not_sent` failures (gateway deadline) are released but not retried; a 500 response is not retried and is settled as estimated; partial, missing, contradictory and pricing-uncertain usage settled as estimated; overrun booked and blocking; cancellation and closed stream finalized as possibly executed; a grant refused after the claim releases its reservation; expired and abandoned attempts recovered once; late reconciliation once; the grant deadline equals the stored deadline |
+| Mutation checks (temporary, reverted; integration tests) | 10 of 10 caught: reservation ignoring the limit, claim without the state condition, claim ignoring the deadline, settlement without the state condition, retry of any `not_executed` failure (missed at first; caught after adding the regression test above), release for every non-provider-reported basis, no overrun booking, unfinalized cancellation, quota consumed on retries, recovery releasing claimed attempts |
+| ruff, format, mypy (strict, now including `tools`) | Passed; 105 files |
+| Import Linter | 10 contracts kept, 0 broken |
+| `uv lock --check`; Python dependency audit; secret scan; link check; `git diff --check` | Passed; no known vulnerabilities; no findings; 1,120 links, 0 broken; clean |
+| `contract:check` (Node 24.23.0 from `.nvmrc`, subshell) | Up to date |
+| Not run | Frontend and E2E suites (no frontend change); provider requests (none allowed) |
+
+**Review points (2026-12-16; provisional acceptance).** Decision 7 is clarified above; the other decisions are approved.
+
+1. **No attempt is charged twice.**
+   - **Single winner:** finalization and recovery both use the conditional `executing → finished` transition, and only the winner settles.
+   - **Conditional settlement:** each settlement is a state-conditional reservation update.
+   - **Late reconciliation:** it applies only once (`settled_estimated → settled`), moves the windows by the difference, never adds a second charge, and writes a `reconciliation` usage record only when it applies.
+   - **Ambiguous commit:** a repeated finalization after an ambiguous commit changes nothing.
+   - **Regression test:** a completed attempt finalized twice, plus a recovered attempt reconciled by two concurrent late finalizers and recovered twice: each attempt is charged once at the calculated cost. The records are `recovery`, `reconciliation` and `finalization`, and the windows hold exactly twice the charge.
+2. **No private-data approval.**
+   - **Catalog unchanged:** `private_data_approved` stays false for all four models.
+   - **Synthetic-only isolation:** the harness runs every model as a synthetic demo principal (data class `demo`). This happens only in the harness process, in an in-memory registry copy that execution-enables the selected models and allows them for the demo kind at their private output cap, plus a verification policy whose demo limits equal the private ones.
+   - **No bypass:** no production policy, catalog entry or setting changes, and no general bypass exists. The gateway still enforces the data-class rule on every request.
+3. **Request cap includes retries:** at most 16 provider requests (hard maximum 20), and `ChatExecutor(max_attempts=1)` disables retries. A regression test confirms one connect failure gives exactly one provider request.
+4. **Spending limit covers all charges:**
+   - **Harness check:** before every admission, the harness stops unless the charges so far (overruns included) plus the next worst case fit the approved limit.
+   - **Ledger check:** the ledger enforces the same limit on every scope's open reservations plus settled charges. The verification runs sequentially, so at most one reservation is outstanding at a time.
+   - **Earlier spend counts:** the development ledger also counts that UTC day's earlier settled amounts.
+   - **Conditional:** this is an application-side limit. A single attempt can still be charged above its reservation, and the provider's invoice is computed by the provider. The limit cannot guarantee the final bill; the provider-side spend limits stay the outer layer.
+5. **The requests test what they claim:**
+   - **Caching:** OpenAI's prompt-caching guide (read 2026-12-16) gives a minimum cacheable prompt of 1,024 visible input tokens for GPT-5.6 and later. Caching is best-effort, and explicit mode without breakpoints "does not use prompt caching or create cache writes". The R4 probe is about 12 KiB and must report at least 2,048 input tokens (`cache_probe_eligible`). Two identical requests well inside the 30-minute lifetime, with no cache tokens reported, are evidence consistent with explicit mode, not proof that caching can never occur.
+   - **Anthropic caching:** Anthropic caches only on request and `cache_control` is never sent, so instead of a dedicated probe every Anthropic response is checked for zero cache usage.
+   - **Reasoning and thinking:** R3 is a multi-step counting problem (expected answer 208, recorded as `reasoning_answer_correct` but not a criterion). Reasoning or thinking counts as observed only when reasoning or thinking tokens are reported: required for Sol (effort low) and Sonnet (adaptive) on R3. Zero is required on every request for Luna (effort none) and Haiku (disabled). A correct answer alone is never taken as evidence of thinking.
+6. **Keys:** `apps/api/.env` (git-ignored, mode 600) has `AIEL_OPENAI_API_KEY`, `AIEL_ANTHROPIC_API_KEY`, `AIEL_DATABASE_URL` and `AIEL_MIGRATION_DATABASE_URL`. All four are present and pass settings validation. Presence was checked as booleans only; no value was printed, copied or written.
+7. **Node:** `.nvmrc` (`24`) resolves to the installed Node 24.23.0. `nvm use` in a subshell, with Corepack's pinned pnpm 10.34.9, ran `contract:check`: up to date. The global default (22.15.0) and the project's version requirements are unchanged.
+8. **Development database:**
+   - **Backup:** a schema-and-data dump of `aiel` and `aiel_migrations` was taken first (`.local/db-backups/`, git-ignored, mode 600).
+   - **Upgrade:** `9b4e2f7c1a3d` → `3c7d9e1f5a20` (head) added the five empty tables.
+   - **Data preserved:** users 1, demo sessions 3, quota counters 2, audit records 3, the same before and after.
+
+**Controlled inference verification (approved by the developer with the USD 0.40 limit; executed 2026-12-16 09:51 UTC; results below).**
+
+- **Mechanism:** `tools/inference_verification.py`, a dry run by default. `--execute` requires `--approved-limit-usd`, at most USD 0.50 and at least the plan's worst case. Each request goes through the normal `ChatExecutor`:
+  1. admission with the gateway's revalidation, the run quota and a budget reservation in the development ledger;
+  2. the claim;
+  3. the gateway and adapter;
+  4. accounting, the usage record and settlement.
+- **Requests** (synthetic; instructions: "You are a verification assistant for an automated test. Follow the instruction exactly and do not add anything else."):
+
+  | ID | Models | Prompt | Tests |
+  |---|---|---|---|
+  | R1 | all | "Reply with exactly the word: ready" | Streaming, stop reason, usage, timing, service terms |
+  | R2 | all | "Return answer set to ok and count set to 3." with strict schema `verification_result {answer, count}` | Structured output validated with Pydantic |
+  | R3 | all | "How many positive integers less than 1000 are divisible by 7 or by 11, but not by both? Reply with only the number." | Reasoning or thinking tokens within the output cap and timeouts |
+  | R4a, R4b | Luna, Sol | 160 numbered synthetic sentences (about 12 KiB), then "Reply with: done"; identical, back to back | No cache write or cached read in explicit mode, on a prompt eligible for caching |
+
+- **Request count and caps:** 16 provider requests (Luna 5, Sol 5, Haiku 3, Sonnet 3) out of the hard maximum of 20, with retries disabled. Output caps are each model's private cap: Luna, Sol and Haiku 2,048, Sonnet 4,096. Timeouts follow the private limits (first delta 60 s, idle 30 s, run deadline 120 s).
+- **Cost:**
+
+  | Model | Worst case (all reservations) | Expected (assumption, not measured) |
+  |---|---:|---:|
+  | `gpt-6-luna` | USD 0.0079 | < USD 0.002 |
+  | `gpt-6.2-sol` | USD 0.1574 | about USD 0.03 |
+  | `claude-haiku-5-5` | USD 0.0033 | < USD 0.001 |
+  | `claude-sonnet-5-5` | USD 0.1277 | about USD 0.03 |
+  | **Total** | **USD 0.2963** | **about USD 0.06** |
+
+  The expected figures assume about 4–5 bytes per input token, short answers, and up to about 1,500 reasoning or thinking tokens on R3.
+- **Spending limit:** USD 0.40 (approved by the developer for this run).
+- **Checks per request:**
+  - completed, with stop reason `end_turn`;
+  - a single attempt;
+  - provider-reported usage and cost;
+  - no usage or accounting flags;
+  - `ProviderAccepted` first, then streamed text;
+  - first delta within 60 s;
+  - calculated cost within the reservation;
+  - reasoning ≤ output ≤ cap;
+  - reported input within the estimate;
+  - zero cache tokens;
+  - plus the model-specific reasoning check, the R4 eligibility check and, for R2, structured-output validity.
+- **Model acceptance:** every check passes.
+  - **Luna:** no reasoning tokens; the R4 pair is eligible and shows no cache tokens.
+  - **Sol:** reasoning tokens reported on R3; the R4 pair is eligible and shows no cache tokens.
+  - **Haiku:** disabled thinking accepted, with zero thinking tokens.
+  - **Sonnet:** thinking tokens reported on R3; output, thinking included, at most 4,096; within the 60 s first-delta and 30 s idle timeouts.
+
+  If Sonnet or Sol reports no reasoning tokens, the reasoning requirement stays **unverified**: it is not passed.
+- **Stop conditions:**
+  - a failed check stops that model;
+  - a rate-limit, spend-block or overload code, any admission or budget refusal or exception, the request cap, or a next worst case that would exceed the limit stops the run.
+- **Evidence:** `.local/inference-verification/<UTC timestamp>.json` (mode 600). It contains no prompts, response text, provider messages or keys. A sanitized summary goes into this document. Models are enabled only by a separate, recorded catalog change after the developer accepts the evidence.
+- **Exact live command** (from `apps/api`; not run):
+
+  ```
+  uv run --locked python -m tools.inference_verification --execute --approved-limit-usd 0.40
+  ```
+
+**Controlled inference verification results (2026-12-16; evidence `.local/inference-verification/20261216T095131Z.json`; sanitized, no content).**
+
+- **Run:** 16 provider requests (16 planned; hard maximum 20). Each was one attempt; there were no retries and no stop condition fired.
+- **Cost:** total calculated cost 12,287 micro-USD (USD 0.012287). Total settled charge 12,287 micro-USD. Reserved worst case 296,282 micro-USD; the approved limit was 400,000 micro-USD.
+- **Ledger** (development database):
+  - 16 reservations, all `settled` with basis `provider_reported`.
+  - Every window shows 0 reserved and 0 overrun. Settled: 12,287 in `project_global` and 12,287 in `demo_global`.
+  - 0 budget rejections.
+  - 16 `finalization` usage records whose calculated and charged amounts match the evidence.
+  - One run-quota unit per run (16 in total).
+- **On every request:**
+  - completed with `end_turn`, with provider-reported usage and cost;
+  - no usage, service-term or accounting flags, and no unknown usage fields;
+  - zero cache tokens;
+  - `ProviderAccepted` first, then streamed text;
+  - reported input below the estimate, and calculated cost below the reservation.
+
+| Model | Requests | Reported input / estimate (tokens) | Output (reasoning) | Calculated = settled (micro-USD) | Reserved (micro-USD) | Latency / first delta (ms) | Result |
+|---|---|---|---|---:|---:|---|---|
+| `gpt-6-luna` | R1, R2, R3, R4a, R4b | 38/678, 99/965, 61/759, 2,115/12,552 ×2 | 5, 17, 5, 5, 5 (0 each) | 7 + 19 + 9 + 214 + 214 = 463 | 7,873 | 465–3,142 / 448–3,127 | **All checks passed.** Reasoning off (0 tokens). The cache probe was eligible (2,115 ≥ 2,048): the second identical request reported 0 cached and 0 written tokens |
+| `gpt-6.2-sol` | R1, R2, R3, R4a, R4b | 38/678, 111/965, 61/759, 2,115/12,552 ×2 | 5, 17, 30 (23), 5, 5 | 126 + 392 + 422 + 4,280 + 4,280 = 9,500 | 157,412 | 770–1,260 / 678–1,229 | **All checks passed.** Reasoning observed: 23 reasoning tokens on R3, within the output tokens. The cache probe was eligible and showed no cache usage |
+| `claude-haiku-5-5` | R1, R2, R3 | 52/678, 320/965, 78/759 | 4, 14, 126 (0 each) | 8 + 39 + 71 = 118 | 3,313 | 524–1,711 / 523–1,670 | **All checks passed.** Disabled thinking accepted, 0 thinking tokens. Structured output valid |
+| `claude-sonnet-5-5` | R1, R2, R3 | 53/678, 321/965, 79/759 | 4, 15, 111 (0 each) | 146 + 792 + 1,268 = 2,206 | 127,684 | 1,298–1,855 / 721–1,769 | **One failure: R3 `reasoning_tokens_reported`.** Adaptive thinking reported 0 thinking tokens. All other checks passed, including streaming, structured output and standard terms. Not repeated, as instructed |
+
+- **Structured output:** valid on all four models (R2).
+- **Answer correctness** (informational, not a criterion): R3 was correct only on Sol. Luna, Haiku and Sonnet answered incorrectly or not in the requested form; Haiku used 126 and Sonnet 111 output tokens.
+- **Estimate accuracy:** reported input was 4–33 % of the byte-based estimate. The long prompt came to 5.9 bytes per token. The estimate is conservative, and `estimate_exceeded` never occurred.
+- **Structured-output input overhead:** on Anthropic models, R2 reported about 270 input tokens more than the visible content; on OpenAI about 60. Both stayed within the estimate.
+
+**Verification outcome against the Block 3.6 requirements:**
+
+| Requirement | Luna | Sol | Haiku | Sonnet |
+|---|---|---|---|---|
+| Streaming event order, usage normalization, structured output | Verified | Verified | Verified | Verified |
+| Reasoning or thinking setting honoured | Verified (off) | Verified (23 tokens) | Verified (disabled, 0) | **Unverified:** 0 thinking tokens reported. Adaptive thinking either did not occur or is not reported in usage, and this run cannot distinguish the two |
+| Thinking within `max_tokens`; long-thinking timeout fit | — | — | — | **Unverified** (no thinking observed) |
+| OpenAI explicit mode: no cache write or read on an eligible prompt | Verified (one identical pair; best-effort caveat) | Verified (same caveat) | — | — |
+| No cache usage; standard service terms (no flag) | Verified | Verified | Verified | Verified |
+| Reported input ≤ estimate; calculated ≤ reservation; settlement at the calculated cost | Verified | Verified | Verified | Verified |
+
+**Limitations of these results:**
+
+- **Single run:** each probe ran once. Nothing establishes stability or behaviour under load.
+- **Sonnet 5.5 thinking:** thinking within `max_tokens` and the long-thinking timeout fit stay unverified. The harness records only reported tokens, not stream activity events, so this run cannot show whether adaptive thinking ran uncounted. Resolving it needs a separately approved probe.
+- **Caching:** no cache tokens were seen on one identical pair per OpenAI model. OpenAI documents caching as best-effort, so this is consistent with explicit mode, not proof that caching cannot occur.
+- **Billing:** application-side costs are calculated from the registry's prices. They have not been reconciled with the providers' invoices or usage dashboards.
+- **Enablement:** no model is enabled. Setting `execution_enabled` and `inference_verified_on` remains a separate, reviewed catalog decision for each model.
+
+**Results review (2026-12-16).** The developer accepted the results for Luna, Sol and Haiku; Sonnet 5.5 is pending thinking verification.
+
+1. **How thinking can be observed** (SDK 2.18.0 types; official pages "Thinking" and "Steering thinking", read 2026-12-16):
+   - **Adaptive thinking decides per request whether to think:** "the model evaluates each request and determines whether to think and how much", and "No level guarantees a thinking block on every request". Effort is the main lever; Sonnet 5.5 runs at the provider default, `high`.
+   - **Thinking display:** `display` defaults to `omitted` on Sonnet 5.5. Thinking blocks still stream (`content_block_start` of type `thinking`, an empty `thinking_delta`, then a `signature_delta`); `redacted_thinking` is a separate block type.
+   - **Usage:** `usage.output_tokens_details.thinking_tokens` is reported on the final `message_delta`. It is optional in the SDK types (`Optional[OutputTokensDetails]`). `output_tokens` includes thinking, and `max_tokens` caps thinking and text combined.
+   - **Gap found:** the adapter turned an absent `thinking_tokens` into 0 and reduced thinking blocks to `ProviderActivity`, which the gateway does not pass on. The Sonnet R3 result (0 thinking tokens) therefore could not distinguish "no thinking" from "thinking not counted", and is not treated as evidence either way.
+   - **Fix (no content captured):** `AttemptOutcome.reasoning` (`ReasoningObservation`) now records the number of thinking blocks, redacted thinking blocks and signatures, and whether a thinking-token count was reported. It never holds thinking text or signatures. Five new adapter tests cover `omitted` and `summarized` display (the thinking text never reaches the outcome), a missing count, redacted blocks and no thinking. The harness records this metadata and, on reasoning probes, also requires `thinking_blocks_streamed` and `thinking_count_reported`.
+2. **Proposed targeted Sonnet thinking probe (R5; not executed, awaiting approval):**
+   - **Command:**
+
+     ```
+     uv run --locked python -m tools.inference_verification --execute --sonnet-thinking-probe --approved-limit-usd 0.05
+     ```
+
+     The probe is one provider request with retries off and the same isolation as the main run (synthetic demo principal, in-memory verification registry and policy, normal executor and ledger).
+   - **Request:**
+     - **Instructions:** "You are a verification assistant for an automated test. This task involves multistep reasoning. Think carefully before responding." This is the documented encouragement; the earlier "do not add anything else" wording is not used.
+     - **User message:** "Start at 7. Repeatedly apply: if the number is even, halve it; otherwise multiply it by 3 and add 1. Count the steps needed to reach 1. Multiply that count by the number of primes below 50, then subtract the sum of the digits of the product. Reply with only the final number."
+     - **Expected answer:** 234. It is recorded but is not a criterion.
+   - **Configuration:** output cap 4,096 (Sonnet's production private cap); first-delta timeout 60 s, idle 30 s, run deadline 120 s (private limits); effort is the provider default (production setting).
+   - **Acceptance:**
+     - completed with `end_turn`;
+     - at least one streamed thinking or redacted-thinking block;
+     - a thinking-token count reported and > 0;
+     - thinking ≤ output ≤ 4,096;
+     - first delta < 60 s, and no idle or deadline timeout;
+     - provider-reported usage, with no usage or accounting flags;
+     - calculated cost ≤ reservation.
+
+     If no thinking block is streamed, adaptive thinking did not occur on this request, and the requirement stays unverified with no automatic repeat. If blocks stream but no count is reported, the finding is recorded and thinking is still billed inside `output_tokens`.
+   - **Cost:** reserved worst case 42,826 micro-USD (USD 0.0428; 933 estimated input tokens at USD 2 per million plus 4,096 output tokens at USD 10 per million). Proposed limit USD 0.05; expected about USD 0.01–0.04, depending on thinking length.
+3. **Enablement prepared, not committed:**
+   - **Enabled:** the catalog now sets `execution_enabled: true` and `inference_verified_on: 2026-12-16` for `gpt-6-luna`, `gpt-6.2-sol` and `claude-haiku-5-5`. `REGISTRY_VERSION` is now `2026-12-16.1`.
+   - **Still disabled:** `claude-sonnet-5-5`, which keeps `inference_verified_on` unset.
+   - **Private data:** `private_data_approved` stays false for all four models. Every private grant is therefore refused (`provider_not_approved_for_data`); demo principals can use only Luna and Haiku. Sol is enabled but cannot run until private data is approved.
+   - **Not yet callable:** no endpoint calls the executor yet (Block 3.8).
+   - **Tests updated:** the registry, gateway, accounting, harness and admission tests now check the new catalog state, including Sonnet refused with `model_not_enabled` and Luna refused for private data.
+4. **Architecture knowledge:**
+   - **Decision record:** the Block 3.6 decisions are recorded as I1–I11 in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md#block-36-implementation-record-accepted-2026-12-16), each with problem, decision, rationale, guarantees, limitations and evidence. They cover quota versus budget, atomic reservation, lock order, transaction boundaries, the claim, idempotent settlement and reconciliation, conditional bounds and overrun, retry safety, cancellation, recovery, and the ledger versus usage records. The earlier ADR implementation note now links to that record instead of repeating it.
+   - **Linked documents:** Architecture §11.3 summarizes the decisions and links to the record; it also clarifies that the application, not the gateway, makes reservations. Security links the guarantees and limitations.
+   - **Closure check:** the Definition of Done (Engineering Standards §8, item 5) and the block execution protocol (Implementation Roadmap §9) now include a proportionate architecture knowledge check.
+
+**Verification after the review changes:** 1,081 unit and 287 PostgreSQL integration tests passed; ruff, mypy (105 files) and Import Linter (10 contracts) passed. No provider request.
+
+**Sonnet R5 thinking probe (approved; executed once 2026-12-16 10:42 UTC; evidence `.local/inference-verification/20261216T104244Z.json`; sanitized):**
+
+- **Budget:** the approved USD 0.05 was applied as an *additional* limit. The shared daily windows already held 12,287 micro-USD (`project_global` and `demo_global`), so the ledger limits were set to that prior amount plus 50,000. The harness's own check (charges this run plus the next worst case ≤ 50,000) applied as well.
+- **Run:** 1 provider request with retries disabled; no stop condition fired.
+- **Cost:** reserved 42,826; calculated, charged and settled 3,258 micro-USD (`provider_reported`).
+- **Ledger after the run:** 17 reservations, all settled at the provider-reported cost; 15,545 micro-USD settled in each shared window; no open reservation, overrun or rejection.
+
+| Criterion | Result |
+|---|---|
+| Completed with `end_turn`; provider-reported usage; no usage or accounting flags; no cache tokens | Pass |
+| First delta < 60 s; no idle or deadline timeout | Pass: first delta 763 ms, latency 2,259 ms |
+| Output ≤ 4,096 and thinking ≤ output; input ≤ estimate; calculated ≤ reservation | Pass: output 298, input 139 of 933 estimated, 3,258 of 42,826 |
+| Thinking-token count reported | **Reported**: `thinking_tokens` was present |
+| Thinking-token count > 0 | **Fail**: the reported count was **0** |
+| At least one thinking or redacted-thinking block streamed | **Fail**: **0** thinking blocks, 0 redacted blocks, 0 signatures |
+
+- **Interpretation:** this time the evidence is unambiguous. The count was reported and was zero, and no thinking block streamed, so **adaptive thinking did not occur** on this request. The answer was 461 characters of visible text with the wrong result; reasoning appeared in the visible output instead.
+- **Earlier R3 run:** that run lacked the new metadata, and its 0 remains inconclusive.
+- **Outcome:** R5 **failed**. Sonnet 5.5 stays `execution_enabled: false`, with no `inference_verified_on`. The request was not repeated, the criteria were not changed and the limit was not raised.
+- **Unresolved limitation:** with Sonnet's production configuration (thinking `adaptive`, provider-default effort `high`, no `display`), two synthetic multistep tasks produced no thinking. These three requirements stay **unverified**:
+  - thinking is counted within `max_tokens` 4,096 at runtime;
+  - long thinking fits the first-delta and idle timeouts;
+  - thinking blocks pass through the adapter at runtime (adapter tests cover them, but no live block has been observed).
+
+  The documentation says adaptive thinking may skip thinking at any effort, so a passing probe cannot be guaranteed with this configuration. Options for the developer's review, none taken:
+  1. accept Sonnet without observed thinking, relying on the documented `max_tokens` semantics and the tested adapter handling;
+  2. approve a probe at a higher effort or a changed thinking configuration (a production-setting decision);
+  3. keep Sonnet disabled.
+- **Block 3.6 closure** is on hold pending this review.
+
+**Closure (2026-12-16; developer decision: Option 3).**
+
+1. **R5 is valid evidence.** Adaptive thinking was not observed on that request. This is not classified as a provider or adapter defect, because nothing supports that.
+2. **Sonnet 5.5 is a disabled candidate.**
+   - **Configuration kept:** `execution_enabled: false`, `inference_verified_on` unset, `private_data_approved: false`. Thinking stays `adaptive` with the provider-default effort.
+   - **Registry:** Sonnet stays in the registry. Its enablement is revisited only when Model Routing (Block 3.7 onward) or Evaluations require it.
+3. **Approved enablement kept:** Luna, Sol and Haiku stay enabled with `inference_verified_on: 2026-12-16`. `private_data_approved` stays false for every model.
+4. **Sonnet 5.5 unresolved runtime requirements, by kind of evidence:**
+
+   | Requirement | Documented provider semantics (official pages, read 2026-12-16) | Automated test evidence | Observed live behaviour |
+   |---|---|---|---|
+   | `max_tokens` includes thinking | "a hard cap on total output … thinking and response text combined"; thinking is billed as output tokens | Adapter normalizes `output_tokens` (thinking included) and `thinking_tokens`; accounting prices output only once (Block 3.5) | **Not observed:** no thinking occurred (R3: 0 tokens, no block metadata recorded; R5: count reported as 0, no blocks) |
+   | Long thinking within the first-delta (60 s) and idle (30 s) timeouts | Thinking blocks stream (empty `thinking_delta` and `signature_delta` with display `omitted`); the SDK drops `ping` | Gateway tests: activity events reset the idle timer; adapter test: thinking keeps the stream alive | **Not observed:** first delta 721–1,769 ms, and no thinking |
+   | Thinking blocks pass through the adapter; metadata recorded without content | Block types `thinking` and `redacted_thinking`; `thinking_tokens` is optional in the SDK types | Five adapter tests (`ReasoningObservation`, display `omitted` and `summarized`, missing count, redacted, none) | **Not observed:** 0 blocks on R5 |
+   | Adaptive thinking honoured at the production setting | The model "determines whether to think and how much"; "No level guarantees a thinking block on every request" | Request shape test: `thinking: {"type": "adaptive"}` is sent | Two multistep requests: no thinking |
+
+   Everything else verified live for Sonnet 5.5 (R1, R2, R3, R5):
+   - streaming and event order, structured output, provider-reported usage;
+   - standard service terms and no cache usage;
+   - input within the estimate, cost within the reservation, settlement at the calculated cost.
+5. **Final inference verification totals:**
+   - **Requests:** 17 provider requests (16 in the main run, 1 for R5), one attempt each; no retries.
+   - **Cost:** 15,545 micro-USD (USD 0.015545) calculated and settled, of 339,108 reserved.
+   - **Ledger:** all 17 reservations `settled` / `provider_reported`; no outstanding reservations, overruns or budget rejections; 17 `finalization` usage records totalling 15,545.
+6. **Architecture knowledge check (Engineering Standards §8, item 5):** every material Block 3.6 decision is recorded as I1–I11 in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md#block-36-implementation-record-accepted-2026-12-16), each with problem, decision, rationale, guarantees, limitations and evidence. Architecture §11.3 and Security link to it. The model-enablement result is recorded in the ADR's catalog enablement section. The `ReasoningObservation` contract extension and the harness's additional-limit rule are implementation details recorded here; they are not separate architecture decisions.
+
+**Remaining limitations:**
+
+- **Live verification (2026-12-16):** each probe ran once. Sonnet 5.5's runtime thinking requirements are unresolved, and it stays disabled (accepted limitation; closure point 4).
+- **The worst-case reservation is conditional** on the input estimate, the output cap and standard service terms. Caching, input above the estimate or other anomalies can exceed it; they are booked as overruns.
+- **Not implemented yet:**
+  - runs, conversations, messages, the cancel flag, heartbeats, idempotency keys, the per-conversation and per-user concurrency limits (D11) and the SSE endpoint (Block 3.8);
+  - wiring of the executor, gateway and provider clients into the API composition root (Block 3.8);
+  - the lazy and startup recovery triggers (Block 3.8). `recover_stale` exists and is tested.
+- **Run deadline:** each run is fixed at admission on the application clock; the claim compares it with the database clock. Clock skew between the API host and PostgreSQL shortens or lengthens the effective deadline.
+- **No retention policy:** ledger windows, attempts and usage records have none yet (Stage 10).
+- **Remaining-budget snapshot:** it is lock-free and only for ranking (Block 3.7). The reservation stays authoritative.
+
+**Effort.** Elapsed and active effort: Not recorded (not measured).
+
 ## Open decisions and blockers
 
 ### Blockers
@@ -1858,7 +2207,7 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 
 ## Next implementation action
 
-1. Block 3.6 — Application Admission, Budget Reservation & Reconciliation (after the developer's go-ahead). All four models stay `execution_enabled: false` (no real provider call before Block 3.6); the Block 3.6 requirements are consolidated in [Block 3.4](#block-34--anthropic-adapter--normalization-parity) and extended in [Block 3.5](#block-35--token--cost-accounting).
+1. Retrospective Architecture Documentation Audit, led by ChatGPT and the developer. Block 3.7 — Model Router: Manual, Rule-Based, Budget-Aware starts only after the developer's go-ahead. The catalog has Luna, Sol and Haiku enabled and Sonnet 5.5 as a disabled candidate; `private_data_approved` is false for all four models, so private principals are refused until a provider's data handling is approved.
 
 Stage 3 plan accepted 2026-12-15. Completing Stage 2 is not a production deployment approval; trusted-proxy configuration, platform-level abuse protection, retention and production authentication configuration remain Stage 10 decisions.
 
@@ -1963,3 +2312,36 @@ Stages −1, 0, 1 and 2 are completed (Stage 1 on 2026-12-08, Stage 2 on 2026-12
 | 2026-12-15 | 1.76 | **Block 3.4 completed and accepted** (seven implementation decisions approved). Closure confirmations: message-based spend-limit detection documented as a heuristic; cancellation propagates and is not caught by the broad handlers (new real-SDK cancellation tests for both adapters, with a mutation check); partial usage never counts as provider-reported; Block 3.6 runtime verification requirements consolidated. 989 unit tests. All four models keep execution and private data disabled; no provider request. Active effort: Not recorded. Next: Block 3.5 after the developer's go-ahead. |
 | 2026-12-16 | 1.77 | **Block 3.5 — Token & Cost Accounting implemented, awaiting review** (not committed). `accounting.py`: conservative input estimate with per-provider framing allowances (8 per message, 512 per request), worst-case estimate for Block 3.6 reservations equal to the gateway bound, cost of normalized usage per category (tier from the total input, reasoning inside output, flagged cache usage at the highest input rate, exact sum rounded up once), attempt cost record with cost basis `provider_reported` / `estimated_unconfirmed` / `not_executed` and accounting flags. Registry: shared exact-amount helpers, `price_set_version`, `max_input_rate`, framing constants. Gateway revalidation requires the full estimate. Latest verified Git checkpoint updated to `b0c355e` (CI run 49634740383). 1,040 unit tests; 13 mutation checks caught; 8 import contracts; all four models stay disabled; no provider request. Active effort: Not recorded. |
 | 2026-12-16 | 1.78 | **Block 3.5 completed and accepted** (seven implementation decisions approved). Closure: contradictory execution evidence (`not_sent` with usage) can no longer yield a confirmed provider-reported charge or a zero, releasable one (defect fixed, `contradictory_evidence` flag, two regression tests, mutation check); the conditional worst-case reservation recorded as a limitation and Block 3.6 requirement. 1,042 unit tests. All four models keep execution and private data disabled; no provider request. Active effort: Not recorded. Next: Block 3.6 after the developer's go-ahead. |
+| 2026-12-16 | 1.79 | **Block 3.6 — Application Admission, Budget Reservation & Reconciliation implemented, awaiting review** (not committed). Identity budget ledger (atomic multi-scope reservation, idempotent settlement, release only for established non-execution, overrun booking, late reconciliation, `budget.exceeded` audit), session-anchored demo limits, Conversations module with `chat_attempts` and `ChatExecutor` (admission through gateway revalidation, database claim with the shared absolute deadline, finalization retried once, connection-failure retries with new attempts and reservations, shielded cancellation, bounded recovery), insert-only `llm_usage_records`, 19 validated `AIEL_LLM_*` settings, migration `3c7d9e1f5a20` with narrowed runtime privileges, two new Import Linter contracts (10). Controlled inference harness (`tools/inference_verification.py`, dry run by default) and procedure proposed: 20 synthetic requests, worst case USD 0.387, proposed limit USD 0.40; not executed. 1,075 unit and 285 integration tests; 10 mutation checks caught. Latest verified Git checkpoint updated to `346a05d` (CI run 49752185860). All four models stay disabled; no provider request. Active effort: Not recorded. |
+| 2026-12-16 | 1.80 | **Block 3.6 provisionally accepted; review points addressed.**
+- **Decision 7 clarified:** retries happen only for established connection failures, as new attempts, within the run deadline, bounded by `max_attempts`.
+- **Charging once:** finalization, recovery and late reconciliation charge an attempt once (regression test).
+- **Verification isolation:** the harness is synthetic-only (demo data class, in-memory verification registry and policy); no private-data approval and no production policy change.
+- **Limits:** 16 provider requests with retries disabled (`max_attempts=1`); the USD 0.40 limit is checked before each admission against charges, overruns included, and enforced by the ledger. The limit is documented as conditional, not a guarantee of the provider's invoice.
+- **Caching probe:** sized above OpenAI's 1,024-token minimum, with eligibility checked from the reported input. Thinking counts only from reported tokens.
+- **Environment:** keys present (booleans only); `contract:check` up to date with Node 24.23.0 from `.nvmrc`; development database backed up and upgraded to `3c7d9e1f5a20` with data preserved.
+- **Plan:** worst case USD 0.2963.
+- **Tests:** 1,075 unit and 287 integration tests.
+
+No provider request. |
+| 2026-12-16 | 1.81 | **Block 3.6 controlled inference verification executed** (approved; USD 0.40 application-side limit). 16 synthetic provider requests, one attempt each, retries disabled; no stop condition fired. Calculated and settled 12,287 micro-USD (USD 0.012287) of 296,282 reserved; ledger, usage records and evidence agree; no overrun or rejection. Luna, Sol and Haiku passed all checks. Sonnet 5.5 passed all checks except the reasoning evidence (R3 reported 0 thinking tokens), so its thinking requirements stay unverified; the probe was not repeated. Catalog unchanged: all four models disabled, private data not approved. |
+| 2026-12-16 | 1.82 | **Block 3.6 results review.**
+- **Thinking observability:** Anthropic thinking can be observed through streamed block metadata and the optional `thinking_tokens` count. The adapter collapsed both, so it now records `ReasoningObservation` (counts only, no content).
+- **Sonnet probe:** a single targeted thinking probe (R5, worst case USD 0.0428, proposed limit USD 0.05) is prepared and not executed.
+- **Enablement:** Luna, Sol and Haiku enabled with `inference_verified_on` 2026-12-16 (registry `2026-12-16.1`, uncommitted); Sonnet disabled; private data unapproved for all four.
+- **Documentation:** ADR-0009 implementation record I1–I11 added; Architecture §11.3 and Security link to it; an architecture knowledge check was added to the Definition of Done and the block protocol.
+- **Tests:** 1,081 unit and 287 integration tests.
+
+No provider request. |
+| 2026-12-16 | 1.83 | **Sonnet 5.5 R5 thinking probe executed once and failed** (approved; USD 0.05 additional limit, applied on top of the day's 12,287 micro-USD in the shared windows).
+- **Run:** 1 request, retries off; reserved 42,826, settled 3,258 micro-USD at the provider-reported cost.
+- **Result:** all criteria passed except thinking. The thinking-token count was reported as 0 and no thinking block streamed, so adaptive thinking did not occur.
+- **Catalog:** Sonnet stays disabled. Luna, Sol and Haiku stay enabled; private data unapproved for all four.
+- **Harness:** the approved limit is now additional to prior daily usage in the shared windows (unit test).
+
+Block 3.6 closure is on hold for review. |
+| 2026-12-16 | 1.84 | **Block 3.6 completed and accepted** (developer decision Option 3).
+- **Catalog:** Sonnet 5.5 stays a disabled candidate. The R5 result is accepted as valid evidence that adaptive thinking was not observed, not as a provider or adapter defect; its unresolved runtime requirements are recorded by kind of evidence (documented semantics, automated tests, live observation). Luna, Sol and Haiku enabled with `inference_verified_on` 2026-12-16; `private_data_approved` false for all four.
+- **Final verification totals:** 17 provider requests; 15,545 micro-USD calculated and settled; all reservations settled; no outstanding reservations, overruns or rejections.
+- **Documentation:** architecture knowledge check confirmed (ADR-0009 I1–I11 accepted; catalog enablement result recorded in ADR-0009).
+- **Next:** the Architecture Documentation Audit; Block 3.7 not started. |
