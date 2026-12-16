@@ -42,6 +42,8 @@ from app.infrastructure.llm import (
     TokenUsage,
     UsageBasis,
     UsageObserved,
+    estimate_input_tokens,
+    revalidate_grant,
     worst_case_cost_micro_usd,
 )
 from tests.support.llm import (
@@ -412,6 +414,23 @@ def test_estimate_must_cover_the_serialized_request() -> None:
     req = request()
     small = grant(gw._registry, estimated_input_tokens=req.serialized_size_bytes() - 1)
     assert refusal(gw, small, req) == "estimate_below_request"
+
+
+@pytest.mark.parametrize("key", [LUNA, SONNET])
+def test_estimate_must_include_the_framing_allowances(key: str) -> None:
+    # Block 3.5: the bytes alone are not enough; the grant's estimate must be at
+    # least the full admission estimate, framing included.
+    gw = gateway(FakeAdapter([completed()]))
+    req = request()
+    provider = gw._registry.get(key).spec.provider
+    full = estimate_input_tokens(req, provider)
+    assert full > req.serialized_size_bytes()
+    bytes_only = grant(
+        gw._registry, key, estimated_input_tokens=req.serialized_size_bytes()
+    )
+    assert refusal(gw, bytes_only, req) == "estimate_below_request"
+    exact = grant(gw._registry, key, estimated_input_tokens=full)
+    assert revalidate_grant(exact, req, gw._registry, NOW).key == key
 
 
 def test_context_check_uses_ninety_percent_of_the_window() -> None:

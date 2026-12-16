@@ -9,15 +9,19 @@ routing, admission or budget decision. Each entry keeps three parts apart:
 - ``ModelPolicy``: the application's own decisions for the model (execution and
   private-data gates, principal kinds, output caps, reasoning setting).
 
-Routing policies, execution grants, cost formulas and reservations belong to
-later blocks (3.3-3.7) and are not represented here.
+Routing policies, execution grants and reservations belong to other blocks
+(3.3-3.7) and are not represented here. The cost formulas over reported usage
+are in ``accounting`` (Block 3.5); they price with the exact-amount helpers
+below, so every amount in the package is computed and rounded the same way.
 
 Money: one USD per million tokens equals one micro-USD per token, so a token
 count times a rate is an amount in micro-USD. ``cost_micro_usd`` computes it
 with ``Decimal`` and rounds up to a whole micro-USD (ADR-0009 D2-D5); binary
 floating point is never used for prices or amounts. It prices one token
 category only: a request cost must not be the sum of independently rounded
-categories (see ``cost_micro_usd``; aggregation is Block 3.5).
+categories (see ``cost_micro_usd``). An attempt's cost is the exact sum of its
+categories (``exact_cost_micro_usd``, ``exact_sum``), rounded up once
+(``round_up_micro_usd``); see ``accounting``.
 
 The registry validates every entry when it is built and raises
 ``RegistryValidationError`` on the first violation (fail fast).
@@ -150,14 +154,26 @@ class PriceTier:
     cache_write_extended: Decimal
     output: Decimal
 
+    @property
+    def max_input_rate(self) -> Decimal:
+        """The most expensive input-category rate of this tier (ADR-0009 D2).
+
+        Cache usage reported while application caching is disabled is priced at
+        this rate rather than at its documented, cheaper category rate.
+        """
+        return max(
+            self.input, self.cached_input, self.cache_write, self.cache_write_extended
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class LongContextTier:
     """Rates that apply to the whole request above a prompt-size threshold.
 
     OpenAI: more than 272,000 input tokens. Anthropic Haiku 5.5: a prompt of
-    more than 100,000 tokens, counting cache reads and writes. Which usage
-    fields form the compared total is provider-specific (Block 3.5).
+    more than 100,000 tokens, counting cache reads and writes. For both
+    providers the compared total is the sum of all four input categories of
+    the normalized usage (``accounting``).
     """
 
     threshold_tokens: int
@@ -268,6 +284,49 @@ class ModelEntry:
             raise LookupError("no price set is effective on the requested date")
         return effective[-1]
 
+    def price_set_version(self, pricing_version: str) -> PriceSet:
+        """The price set with exactly this ``pricing_version``.
+
+        Reported usage is priced with the version recorded on the attempt's
+        grant, never with the set effective when the cost is calculated.
+        """
+        for price_set in self.price_sets:
+            if price_set.pricing_version == pricing_version:
+                return price_set
+        raise LookupError("unknown pricing version")
+
+
+@dataclass(frozen=True, slots=True)
+class FramingAllowance:
+    """Token allowances added to the byte estimate of a request (ADR-0009 D5).
+
+    ``per_message_tokens`` is added for every message, counting the
+    instructions as one; ``per_request_tokens`` once per request. Neither
+    provider documents the framing of the current models, so both values are
+    conservative heuristics, checked against reported input from Block 3.6
+    (``estimate_exceeded``).
+    """
+
+    per_request_tokens: int
+    per_message_tokens: int
+
+
+# Initial values (Block 3.5). Per message: role and message delimiters, which
+# take a few tokens per message in the formats the providers have published
+# for earlier models; 8 leaves at least double that. Per request: reply
+# priming plus provider-side preambles that are not documented for these APIs
+# (structured-output format, reasoning or thinking configuration); 512 tokens
+# is a heuristic allowance, not a documented size. Each costs well below one
+# US cent per attempt at the catalog's highest input rate.
+FRAMING_ALLOWANCES: Final[Mapping[Provider, FramingAllowance]] = MappingProxyType(
+    {
+        Provider.OPENAI: FramingAllowance(per_request_tokens=512, per_message_tokens=8),
+        Provider.ANTHROPIC: FramingAllowance(
+            per_request_tokens=512, per_message_tokens=8
+        ),
+    }
+)
+
 
 def model_key(provider: Provider, provider_model_id: str) -> str:
     return f"{provider.value}:{provider_model_id}"
@@ -292,10 +351,34 @@ def cost_micro_usd(tokens: int, usd_per_million_tokens: Decimal) -> int:
     rounded up once per attempt; conservative budget reservations (Block 3.6)
     are a separate, worst-case amount.
     """
+    return round_up_micro_usd(exact_cost_micro_usd(tokens, usd_per_million_tokens))
+
+
+def exact_cost_micro_usd(tokens: int, usd_per_million_tokens: Decimal) -> Decimal:
+    """Exact cost of ``tokens`` at one rate, in micro-USD, without rounding.
+
+    Any rounding inside the ``Decimal`` context raises instead of losing
+    precision. Combine with ``exact_sum`` and round once with
+    ``round_up_micro_usd``.
+    """
     if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
         raise ValueError("tokens must be a non-negative integer")
     _check_rate(usd_per_million_tokens, "rate")
-    amount = _MONEY_CONTEXT.multiply(Decimal(tokens), usd_per_million_tokens)
+    return _MONEY_CONTEXT.multiply(Decimal(tokens), usd_per_million_tokens)
+
+
+def exact_sum(amounts: Iterable[Decimal]) -> Decimal:
+    """Exact sum of exact amounts; rounding inside the context raises."""
+    total = Decimal(0)
+    for amount in amounts:
+        total = _MONEY_CONTEXT.add(total, amount)
+    return total
+
+
+def round_up_micro_usd(amount: Decimal) -> int:
+    """Round an exact, non-negative amount up to a whole micro-USD (once)."""
+    if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
+        raise ValueError("amount must be a finite, non-negative Decimal")
     return int(amount.to_integral_value(rounding=ROUND_CEILING))
 
 
@@ -310,7 +393,7 @@ def worst_case_cost_micro_usd(
     prompt caching is disabled (D19), so no cache-write rate applies; a cache
     field reported anyway is flagged in the normalized usage. This is the bound
     the gateway checks against a grant's reservation; it is not a calculated
-    cost from reported usage (Block 3.5).
+    cost from reported usage (``accounting.price_usage``).
     """
     for name, value in (
         ("input_tokens", input_tokens),
@@ -319,11 +402,14 @@ def worst_case_cost_micro_usd(
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise ValueError(f"{name} must be a non-negative integer")
     rates = price_set.tier_for(input_tokens)
-    amount = _MONEY_CONTEXT.add(
-        _MONEY_CONTEXT.multiply(Decimal(input_tokens), rates.input),
-        _MONEY_CONTEXT.multiply(Decimal(max_output_tokens), rates.output),
+    return round_up_micro_usd(
+        exact_sum(
+            (
+                exact_cost_micro_usd(input_tokens, rates.input),
+                exact_cost_micro_usd(max_output_tokens, rates.output),
+            )
+        )
     )
-    return int(amount.to_integral_value(rounding=ROUND_CEILING))
 
 
 class ModelRegistry:

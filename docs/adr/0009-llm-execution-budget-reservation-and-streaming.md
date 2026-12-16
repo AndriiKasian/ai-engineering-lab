@@ -265,6 +265,8 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
 
 ### D2–D5 — Registry, pricing, money and token estimation (accepted; mechanisms proposed)
 
+**Implementation note (Block 3.5, accepted 2026-12-16):** `app/infrastructure/llm/accounting.py` implements the cost formulas below on the normalized `TokenUsage` (tier from the total of the four input categories; reasoning inside output; flagged cache usage at the tier's highest input rate; exact sum rounded up once per attempt), the input estimate with the framing allowances (8 tokens per message, 512 per request, both providers), the worst-case estimate for reservations and the attempt cost record with its cost basis (`provider_reported`, `estimated_unconfirmed`, `not_executed`). Final usage flagged `inconsistent_totals`, `unknown_fields` or `unexpected_service_terms` is charged as estimated at the higher of the reserved and calculated amounts, as is any usage reported with `not_sent` evidence (contradictory). The worst-case reservation is conditional on the input estimate, the output cap and standard service terms; anomalies beyond it are overruns under D7 ([Project Status](../PROJECT_STATUS.md#block-35--token--cost-accounting)).
+
 - **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). **Implemented in Block 3.2** (`registry.py`, `catalog.py`; [Project Status](../PROJECT_STATUS.md#block-32--model-registry--pricing)). The registry is validated when it is built, so it fails fast on first import. The entry parts are kept apart: provider facts, price sets, data handling and application policy. Routing policies are added in Block 3.7. Each model entry records:
   - provider and exact model ID;
   - capabilities (streaming, structured output; tool calling recorded as unused in chat);
@@ -299,7 +301,7 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
     - every history message and the user message;
     - the structured-output schema, serialized as JSON, when one is requested;
     - any other request-level instructions.
-  - **Framing overhead:** a per-message framing allowance and a per-request overhead are added. Both are registry constants per provider; initial values are set and justified in Block 3.5.
+  - **Framing overhead:** a per-message framing allowance and a per-request overhead are added. Both are registry constants per provider; initial values are set and justified in Block 3.5: 8 tokens per message (instructions counted as one) and 512 tokens per request for both providers, heuristics checked against reported input in Block 3.6.
   - **Limits:** the provider's own output limit and the application cap both apply, and the smaller one wins.
   - **Why bytes:** for byte-level BPE tokenizers a token covers at least one byte, so bytes usually overestimate tokens. Neither provider publishes the current models' tokenizers, and tiktoken 0.14.0 maps no `gpt-6*` model. The estimate is therefore a **conservative heuristic, not a guaranteed upper bound**. Neither tiktoken counts nor this estimate are exact provider token counts.
   - **When the estimate is wrong:** if provider-reported input exceeds the estimate, the attempt is flagged `estimate_exceeded` and the overrun rules (D6–D7) apply.

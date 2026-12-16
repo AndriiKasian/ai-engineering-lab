@@ -25,6 +25,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from app.infrastructure.llm.accounting import estimate_input_tokens
 from app.infrastructure.llm.contracts import (
     DATA_CLASS_FOR_PRINCIPAL,
     AdapterEvent,
@@ -179,7 +180,7 @@ def revalidate_grant(
 
     if grant.max_output_tokens > min(cap, spec.max_output_tokens):
         raise GatewayRefusalError(RefusalCode.OUTPUT_LIMIT_EXCEEDED)
-    if request.serialized_size_bytes() > grant.estimated_input_tokens:
+    if estimate_input_tokens(request, spec.provider) > grant.estimated_input_tokens:
         raise GatewayRefusalError(RefusalCode.ESTIMATE_BELOW_REQUEST)
     if grant.estimated_input_tokens > spec.max_input_tokens or (
         (grant.estimated_input_tokens + grant.max_output_tokens) * _CONTEXT_DENOMINATOR

@@ -4,10 +4,25 @@ From Block 3.2: the typed, static Model Registry. It describes models and their
 dated prices. From Block 3.3: the provider-independent gateway contract
 (``contracts``), the LLM Gateway with pure grant revalidation (``gateway``) and
 the OpenAI adapter (``openai_adapter``). From Block 3.4: the Anthropic adapter
-(``anthropic_adapter``). Nothing here decides routing, quota or budget; the
-Model Router follows in Block 3.7. This package imports nothing from ``app.modules``.
+(``anthropic_adapter``). From Block 3.5: token and cost accounting
+(``accounting``). Nothing here decides routing, quota or budget; the Model
+Router follows in Block 3.7. This package imports nothing from ``app.modules``.
 """
 
+from app.infrastructure.llm.accounting import (
+    PRICING_UNCERTAIN_FLAGS,
+    AccountingFlag,
+    AttemptCostRecord,
+    AttemptEstimate,
+    CostBasis,
+    CostCategory,
+    CostLine,
+    UsageCost,
+    account_attempt,
+    estimate_attempt,
+    estimate_input_tokens,
+    price_usage,
+)
 from app.infrastructure.llm.anthropic_adapter import (
     AmbientConfigurationError,
     AnthropicAdapter,
@@ -43,9 +58,11 @@ from app.infrastructure.llm.contracts import (
 from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter, revalidate_grant
 from app.infrastructure.llm.openai_adapter import OpenAIAdapter, create_openai_client
 from app.infrastructure.llm.registry import (
+    FRAMING_ALLOWANCES,
     Capabilities,
     CapabilityStatus,
     DataHandling,
+    FramingAllowance,
     LongContextTier,
     ModelEntry,
     ModelPolicy,
@@ -62,25 +79,37 @@ from app.infrastructure.llm.registry import (
     ThinkingMode,
     UnknownModelError,
     cost_micro_usd,
+    exact_cost_micro_usd,
+    exact_sum,
     model_key,
+    round_up_micro_usd,
     worst_case_cost_micro_usd,
 )
 
 __all__ = [
+    "FRAMING_ALLOWANCES",
     "MODEL_REGISTRY",
+    "PRICING_UNCERTAIN_FLAGS",
     "REGISTRY_VERSION",
+    "AccountingFlag",
     "AdapterEvent",
     "AmbientConfigurationError",
     "AnthropicAdapter",
+    "AttemptCostRecord",
+    "AttemptEstimate",
     "AttemptFinished",
     "AttemptOutcome",
     "AttemptTimeouts",
     "Capabilities",
     "CapabilityStatus",
+    "CostBasis",
+    "CostCategory",
+    "CostLine",
     "DataClass",
     "DataHandling",
     "ExecutionEvidence",
     "ExecutionGrant",
+    "FramingAllowance",
     "GatewayEvent",
     "GatewayRefusalError",
     "LLMGateway",
@@ -114,12 +143,20 @@ __all__ = [
     "TokenUsage",
     "UnknownModelError",
     "UsageBasis",
+    "UsageCost",
     "UsageFlag",
     "UsageObserved",
+    "account_attempt",
     "cost_micro_usd",
     "create_anthropic_client",
     "create_openai_client",
+    "estimate_attempt",
+    "estimate_input_tokens",
+    "exact_cost_micro_usd",
+    "exact_sum",
     "model_key",
+    "price_usage",
     "revalidate_grant",
+    "round_up_micro_usd",
     "worst_case_cost_micro_usd",
 ]
