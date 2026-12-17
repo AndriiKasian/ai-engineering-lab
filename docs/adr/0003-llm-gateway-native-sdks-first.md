@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Decision status | Accepted |
-| Document status | Approved (Stage 0, Block 0.3) |
+| Decision status | Accepted; **superseded in part by [ADR-0009](0009-llm-execution-budget-reservation-and-streaming.md) D1/D8** — where budgets and retries are enforced (annotated in Rationale) |
+| Document status | Approved (Stage 0, Block 0.3); supersession annotation added in the architecture documentation audit (2026-12-17), decision text unchanged |
 | Date | 2026-12-02 |
 | Related | [Architecture §9](../ARCHITECTURE.md#9-ai-architecture) · [Tech Stack §5](../TECH_STACK.md#5-llm-and-embeddings) · [Tech Stack §8](../TECH_STACK.md#8-agents-and-mcp) |
 
@@ -27,7 +27,7 @@ The system uses OpenAI first and Anthropic second, and must compare providers, m
 
 ## Rationale and trade-offs
 
-- A small gateway centralizes normalized errors and usage, timeouts, bounded retries and budgets, which makes provider comparison and cost reporting consistent.
+- A small gateway centralizes normalized errors and usage, timeouts, bounded retries and budgets, which makes provider comparison and cost reporting consistent. *(Superseded in part by [ADR-0009](0009-llm-execution-budget-reservation-and-streaming.md) D1/D8: the gateway still centralizes normalized errors and usage, timeouts and the deadline, and checks the reserved amount on an execution grant; budget reservation, settlement and retries are performed by the calling application use case. The native-SDK-first decision is unchanged.)*
 - Native-first sequencing makes the later framework comparison meaningful and keeps critical behavior explainable.
 - Trade-offs: the project maintains its own thin abstraction; some provider-specific features may need explicit extension points. Frameworks may duplicate some gateway responsibilities; their adoption must not bypass gateway usage capture or budget checks.
 

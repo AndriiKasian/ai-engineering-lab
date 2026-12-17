@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Decision status | Accepted (2026-12-15, Block 3.1 closure) |
-| Document status | Accepted by the developer at Block 3.1 closure (2026-12-15), with the final refinements incorporated below. Provider accounts were configured and credentials verified by Models API listing only; actual inference is verified in Block 3.6. Items marked **proposed** describe mechanisms whose details are confirmed in the implementing block; the decisions themselves are accepted |
+| Document status | Accepted by the developer at Block 3.1 closure (2026-12-15), with the final refinements incorporated below. Provider accounts were configured and credentials verified by Models API listing only; actual inference is verified in Block 3.6. Items marked **proposed** describe mechanisms whose details are confirmed in the implementing block; the decisions themselves are accepted. Implementation notes and the Block 3.6 implementation record (I1–I14) record what was built; the D14 cancellation clarification and records I12–I14 were added in the architecture documentation audit (2026-12-17) without changing a decision. This ADR supersedes in part [ADR-0003](0003-llm-gateway-native-sdks-first.md) and [ADR-0006](0006-model-registry-and-routing.md) (gateway budget reservation, reconciliation and retries; D1, D8) |
 | Date | 2026-12-15 |
 | Related | [ADR-0003](0003-llm-gateway-native-sdks-first.md) · [ADR-0006](0006-model-registry-and-routing.md) · [ADR-0008](0008-auth0-managed-identity-provider.md) · [Architecture §6.3–6.5](../ARCHITECTURE.md#63-sse-event-contracts-approved-event-set), [§9.5](../ARCHITECTURE.md#95-model-selection-and-routing), [§11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Security T05, T18–T20, T24, T30–T32](../SECURITY.md#8-threats-controls-and-verification) · [Tech Stack §5](../TECH_STACK.md#5-llm-and-embeddings) |
 
@@ -229,7 +229,7 @@ The pages below were re-read on 2026-12-15 after the developer configured the ac
 | `app/infrastructure/llm/` | Model Registry, routing mechanisms, LLM Gateway and provider adapters. It decides no user-specific quota or budget |
 | Application-level authorization (Conversations, using Identity's principal) | Which routing policies and models a principal may use. This is expressed as registry allowlists by principal kind, evaluated by the use case |
 
-**Execution grant.** The narrow contract that binds an attempt to the approved model, its execution parameters and a valid reservation. **Proposed fields:**
+**Execution grant.** The narrow contract that binds an attempt to the approved model, its execution parameters and a valid reservation. **Fields** (proposed in Block 3.1; implemented as `ExecutionGrant` in `app/infrastructure/llm/contracts.py`, which also carries the registry model key and the claim time):
 - `attempt_id`, `reservation_id`, `reserved_micro_usd`;
 - `provider`, `model_id`, registry and pricing version;
 - `max_output_tokens`, `estimated_input_tokens`, reasoning or effort setting, optional structured-output schema reference;
@@ -494,6 +494,17 @@ Every other transition is refused.
 - **Cancel checks are short database operations (accepted refinement):** each check takes a pooled connection, runs one read of the cancel flag outside any explicit transaction, and returns the connection immediately. No connection or transaction is held while the provider executes. Checks run at most once per second per active run, so a cancel is detected about 1 second after it is requested (plus query time). It then closes the provider stream and finalizes `cancelled` with the usage observed so far, settled as estimated unless final usage was received.
 - **Disconnect:** a client disconnect cancels the request task. Finalization runs in a shielded scope and persists `cancelled` (`client_disconnected`).
 - **No proof of stopped billing:** closing the provider stream is never presented as proof that remote execution or billing stopped (neither provider documents it).
+- **Clarification (architecture documentation audit, 2026-12-17; no change to the decision):** D14 is canonical for Stage 3 request-task execution. Five concepts are kept apart:
+
+  | Concept | What it does and does not mean |
+  |---|---|
+  | Explicit cancellation | `POST …/cancel` records `cancel_requested_at` (idempotent `202`). The executing task checks the flag on every provider event and on a 1-second timer, so a cancel is detected about one second after it is requested, plus database query time; it then finalizes `cancelled` |
+  | Own-stream disconnect | The client closes the run's own event stream, which cancels the request task that executes the run. Shielded finalization persists `cancelled (client_disconnected)` where applicable. It never overwrites an already committed terminal state: the conditional transition of D9 decides races between cancellation, completion and failure. Aborting another request, such as a status read, cancels nothing |
+  | Local task cancellation | Stops the work the application controls and closes the provider stream |
+  | Provider-side cancellation | Not established by either; disconnect does not prove that the provider stopped processing or billing |
+  | Financial settlement | Independent of the run outcome: an interrupted attempt is settled as possibly executed (I9), never released |
+
+  Authoritative persisted state, the race semantics, `incomplete` partial output and the absence of event replay are unchanged. This is accepted design: persisted runs, the chat endpoints and SSE are implemented in Block 3.8. Block 3.6 implemented only the attempt-level settlement of interrupted attempts.
 - **Deadlines (accepted refinement):**
   - **Fixed at admission:** each run stores `deadline_at = admitted_at + total run deadline` (D8: 120 s private, 60 s demo). Each attempt stores its own deadline, which is no later than the run's.
   - **Enforced by the executor:** the executing task enforces the deadline with an asyncio timeout. When it fires, the task closes the provider stream and finalizes the run as `failed` (`deadline_exceeded`).
@@ -521,8 +532,25 @@ Every other transition is refused.
 **Enablement result (Block 3.6 closure, 2026-12-16):**
 
 - **Enabled:** `gpt-6-luna`, `gpt-6.2-sol` and `claude-haiku-5-5` passed the controlled inference verification and are enabled with `inference_verified_on: 2026-12-16`.
-- **Disabled candidate:** `claude-sonnet-5-5`. Its production adaptive-thinking configuration produced no thinking on two synthetic multistep requests; on R5, a thinking-token count of 0 was reported and no thinking block streamed. Its runtime thinking requirements are therefore unresolved. It stays in the registry and is revisited only when Model Routing or Evaluations require it.
+- **Disabled candidate:** `claude-sonnet-5-5`. Its production adaptive-thinking configuration was probed twice with synthetic multistep requests. R3 was inconclusive: it reported 0 thinking tokens, but block metadata was not yet recorded, so it could not show whether thinking occurred. R5 observed zero thinking tokens, zero thinking blocks, zero redacted blocks and zero signatures, so adaptive thinking did not occur on that request. Its runtime thinking requirements are therefore unresolved, and it stays disabled. It stays in the registry and is revisited only when Model Routing or Evaluations require it.
 - **Private data:** `private_data_approved` stays false for every model.
+- **Four separate properties:**
+  - **execution enablement**: registry `execution_enabled`, set only with a recorded `inference_verified_on`;
+  - **principal eligibility**: allowed principal kinds per model; the demo allowlist is `gpt-6-luna` and `claude-haiku-5-5`;
+  - **private-data approval**: `private_data_approved`, false for all, so private principals are refused;
+  - **API availability**: none until the chat endpoints exist (Block 3.8).
+
+  An enabled model is therefore not yet usable through the product.
+- **Verification evidence (final, accepted at closure):**
+  - 17 provider requests: 16 in the main run and one Sonnet R5 probe, each one attempt, no retries;
+  - 339,108 micro-USD reserved; 15,545 micro-USD calculated and settled (about 4.58 % of the reserved worst case);
+  - all reservations settled with provider-reported usage; no outstanding reservation, overrun or budget rejection.
+
+  Calculated cost is the application's estimate from provider-reported usage and registry prices, not a provider invoice.
+- **Sonnet 5.5 evidence:** the R3 result (0 thinking tokens) is inconclusive, because block metadata was not yet recorded. R5 observed zero thinking tokens, zero thinking blocks, zero redacted blocks and zero signatures, so adaptive thinking did not occur on that request.
+  - This is not classified as a provider or adapter defect.
+  - Three requirements stay unverified: thinking counted within `max_tokens`, long thinking within the first-delta and idle timeouts, and thinking blocks passing through the adapter at runtime.
+  - The accepted decision is to keep Sonnet 5.5 disabled (I13).
 
 Details: [Project Status](../PROJECT_STATUS.md#block-36--application-admission-budget-reservation--reconciliation).
 
@@ -661,13 +689,20 @@ Each material decision of Block 3.6 below records the problem, the decision, the
 - **Rationale:** D7 forbids absorbing or dropping real cost. Counting the overrun blocks further unaffordable admission until the window ends.
 - **Guarantees:** recorded spend is never lowered to fit a reservation, and an overrun blocks further admission in its windows.
 - **Limitations:** one attempt can exceed its reservation, and therefore a window limit. Application-side limits cannot guarantee the provider's invoice; the provider-side spend limits are the outer layer.
-- **Evidence:** `test_overrun_is_charged_in_full_and_blocks_further_admission`. Mutation check: dropping the overrun is caught. Live run: no overrun, and calculated cost was 4.1 % of the reserved worst case (Project Status).
+- **Evidence:** `test_overrun_is_charged_in_full_and_blocks_further_admission`. Mutation check: dropping the overrun is caught. Live verification: no overrun. Final totals over 17 provider requests: 15,545 micro-USD calculated and settled of 339,108 reserved (about 4.58 %); the 4.1 % reported after the first 16-request run is historical (Project Status).
 
 **I8 — Retry safety**
 
 - **Problem:** retrying an attempt that may have reached the provider can bill twice.
 - **Decision:** retry only after `provider_connection_failed`, which requires transport evidence that no request bytes were sent, a `not_executed` cost basis and no delivered delta. Each retry is a new attempt with its own admission checks, reservation and claim, within the same run deadline, with no new quota unit and no model change. Retries are immediate (no backoff) and bounded by `max_attempts` (3 in the application; 1 in the controlled verification).
-- **Rationale:** D8 allows retries only on established non-execution.
+- **Implemented predicate** (`ChatExecutor`, `app/modules/conversations/execution.py`): a further attempt is admitted only when all of these hold:
+  - the finalized attempt's cost basis is `not_executed`;
+  - its error code is `provider_connection_failed`;
+  - no delta was delivered;
+  - the attempt number is below `max_attempts`.
+
+  The adapters assign `provider_connection_failed` only to a connection-establishment failure (`httpx2.ConnectError` or `httpx2.ConnectTimeout` beneath the SDK's connection error). A connect timeout before any byte was sent is therefore retryable; read timeouts, rate limits, 5xx responses and failures after sending are not. The new attempt keeps the run's deadline and can only be claimed while `deadline_at > now()`. It is admitted, reserved, claimed and accounted separately, without a new quota unit.
+- **Rationale:** D8 allows retries only on established non-execution. General retry guidance (Engineering Standards §3.5) is broader; this LLM-specific policy is stricter.
 - **Guarantees:** no retry of a possibly executed attempt; at most `max_attempts` provider requests per run.
 - **Limitations:** immediate retries do not help with longer outages. Spend-limit and other rejections are never retried.
 - **Evidence:** `test_connect_failures_are_retried_…` (real OpenAI SDK), `test_retries_stop_after_three_attempts`, `test_only_connection_failures_are_retried`, `test_possibly_executed_failures_are_not_retried_…` and `test_max_attempts_one_disables_retries`. Mutation checks: retrying any not-executed failure, and consuming quota on retries, are caught.
@@ -705,6 +740,59 @@ Each material decision of Block 3.6 below records the problem, the decision, the
 - **Guarantees:** balances come from the ledger alone; several records for one attempt never imply several charges.
 - **Limitations:** insert-only for the runtime role is not immutability against the table owner. There is no retention policy yet (Stage 10).
 - **Evidence:** `test_tables_owner_and_runtime_privileges`, `test_runtime_role_cannot_rewrite_the_ledger_or_read_usage` and the charge-once test.
+
+**I12 — Controlled live inference verification harness**
+
+- **Problem:** enabling a model requires observed runtime behaviour: event order, usage, structured output, reasoning and caching. That needs real paid calls before the Router (3.7) and the chat runs (3.8) exist, without opening any production path or private-data approval.
+- **Decision:**
+  - **Location:** `apps/api/tools/inference_verification.py`, outside the `app` package and not importable by the application. It is a dry run unless explicitly executed with an approved limit.
+  - **Execution path:** it executes through the normal `ChatExecutor`, gateway and ledger against the development database.
+  - **Synthetic isolation:** every request runs as a synthetic demo principal (data class `demo`), in an in-memory registry copy that enables only the selected models for that run. No catalog entry, production policy or setting changes, and the gateway still enforces the data-class rule.
+  - **Bounds:**
+    - a request cap with retries disabled (`max_attempts=1`);
+    - an additional verification allowance: before every admission, the harness stops unless this run's charges so far (overruns included) plus the next worst-case reservation fit the approved amount;
+    - stop conditions defined before execution.
+- **Rationale:** real behaviour can only be observed live, and running through the real execution path verifies it as well. Isolation keeps a verification run from changing what the product may execute.
+- **Guarantees:** the harness cannot enable a model or approve private data for the application, and it cannot send private data. Its admissions pass the same ledger checks as any attempt.
+- **Limitations:**
+  - It is a verification tool, not a production budget layer (I14).
+  - Its allowance counts only the current run's charges, while the shared ledger windows also hold earlier spending that day, so the ledger limits were set to the prior amount plus the allowance.
+  - A single attempt can still be charged above its reservation, and the provider invoice is outside its control.
+  - A passing probe shows behaviour on the tested requests only.
+- **Evidence:** the final totals in [Model catalog enablement](#model-catalog-enablement-accepted-provisionally); harness and admission tests (one connect failure gives exactly one provider request with `max_attempts=1`); the procedure and evidence summary in [Project Status](../PROJECT_STATUS.md#block-36--application-admission-budget-reservation--reconciliation).
+
+**I13 — Reasoning observability without content**
+
+- **Problem:** a missing or zero thinking-token count cannot distinguish "no thinking" from "thinking not reported". On Claude Sonnet 5.5, thinking text is omitted by default while the blocks still stream, and the adapter had reduced thinking blocks to activity events. The first Sonnet result (R3) was therefore inconclusive.
+- **Decision:**
+  - `AttemptOutcome.reasoning` (`ReasoningObservation` in `contracts.py`) records the number of thinking blocks, redacted thinking blocks and signatures, and whether a thinking-token count was reported at all.
+  - It never holds thinking text or signature values.
+  - A missing count is not turned into zero.
+  - Sonnet 5.5, whose thinking cannot be disabled, stays a disabled candidate while its thinking requirements are unobserved (developer decision at Block 3.6 closure).
+- **Rationale:** enablement decisions need evidence that separates absence from non-reporting, and reasoning content must stay out of storage (D15).
+- **Guarantees:** reasoning evidence is metadata only, and an unreported count is recorded as unreported.
+- **Limitations:**
+  - Adaptive thinking decides per request whether to think, so a probe cannot force a thinking block at the production setting.
+  - The three Sonnet 5.5 runtime requirements stay unverified (see the enablement result).
+- **Evidence:** adapter tests (display `omitted` and `summarized`, missing count, redacted block, no thinking); the R5 probe (zero count, blocks and signatures); Sonnet 5.5 disabled by developer decision at closure.
+
+**I14 — Layered spending protection**
+
+- **Problem:** application estimates cannot bound the provider's invoice, and verification runs spend real money.
+- **Decision:** three layers with different owners and semantics:
+
+  | Layer | Owner | What it enforces |
+  |---|---|---|
+  | Application ledger (D6–D7, I2, I7) | Identity, for every attempt | The only product-enforced spending limit, per scope window, on open reservations plus settled charges. Overruns block further admission |
+  | Verification allowance (I12) | The harness only, per run | The run's charges plus the next worst case fit the approved amount; checked in addition to the ledger. Not part of the product |
+  | Provider spend controls | Developer account configuration | Project, key, organization and workspace limits with the provider's own enforcement, granularity and propagation delay |
+- **Rationale:** each layer covers a failure the others cannot. The ledger covers concurrency and per-scope limits; the allowance covers bounded experiments; the provider controls cover application defects and leaked keys.
+- **Guarantees:** concurrent admission never exceeds the ledger's configured limits. Provider controls cap provider-side spend within their own semantics.
+- **Limitations:**
+  - None of the layers is an exact invoice guarantee.
+  - Provider spend-limit rejections are classified `provider_spend_blocked` and settled conservatively (D8); detection of some provider spend-limit messages is a documented heuristic.
+  - Account identifiers and limit amounts are configuration, recorded only in Project Status.
+- **Evidence:** the ledger tests of I2 and I7; the provider account configuration recorded in [Project Status](../PROJECT_STATUS.md#block-31--provider-verification--llm-execution-design).
 
 ## Alternatives considered
 

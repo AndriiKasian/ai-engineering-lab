@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for what the project is, what it must achieve and what is in and out of scope |
 | Status | Approved (Stage 0, Block 0.1; §11 and documentation table updated and approved in Block 0.2; Automatic Model Routing scope approved 2026-12-05) |
-| Version | 1.2 |
-| Last updated | 2026-12-14 (professional direction and delivery target recorded in §1; scope-introduction rule in §13). Previous: 2026-12-05 (Automatic Model Routing added as P0 and clarified on acceptance: §5.11, §11, §12, §13, §14, §15) |
+| Version | 1.3 |
+| Last updated | 2026-12-17 (§11 enforcement status, §13 documentation table and §15 decision status updated after the architecture documentation audit; no scope change). Previous: 2026-12-14 (professional direction and delivery target recorded in §1; scope-introduction rule in §13). Earlier: 2026-12-05 (Automatic Model Routing added as P0 and clarified on acceptance: §5.11, §11, §12, §13, §14, §15) |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) |
 | Related | [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) |
 
@@ -93,7 +93,7 @@ The **Security Lab** may be a subsection of Evaluations rather than a fifth navi
 - Persist conversations and messages.
 - Stream responses with cancellation.
 - Display source references and usage.
-- A small LLM Gateway isolates provider SDKs, normalizes errors and usage, and supports messages, structured outputs, tool calls, streaming, model configuration, timeouts, bounded retries and budgets.
+- A small LLM Gateway isolates provider SDKs, normalizes errors and usage, and supports messages, structured outputs, tool calls, streaming, model configuration, timeouts, bounded retries and budgets. Budget reservation, settlement and retries are performed by the calling application around the gateway ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D1, D8).
 - A separate embedding provider contract.
 - OpenAI is the first provider; Anthropic is the second. Both are required for completion.
 - Capture model, input/output tokens, latency, success and estimated cost; distinguish measured from estimated values.
@@ -259,7 +259,7 @@ This section is a concise summary of approved architectural constraints. Detaile
   - `features` must not depend on `app`.
   - Cross-module access must go through public module APIs.
   - Circular dependencies and prohibited deep imports are not allowed.
-  - Boundaries are enforced through automated checks in CI.
+  - Boundaries are enforced through automated checks in CI. The `shared` rules, the API and contract entry points and network access are automated today; the `features` rules are enforced by review until Block 3.9, which adds their automated checks ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)).
 - **Repository:** monorepo with `apps/web`, `apps/api`, `packages/api-contract`, `evaluations`, `infra`, `scripts`, `docs`, `.claude`, `.github/workflows`; folders created as needed; `corepack pnpm` for JavaScript, `uv` for Python.
 - **Contracts:** FastAPI/Pydantic → OpenAPI → generated TypeScript package; separately typed SSE events.
 - **Data:** PostgreSQL for relational data, pgvector and full-text search; object storage for original files.
@@ -328,8 +328,8 @@ Approved repository documentation overrides chat memory; conflicts are resolved 
 | [`docs/TECH_STACK.md`](TECH_STACK.md) | Approved |
 | [`docs/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Approved |
 | [`docs/SECURITY.md`](SECURITY.md) | Approved |
-| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0006 approved; ADR-0007 approved |
-| [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates, run tooling; baseline tasks TB-001 to TB-003 frozen and executed once each with recorded results (see the [benchmark index](benchmarks/README.md)); no optimized runs or comparisons yet |
+| [`docs/adr/`](adr/README.md) | Index and ADR-0001 to ADR-0009 approved; ADR-0003 and ADR-0006 superseded in part by ADR-0009; [Decision Index](adr/DECISION_INDEX.md) |
+| [`docs/benchmarks/`](benchmarks/README.md) | Approved: index, baseline configuration, benchmark protocol, task and result templates, run tooling; baseline tasks TB-001 to TB-005 frozen and executed once each with recorded results (see the [benchmark index](benchmarks/README.md)); no optimized runs or comparisons yet |
 | Root `README.md`, `CLAUDE.md` | [`README.md`](../README.md) approved for the current documentation stage (Block 0.5); portfolio README in Stage 10; [`CLAUDE.md`](../CLAUDE.md) approved as the minimal Track B baseline |
 
 Planned ADR topics: modular monolith, monorepo, frontend/backend boundaries, storage/jobs/versioning, LLM gateway, retrieval/RAG, agents/MCP, API/streaming, auth/security, evaluations/observability, testing, deployment and automation.
@@ -368,6 +368,6 @@ Additional conditions:
 |---|---|
 | **Approved** | Everything in §1–§14 unless listed below |
 | **Resolved after baseline** | Multi-agent scope (2026-12-02) — see [§5.5](#55-agent-research). Architecture review decisions from Block 0.2 — see [Project Status](PROJECT_STATUS.md#resolved-decisions) and [Architecture](ARCHITECTURE.md). Automatic Model Routing scope (2026-12-05) — see [§5.11](#511-model-selection-and-routing); revised effort estimates (243.5-hour baseline, 60-hour reserve) and stage placement approved, and the component design accepted in [ADR-0006](adr/0006-model-registry-and-routing.md), on 2026-12-05 ([Implementation Roadmap](IMPLEMENTATION_ROADMAP.md#1-planning-baseline)) |
-| **Candidates** | Supabase Auth (identity provider); Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage (portfolio hosting); Import Linter and dependency-cruiser (boundary enforcement); fetch-based SSE client or fetch-event-source |
-| **Pending verification at implementation** | Python 3.12 vs 3.13 (compatibility check); exact library versions and model IDs; hosting prices, streaming, worker and pgvector support; database schema and endpoint details |
+| **Candidates** | Vercel (frontend), Render (API/worker), managed Postgres/auth/object storage (portfolio hosting); dependency-cruiser (frontend cycle and resolved-path checks). Decided since the baseline: Auth0 instead of Supabase Auth ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Import Linter for backend boundaries; a project-owned `fetch`-based SSE client ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14) |
+| **Pending verification at implementation** | Exact library versions and model IDs (Stage 3 models and SDKs verified in Blocks 3.1–3.6); hosting prices, streaming, worker and pgvector support; database schema and endpoint details. Python 3.13 was decided in Block 1.1 |
 | **Implementation proposals (not separately approved)** | Security Lab placement; historical citation lifecycle after deletion (deletion itself follows the accepted logical-deletion and cleanup design in [Architecture §7.6](ARCHITECTURE.md#76-authorized-deletion-and-cleanup)) |

@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for verified implementation progress, actual effort, open decisions and the next action |
 | Status | Approved through Stage 1 — **Stage 2 completed 2026-12-14: Block 2.1 (Identity Provider & Authentication Architecture) completed 2026-12-09, Auth0 approved ([ADR-0008](adr/0008-auth0-managed-identity-provider.md)); Block 2.2 (Backend Identity & Token Validation) completed 2026-12-09; Block 2.3 (User Persistence & Resource Authorization) completed 2026-12-09 (Tasks 2.3.1–2.3.4); Block 2.3 learning checkpoint completed 2026-12-10 (8/8); Block 2.4 (Frontend Authentication & Session Management) completed 2026-12-11 (Tasks 2.4.1–2.4.4, manual hosted verification); Block 2.5 (Private & Public Demo Access) completed 2026-12-14; Block 2.6 (Quotas & Security Audit Foundation) completed 2026-12-14; Block 2.7 (Isolation Tests & Stage Closure) completed 2026-12-14; **Stage 2 completed and accepted 2026-12-14**; Stage 3 — LLM Engineering in progress: plan accepted 2026-12-15; Block 3.1 (Provider Verification & LLM Execution Design) completed and accepted 2026-12-15, ADR-0009 accepted; Block 3.2 (Model Registry & Pricing) completed and accepted 2026-12-15; Block 3.3 (LLM Gateway & OpenAI Adapter) completed and accepted 2026-12-15; Block 3.4 (Anthropic Adapter & Normalization Parity) completed and accepted 2026-12-15; Block 3.5 (Token & Cost Accounting) completed and accepted 2026-12-16; Block 3.6 (Application Admission, Budget Reservation & Reconciliation) completed and accepted 2026-12-16, with Sonnet 5.5 kept disabled (accepted limitation); retrospective Architecture Documentation Audit next**; **Stage 1 completed** (TB-001 baseline run `Aborted` — time limit; TB-002 baseline run `Invalid` — acceptance tooling defect; TB-003 baseline run `Success`; TB-004 baseline run `Aborted` — time limit; TB-005 baseline run `Success`); Block 1.3 implementation and review completed: Tasks 1.3.1–1.3.4 committed, Task 1.3.5 (least-privilege roles, integration verification) completed and accepted, ADR-0005 and ADR-0007 accepted; Block 1.3 committed and pushed as `af700e6`; Block 1.4 completed: Task 1.4.1 (React & TypeScript toolchain) completed, accepted and committed (`0481f64`); Task 1.4.2 (application structure and routing) completed, accepted and committed (`4b9640b`); UI Design Specification v1.1 approved, accepted and committed (`8fe6ac4`); Task 1.4.3 UI toolchain prerequisites committed (`32b2ab7`); TB-004 version 1 architecturally accepted and frozen (`62ec7a0`); Task 1.4.3 application shell technically accepted after a post-limit continuation and integrated (`3531ca3`); TB-004 result recorded (`8ed2ae2`); Task 1.4.4 integration verification passed and Block 1.4 completed; Block 1.5 in progress: Task 1.5.1 (OpenAPI schema export) completed and accepted; TB-005 version 1 frozen (`dfcbf86`) and executed (`Success`); Task 1.5.2 (generated TypeScript API contract) and the drift-detection implementation of Task 1.5.4 accepted and integrated (`85bc2c6`); Task 1.5.3 (typed API client) completed; Task 1.5.5 integration verification passed and Block 1.5 completed; Block 1.6 in progress: Task 1.6.1 (architecture enforcement) completed; Task 1.6.2 (testing infrastructure) completed, SE-01 retired; Task 1.6.3 (security and dependency checks) completed; Task 1.6.4 (GitHub Actions CI) completed; Task 1.6.5 (verification and documentation) completed and Block 1.6 completed; Block 1.7 completed (Tasks 1.7.1–1.7.4) and Stage 1 completed (2026-12-08); Automatic Model Routing approved as P0 scope with revised estimates and ADR-0006 accepted |
-| Version | 1.84 |
-| Last updated | 2026-12-16 |
+| Version | 1.85 |
+| Last updated | 2026-12-17 |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Learning Roadmap](LEARNING_ROADMAP.md) |
 
 Only verified work is recorded as completed. Planned work is labeled as planned. Actual effort is recorded only when measured.
@@ -15,7 +15,7 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 | Item | Value |
 |---|---|
 | Current stage | Stage 3 — LLM Engineering: in progress (plan accepted 2026-12-15; Stage 2 — Identity & Access completed 2026-12-14) |
-| Current block | None in progress. Next activity: the retrospective Architecture Documentation Audit, led by ChatGPT and the developer; Block 3.7 — Model Router: not started |
+| Current block | None in progress. The retrospective architecture documentation audit is completed, and its documentation changes and the 68-entry Decision Index are accepted by the architect (2026-12-17; documentation only; committed in the commit `docs: reconcile architecture decisions and preserve engineering knowledge`, whose SHA and CI result are recorded at the next checkpoint; [audit outcome](#architecture-documentation-audit-2026-12-16--2026-12-17)). Block 3.7 — Model Router: not started |
 | Last completed block | Block 3.6 — Application Admission, Budget Reservation & Reconciliation (completed 2026-12-16; accepted; closure commit `feat(llm): add budget ledger, attempt execution and inference verification`). Previous: Block 3.5 — Token & Cost Accounting (completed 2026-12-16; accepted; closure commit `feat(llm): add token and cost accounting`); Block 3.4 — Anthropic Adapter & Normalization Parity (completed 2026-12-15; accepted; closure commit `feat(llm): add Anthropic adapter and harden gateway streaming`); Block 3.3 — LLM Gateway & OpenAI Adapter (completed 2026-12-15; accepted; closure commit `feat(llm): add LLM gateway and OpenAI adapter`); Block 3.2 — Model Registry & Pricing (completed 2026-12-15; accepted; closure commit `feat(llm): add model registry and pricing`); Block 3.1 — Provider Verification & LLM Execution Design (completed 2026-12-15; accepted; ADR-0009 accepted; closure commit `docs(llm): complete provider verification and LLM execution design`); Block 2.7 — Isolation Tests & Stage Closure (completed 2026-12-14; accepted; closure commit `test(identity): verify isolation and complete identity and access stage`); Block 2.6 — Quotas & Security Audit Foundation (completed 2026-12-14; closure commit `feat(identity): implement quota enforcement and security audit foundation`); Block 2.5 — Private & Public Demo Access (completed 2026-12-14; closure commit `feat(identity): implement isolated public demo access`); Block 2.4 — Frontend Authentication & Session Management (completed 2026-12-11; closure commit `feat(auth): complete frontend authentication and hosted verification`) |
 | Last completed stage | Stage 2 — Identity & Access (completed and accepted 2026-12-14; closure commit `test(identity): verify isolation and complete identity and access stage`). Previous: Stage 1 — Application Foundation (completed 2026-12-08; closure commit `docs: finalize Stage 1 application foundation`); Stage 0 — Documentation & Governance (`2477229`) |
 | Application implementation | Started — FastAPI bootstrap and test infrastructure (Task 1.2.1), typed, validated application settings with fail-fast startup (Task 1.2.2) and an unauthenticated `GET /health` availability endpoint (Task 1.2.3) in `apps/api`, verified together under Uvicorn (Task 1.2.4); asynchronous database engine, connection pool, request sessions and HTTP database error boundary (Task 1.3.3); Alembic migration foundation with separate migration credentials, declarative base and shared metadata and an empty baseline revision (Task 1.3.4); least-privilege local database roles and application schemas with provisioning for fresh and existing volumes (Task 1.3.5); React and TypeScript toolchain in `apps/web` (Task 1.4.1); React Router Data Mode routing with `/` → `/workspace` redirect and Not Found (Task 1.4.2); application shell and UI foundation (Task 1.4.3): approved design tokens and fonts, header, collapsible sidebar, mobile navigation drawer, four primary destinations (Workspace functional, three visibly unavailable), skip link, loading status, honest Workspace empty state, outer and inner error boundaries; deterministic OpenAPI document export from the API application (Task 1.5.1); generated API contract package `packages/api-contract` (committed OpenAPI document and generated TypeScript types, type-only public interface) with `contract:generate` and the `contract:check` drift check (Task 1.5.2 and the drift detection of Task 1.5.4); typed API client in `apps/web/src/shared/api` (openapi-fetch with the generated `paths`) and a narrowly scoped Vite development proxy (Task 1.5.3); from Block 2.2 the identity module validates access tokens; from Task 2.3.1 the identity `users` table and its data access exist; from Task 2.3.2 verified callers are resolved into a private principal with just-in-time provisioning; from Task 2.3.3 the first authenticated endpoint, `GET /api/v1/me`; from Block 2.4 frontend authentication with Auth0 (Universal Login, guarded Workspace, authenticated API client, application identity), verified against the hosted development tenant; from Block 2.5 the separate demo principal and anonymous demo sessions; from Block 2.6 quota counters, demo issuance limits and insert-only security audit records; Block 2.7 verified the isolation of these mechanisms; no business endpoints or feature pages |
@@ -25,16 +25,16 @@ Only verified work is recorded as completed. Planned work is labeled as planned.
 
 ## Latest verified Git checkpoint
 
-Verified at Block 3.5 closure (2026-12-16), before Block 3.6 started:
+Verified at Block 3.6 closure (2026-12-16). The documentation-audit commit that follows it is recorded at the next checkpoint:
 
 | Item | Value |
 |---|---|
 | Repository | `AndriiKasian/ai-engineering-lab` |
 | Branch | `main` |
 | Initial commit | `460f4a1` |
-| Latest verified commit | `346a05d` (`346a05d03d1f923aa01da751837e37c0144e231a`) — `feat(llm): add token and cost accounting`; CI run 49752185860: all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security) |
-| Previous verified commits | `b0c355e` — `feat(llm): add Anthropic adapter and harden gateway streaming` (CI run 49634740383, all five jobs passed); `a1f4e4b` — `feat(llm): add LLM gateway and OpenAI adapter` (CI run 49591012534, all five jobs passed); `535bcfd` — `feat(llm): add model registry and pricing` (CI run 49566583528, all five jobs passed); `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
-| Working tree | Clean |
+| Latest verified commit | `cdbd054` (`cdbd0545b5bbda9b526ca30e5718a703efc6580e`) — `feat(llm): add budget ledger, attempt execution and inference verification` (Block 3.6 closure). Closure evidence: CI run 49779601839 completed with success, and all five jobs passed (Backend quality, Frontend quality and API contract, PostgreSQL integration, Browser E2E, Security); dependency-graph run 49779608078 also succeeded. This is GitHub API evidence captured during the original closure session (2026-12-16), not a later re-verification. Working tree clean, local / remote 0 / 0 |
+| Previous verified commits | `346a05d` — `feat(llm): add token and cost accounting` (CI run 49752185860, all five jobs passed); `b0c355e` — `feat(llm): add Anthropic adapter and harden gateway streaming` (CI run 49634740383, all five jobs passed); `a1f4e4b` — `feat(llm): add LLM gateway and OpenAI adapter` (CI run 49591012534, all five jobs passed); `535bcfd` — `feat(llm): add model registry and pricing` (CI run 49566583528, all five jobs passed); `d24346b` — `docs(llm): complete provider verification and LLM execution design` (CI run 49562479053, all five jobs passed); `4a7bc91` — `test(identity): verify isolation and complete identity and access stage` (Stage 2 closure); `5ad65e7` — `docs: finalize Stage 1 application foundation` (CI run 48167978256, all jobs passed) |
+| Working tree | Clean at `cdbd054` (Block 3.6 closure) |
 | Local / remote divergence | 0 / 0 |
 | Private material | `.local/`, `infra/.env`, `apps/web/.env.local` and `apps/api/.env` are git-ignored and untracked |
 
@@ -46,7 +46,7 @@ Verified at Block 3.5 closure (2026-12-16), before Block 3.6 started:
 | 0 | Documentation & Governance | Completed (verified) | 5 | Not recorded |
 | 1 | Application Foundation | Completed (verified 2026-12-08) | 16 | Not recorded |
 | 2 | Identity & Access | Completed (verified and accepted 2026-12-14) — Blocks 2.1–2.4 completed (2026-12-09 – 2026-12-11); Blocks 2.5–2.7 completed (2026-12-14) | 12 (revised forecast ≈ 15.5) | Not recorded |
-| 3 | LLM Engineering | In progress — plan accepted 2026-12-15; Blocks 3.1–3.2 completed 2026-12-15 | 24 (was 14; risk-adjusted forecast 28–32) | Not recorded |
+| 3 | LLM Engineering | In progress — plan accepted 2026-12-15; Blocks 3.1–3.4 completed 2026-12-15, Blocks 3.5–3.6 completed 2026-12-16; architecture documentation audit completed 2026-12-17; Block 3.7 not started | 24 (was 14; risk-adjusted forecast 28–32) | Not recorded |
 | 4 | Document Ingestion | Planned | 20 | — |
 | 5 | Embeddings & Vector Search | Planned | 20 | — |
 | 6 | RAG Engineering | Planned | 26 (was 24) | — |
@@ -2122,6 +2122,71 @@ Three amounts stay distinct:
 
 **Effort.** Elapsed and active effort: Not recorded (not measured).
 
+### Architecture documentation audit (2026-12-16 – 2026-12-17)
+
+**Scope:** retrospective audit of Stage 0, Stages 1–2 and Blocks 3.1–3.6. It compared the recorded decisions with the canonical documents, ADRs and selected code. The audit's working artifacts are private and stay outside the repository; only the approved documentation changes are tracked.
+
+**Outcome (audit, 2026-12-16):** 140 decisions were inventoried. 102 were completely documented. 6 were contradictory, all from two root causes:
+
+- gateway responsibilities restated after ADR-0009 D1/D8 changed them;
+- disconnect semantics after ADR-0009 D14.
+
+There were 39 outdated statements and one overstated guarantee (frontend `features` boundaries described as automated). Material Block 3.6 knowledge existed only here (harness, reasoning observability, spending layers). No document claimed a stronger cost or security guarantee than the implementation provides.
+
+**Architect decisions (2026-12-17):**
+
+| # | Decision |
+|---|---|
+| R1 | ADR-0003 and ADR-0006 are marked "superseded in part by ADR-0009 D1/D8" |
+| R2 | ADR-0009 D14 is canonical for Stage 3 cancellation and disconnect semantics |
+| R3 | A pointer-only [Decision Index](adr/DECISION_INDEX.md) is created |
+| R4 | The SSE event contract is defined in Block 3.8; frontend validation follows in Block 3.9 |
+| R5 | The enforcement claims are corrected now; the feature rules are added in Block 3.9 |
+| R6 | Closure checks K1–K4 are adopted |
+| R7 | This documentation-only task is completed before Block 3.7 |
+
+**Applied (2026-12-17, documentation only):**
+
+- **Contradictions resolved:**
+  - gateway responsibilities and the LLM retry predicate (Architecture §4.1, §9.1, §9.5, §11.2–§11.3; Engineering Standards §3.5, §5, §6.2; Security §6; ADR-0003/0006 annotations);
+  - cancellation and disconnect semantics (Architecture §6.4, §11.2; Engineering Standards §2.4, §4.4, §6.2; UI Design Specification; ADR-0009 D14 clarification).
+- **Knowledge added:**
+  - ADR-0009 I12 (controlled inference harness), I13 (reasoning observability) and I14 (layered spending protection);
+  - final verification evidence and the model-state distinctions in ADR-0009;
+  - Block 3.6 residual risks in Security §9;
+  - the budget-contract usage rule (Engineering Standards §3.7) and the persistent development-database procedure (§3.9);
+  - mutation checks (§6.1) and documentation conventions (§1);
+  - the quota-storage alternative in ADR-0008.
+- **Outdated statements corrected:** Architecture (status, ownership, module interfaces, endpoint inventory, catalog state, §12.2, §13), Tech Stack, Project Brief §11/§13/§15, Security status, ADR index and ADR-0004, README status, and this document's checkpoint, progress and decision rows.
+- **Process:** the architecture knowledge check covers problem, decision, rationale, guarantees, limitations, alternatives and trade-offs, verification and implementation references, applied proportionately. Closure checks K1–K4 are part of the Definition of Done ([Engineering Standards §8](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow)) and the block protocol ([Roadmap §9](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol)). The acceptance now records whether it rested on source inspection or on the report.
+
+**Deferred:** benchmark-protocol notes (Track B work).
+
+**Remaining open items:**
+
+- the SSE event contract (3.8) and frontend validation (3.9);
+- the frontend feature-boundary rules (3.9);
+- the Sonnet 5.5 runtime requirements;
+- the Dependabot follow-up.
+
+**Verification (2026-12-17, documentation only):**
+
+- **Relative Markdown links and anchors:** 1,274 links in 39 Markdown files; 0 problems. The checker's negative control (a missing file and a missing anchor) was detected.
+- **Whitespace:** `git diff --check` is clean, and the new file has no trailing whitespace.
+- **Secret scan:** `scripts/secret-scan.sh worktree` scanned 262 files; no findings, exit 0.
+- **Changed files:** only Markdown under `docs/` and `README.md`.
+- **Consistency:** a phrase search found no remaining contradictory or outdated statements outside historical records.
+- **Mermaid:** the two changed diagrams (Architecture §9.5 and §12.2) were reviewed by syntax only; no renderer is installed, so neither was rendered.
+- **Not run:** no tests. Application code, tests, configuration and dependencies are unchanged, and the existing Block 3.6 evidence is reused. The commit and its CI result are recorded at the next checkpoint.
+- **Final corrections and acceptance (2026-12-17):**
+  - the Sonnet 5.5 evidence wording in ADR-0009 was corrected (R3 inconclusive, R5 zero);
+  - Architecture §6.4 cancellation detection was aligned with D14 (a 1-second check; detection about one second plus query time);
+  - the Block 3.6 closure CI evidence was restored above;
+  - the architect accepted the changes.
+  - Mermaid rendering of the changed diagrams is still to be checked in the GitHub preview.
+
+**Effort.** Not recorded (not measured).
+
 ## Open decisions and blockers
 
 ### Blockers
@@ -2145,9 +2210,9 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 | Exact library versions and model IDs | Stage 3 model IDs, prices and SDK versions verified 2026-12-15 and recorded in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) (accepted); exact pinned versions chosen at installation (Blocks 3.3, 3.4, 3.9) |
 | Pull-request workflow with required status checks | Deferred (Task 1.6.5). Development continues directly on `main`; the ruleset protects deletion, linear history and force pushes; CI verifies after each push |
 | Dependabot version updates | Non-blocking follow-up: the `uv` and `npm` failure causes are unknown, and a successful run is not yet confirmed (`github-actions` failed with `dependency_file_not_found` before the workflow existed) |
-| Boundary enforcement tooling | Import Linter adopted (Task 1.6.1). Frontend boundaries are enforced with existing ESLint rules. dependency-cruiser remains a candidate for frontend cycle detection and resolved-path rules (not enforced now) |
-| SSE client | Decided: project-owned `fetch` + `ReadableStream` parser, no dependency ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14, accepted 2026-12-15); implemented in Blocks 3.8–3.9 |
-| Database schema and endpoint details | To be defined before the first table migration / implementation (the migration foundation exists since Task 1.3.4) |
+| Boundary enforcement tooling | Import Linter adopted (Task 1.6.1); ten contracts since Block 3.6. Frontend boundaries are enforced with existing ESLint rules, except the `features` rules (`features` ↛ `app`, public `index.ts` only), which are enforced by review until Block 3.9 adds them with negative controls. dependency-cruiser remains a candidate for frontend cycle detection and resolved-path rules (not enforced now) |
+| SSE client | Decided: project-owned `fetch` + `ReadableStream` parser, no dependency ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14, accepted 2026-12-15); implemented in Blocks 3.8–3.9. Server-side SSE event contract and protocol guarantees: Block 3.8. Frontend runtime validation of SSE payloads: Block 3.9 (no library selected) |
+| Database schema and endpoint details | Defined per block before its migration. Tables exist since Task 2.3.1, the latest migration is Block 3.6, and the chat-run schema and endpoints follow in Block 3.8 |
 | Model routing mechanisms | Registry storage and pricing updates, routing policy representation and authorization, task-profile contract, escalation triggers and limits, budget reservation and reconciliation mechanism, provider data-handling verification for OpenAI and Anthropic — Stage 3 baseline accepted in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) (Block 3.1, 2026-12-15); provider account settings confirmed and credentials verified (inference deferred to Block 3.6); escalation and extensions Stages 6–8 ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)) |
 | Production database connection | TLS policy and managed connection pooler compatibility — Stage 10 |
 | Further architecture-level deferrals | Listed in [Architecture §13](ARCHITECTURE.md#13-deferred-decisions), including ownership of the reusable citation/evidence-validation contract (Stage 6; retrieval is a candidate) |
@@ -2204,10 +2269,14 @@ The TB-001 / A-R001 prompt-fidelity question and the Block 0.3 questions are rec
 | 2026-12-09 | **Stage 2 isolation testing scope.** Block 2.7 verifies only the implemented identity and access mechanisms (distinct internal identities, no principal substitution, authentication enforcement and bypass prevention, private/demo principal and endpoint separation, user and demo quota scopes). Business-resource isolation is implemented and verified by each resource-owning module with negative and cross-user tests; no artificial resources or speculative abstractions; Stage 2 closure claims no business-resource isolation | [Implementation Roadmap, Stage 2](IMPLEMENTATION_ROADMAP.md#stage-2--identity--access-12-h-cumulative-34-h) · [Task 2.3.4](#task-234--verification-documentation--closure-block-23-closure-review) |
 | 2026-12-09 | **Auth0 identity architecture approved (Block 2.1).** Auth0 is the managed identity provider; Supabase Auth rejected (free-tier inactivity and project suspension). Architecture review decisions D1–D10: one Free development tenant (production Stage 10); in-memory tokens with Refresh Token Rotation; RFC 9068 RS256 access tokens with full claim validation; `@auth0/auth0-react`, `PyJWT[crypto]`, `cryptography`, `httpx`; bounded, fail-closed key-set cache; opaque hashed `DemoPrincipal` sessions; insert-only security audit; 15-minute access tokens; email and password only, no self-registration; audience `https://api.ai-engineering-lab.example`. Stage 2 operational block breakdown approved (7 blocks, 12 h, unchanged) | [ADR-0008](adr/0008-auth0-managed-identity-provider.md) · [Stage 2](#stage-2--identity--access) |
 | 2026-12-02 | **Capacity update.** Target 40–45 h/week, subject to availability; scope and B/P/D depth preserved. | [Implementation Roadmap §2](IMPLEMENTATION_ROADMAP.md#2-capacity-and-delivery-approach) |
+| 2026-12-15 | **LLM execution design accepted (Block 3.1).** [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D1–D20: the application reserves, retries and settles, while the gateway revalidates an execution grant; atomic multi-scope budget ledger; conservative retry; request-task SSE runs. Stage 3 decisions are indexed in the [Decision Index](adr/DECISION_INDEX.md) | [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) |
+| 2026-12-15 | **OpenAI caching correction (Block 3.3 closure).** `prompt_cache_options: {"mode": "explicit"}` without breakpoints; the default `implicit` mode creates cache writes | [ADR-0009 D19](adr/0009-llm-execution-budget-reservation-and-streaming.md#d19--provider-features-accepted) |
+| 2026-12-16 | **Model enablement (Block 3.6 closure).** Luna, Sol and Haiku execution-enabled; Sonnet 5.5 a disabled candidate (R5 showed no adaptive thinking; not classified as a defect); private data approved for no model | [ADR-0009 enablement](adr/0009-llm-execution-budget-reservation-and-streaming.md#model-catalog-enablement-accepted-provisionally) |
+| 2026-12-17 | **Architecture documentation audit decisions (R1–R7).** ADR-0003 and ADR-0006 superseded in part by ADR-0009 D1/D8. D14 canonical for Stage 3 disconnect semantics. Pointer-only Decision Index created. SSE event contract in Block 3.8 and frontend validation in Block 3.9. Frontend feature-boundary enforcement claims corrected, with the rules scheduled for Block 3.9. Closure checks K1–K4 adopted. Documentation-only task before Block 3.7 | [Audit outcome](#architecture-documentation-audit-2026-12-16--2026-12-17) |
 
 ## Next implementation action
 
-1. Retrospective Architecture Documentation Audit, led by ChatGPT and the developer. Block 3.7 — Model Router: Manual, Rule-Based, Budget-Aware starts only after the developer's go-ahead. The catalog has Luna, Sol and Haiku enabled and Sonnet 5.5 as a disabled candidate; `private_data_approved` is false for all four models, so private principals are refused until a provider's data handling is approved.
+1. Confirm CI for the documentation-audit commit (accepted by the architect 2026-12-17). Block 3.7 — Model Router: Manual, Rule-Based, Budget-Aware starts only after the developer's go-ahead. The catalog has Luna, Sol and Haiku enabled and Sonnet 5.5 as a disabled candidate; `private_data_approved` is false for all four models, so private principals are refused until a provider's data handling is approved.
 
 Stage 3 plan accepted 2026-12-15. Completing Stage 2 is not a production deployment approval; trusted-proxy configuration, platform-level abuse protection, retention and production authentication configuration remain Stage 10 decisions.
 
@@ -2345,3 +2414,4 @@ Block 3.6 closure is on hold for review. |
 - **Final verification totals:** 17 provider requests; 15,545 micro-USD calculated and settled; all reservations settled; no outstanding reservations, overruns or rejections.
 - **Documentation:** architecture knowledge check confirmed (ADR-0009 I1–I11 accepted; catalog enablement result recorded in ADR-0009).
 - **Next:** the Architecture Documentation Audit; Block 3.7 not started. |
+| 2026-12-17 | 1.85 | **Architecture documentation audit outcome recorded and approved changes applied; accepted by the architect** (documentation only). Checkpoint corrected to `cdbd054`, with its recorded closure CI evidence (run 49779601839, captured during the closure session). Stage 3 progress, pending-decision rows and Resolved decisions updated. Next: CI for the documentation commit; Block 3.7 not started. |

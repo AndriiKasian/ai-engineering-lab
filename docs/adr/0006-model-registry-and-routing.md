@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Decision status | Accepted |
-| Document status | Approved |
+| Decision status | Accepted; **superseded in part by [ADR-0009](0009-llm-execution-budget-reservation-and-streaming.md) D1/D8** — the LLM Gateway's budget reservation, reconciliation and retry responsibilities (annotated below) |
+| Document status | Approved; supersession annotations added in the architecture documentation audit (2026-12-17), decision text unchanged |
 | Date | 2026-12-05 (proposed and accepted with clarifications in the same review) |
 | Related | [Architecture §9.5](../ARCHITECTURE.md#95-model-selection-and-routing) · [Architecture §11.2](../ARCHITECTURE.md#112-principal-failure-scenarios) · [Architecture §11.3](../ARCHITECTURE.md#113-usage-quotas-and-security-audit) · [Project Brief §5.11](../PROJECT_BRIEF.md#511-model-selection-and-routing) · [ADR-0003](0003-llm-gateway-native-sdks-first.md) · [Security](../SECURITY.md) |
 
@@ -32,17 +32,38 @@ Three collaborating components in the shared `llm` infrastructure; domain module
 | **Model Router** | Resolves a model for one call from the request's selection mode (manual or an authorized automatic policy), the task profile supplied by the calling use case and the registry; evaluates model eligibility (allowlist, provider and data handling, capabilities, context limit) and remaining budget, and returns a decision with requested model, selected model, policy and reason, or a typed refusal; bounds escalation steps | Execute calls; retry; fall back silently; read provider SDKs; authorize spending (a decision alone does not) |
 | **LLM Gateway** ([ADR-0003](0003-llm-gateway-native-sdks-first.md)) | Executes one decided call through the provider adapter; immediately before each provider invocation revalidates the selected model and the mandatory execution policies and obtains an atomic budget reservation, which it reconciles with actual usage afterwards; timeouts and bounded, accounted retries of the **same** model; normalized errors and usage (requested and actual model, routing reason, tokens, estimated cost, latency) | Choose or switch to a different model or provider; own authorization, quota or other business policy |
 
+> **Superseded in part by [ADR-0009](0009-llm-execution-budget-reservation-and-streaming.md) D1 and D8 (accepted 2026-12-15; implemented in Blocks 3.3–3.6).** These parts of the LLM Gateway row above no longer apply:
+>
+> - "obtains an atomic budget reservation, which it reconciles with actual usage afterwards";
+> - "bounded, accounted retries of the **same** model".
+>
+> The calling application use case (Conversations) now does this work:
+>
+> 1. checks authorization, quota and budget through Identity's public contracts;
+> 2. reserves the budget and claims the attempt;
+> 3. issues an immutable, single-use execution grant;
+> 4. retries only after established non-execution, as a new attempt;
+> 5. settles the reservation.
+>
+> The gateway revalidates the grant without importing domain modules, executes one attempt and never retries. The following stay in force:
+>
+> - the three components;
+> - the separation of selection policy from execution;
+> - the distinct routing, escalation, retry and fallback behaviours;
+> - no silent switching;
+> - mandatory enforcement and reservation before every paid invocation.
+
 ### Mandatory policy enforcement
 
 - The router evaluates model eligibility and remaining budget when it selects a model; the gateway revalidates the selected model and the mandatory execution policies immediately before **each** provider invocation, including retries.
-- Authorization and quota policy remain owned by Identity and the owning application modules. The gateway enforces them through those modules' contracts; it does not own business policy.
+- Authorization and quota policy remain owned by Identity and the owning application modules. The gateway enforces them through those modules' contracts; it does not own business policy. *(Superseded in part by ADR-0009 D1: the application use case enforces them through those contracts before it issues the execution grant; the gateway checks the grant and imports no domain module.)*
 - Every paid invocation requires an atomic budget reservation before the call and reconciliation with actual usage afterwards. A routing decision alone does not authorize spending, and concurrent requests cannot bypass budget admission.
 - Direct or manual model selection is subject to the same mandatory enforcement; it bypasses only automatic selection, never policy.
 
 ### Selection, escalation, retry and fallback
 
 - **Manual selection** is executed as selected or refused, never silently replaced. **Automatic routing** applies only when the request explicitly selects an authorized routing policy.
-- **Retry** repeats the same model; it is bounded and accounted.
+- **Retry** repeats the same model; it is bounded and accounted. *(Superseded in part by ADR-0009 D8: for provider calls the application, not the gateway, retries, and only after established non-execution, each retry being a new, separately reserved and accounted attempt.)*
 - **Escalation** is a new, bounded and separately accounted routing decision within the same policy.
 - **Technical fallback** to another model or provider happens only when explicitly configured and authorized, and requires a new routing decision and policy enforcement; it is recorded as such. The gateway never switches models or providers on its own (no silent fallback).
 

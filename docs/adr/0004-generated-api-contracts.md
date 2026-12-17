@@ -38,7 +38,7 @@ The React frontend and FastAPI backend live in one monorepo and evolve together.
 
 - A repository script regenerates the contract; it runs locally and in CI ([Engineering Standards §7.1](../ENGINEERING_STANDARDS.md#71-enforcement-matrix)).
 - Breaking API changes are visible as contract diffs and must follow the versioning rules ([Engineering Standards §4.1](../ENGINEERING_STANDARDS.md#41-conventions)).
-- The SSE runtime validation mechanism is decided before Stage 3.
+- The SSE runtime validation mechanism is decided before Stage 3. *(Status, 2026-12-17: not decided before Stage 3. The server-side SSE event contract and protocol guarantees are defined in Block 3.8, and frontend runtime validation is implemented in Block 3.9; no validation library is selected yet. Transport and event set: [ADR-0009](0009-llm-execution-budget-reservation-and-streaming.md) D14.)*
 
 ## Related documentation
 

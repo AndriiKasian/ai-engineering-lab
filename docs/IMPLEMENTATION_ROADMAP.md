@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Purpose | Canonical source for implementation sequencing, stage scope, effort planning, milestones and forecasting |
-| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance); capacity update, delivery workflow, 2026-12-14 reforecast and target date approved 2026-12-14 |
-| Version | 1.5 |
-| Last updated | 2026-12-16 |
+| Status | Approved (Stage 0, Block 0.1); Automatic Model Routing scope and the revised estimates in [§1.1](#11-revision-2026-12-05-automatic-model-routing) approved 2026-12-05; Stage 2 isolation testing scope approved 2026-12-09 (Task 2.3.4 acceptance); capacity update, delivery workflow, 2026-12-14 reforecast and target date approved 2026-12-14; block protocol closure checks and the Block 3.8/3.9 assignments of the architecture documentation audit approved 2026-12-17 |
+| Version | 1.6 |
+| Last updated | 2026-12-17 |
 | Baseline | Approved Project Brief v2.0 (2026-12-01) and Learning Roadmap v1.1, plus the approved capacity update recorded in [§2](#2-capacity-and-delivery-approach) and the Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Learning Roadmap](LEARNING_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -220,7 +220,9 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Objective:** a working LLM-only assistant built on a provider-isolating gateway with policy-bounded model selection.
 - **Deliverables:** LLM Gateway contract; OpenAI adapter, then the Anthropic adapter (after verifying both providers' retention, training and data-handling policies); provider-independent Model Registry (identifiers, capabilities, context limits, versioned pricing); Model Router with manual selection, automatic rule-based routing and baseline budget-aware routing; mandatory policy enforcement before every provider call (allowed models, provider and data handling, capabilities, context limits, authorization and quota through their owners' contracts, budget), including for manual selection; atomic budget reservation and usage reconciliation for every paid invocation; token and cost accounting for every call (requested and actual model, routing reason, tokens, estimated cost, latency); prompts; structured outputs; persistence; SSE; error handling; LLM-only Workspace.
 - **Acceptance:** M1 — AI application foundation with both providers; manual selection is executed as selected or refused, never replaced; automatic routing runs only under an explicitly selected or authorized policy; concurrent admission never reserves more than the configured available budget — actual provider charges may exceed an estimate, and such overruns are recorded, surfaced and prevent further unaffordable admission (an application admission budget, not a provider billing guarantee; corrected 2026-12-15); routing policy negative tests pass.
-- **Approved block breakdown (2026-12-15):** 3.1 Provider Verification & LLM Execution Design (2 h); 3.2 Model Registry & Pricing (1.5 h); 3.3 LLM Gateway & OpenAI Adapter (3 h); 3.4 Anthropic Adapter & Normalization Parity (1.5 h); 3.5 Token & Cost Accounting (2.5 h); 3.6 Application Admission, Budget Reservation & Reconciliation (3.5 h); 3.7 Model Router: Manual, Rule-Based, Budget-Aware (2.5 h); 3.8 Conversations, Chat Runs & SSE API (3.5 h); 3.9 Workspace LLM-only Chat (2.5 h); 3.10 Integrated Verification & M1 (1.5 h). Original allocation 24 h (unchanged); risk-adjusted forecast 28–32 h (a forecast, not a measured overrun; not deducted from the reserve). Design: [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md).
+- **Approved block breakdown (2026-12-15):** 3.1 Provider Verification & LLM Execution Design (2 h); 3.2 Model Registry & Pricing (1.5 h); 3.3 LLM Gateway & OpenAI Adapter (3 h); 3.4 Anthropic Adapter & Normalization Parity (1.5 h); 3.5 Token & Cost Accounting (2.5 h); 3.6 Application Admission, Budget Reservation & Reconciliation (3.5 h); 3.7 Model Router: Manual, Rule-Based, Budget-Aware (2.5 h); 3.8 Conversations, Chat Runs & SSE API (3.5 h); 3.9 Workspace LLM-only Chat (2.5 h); 3.10 Integrated Verification & M1 (1.5 h). Original allocation 24 h (unchanged); risk-adjusted forecast 28–32 h (a forecast, not a measured overrun; not deducted from the reserve). Design: [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md). Assigned by the architecture documentation audit (2026-12-17), within the existing blocks:
+  - Block 3.8 defines the server-side SSE event contract and its protocol guarantees;
+  - Block 3.9 implements frontend runtime validation of SSE payloads and the automated frontend feature-boundary rules with negative controls.
 - **Brief reference:** [§5.3](PROJECT_BRIEF.md#53-conversations-and-llm), [§5.9](PROJECT_BRIEF.md#59-api-and-streaming), [§5.11](PROJECT_BRIEF.md#511-model-selection-and-routing).
 - **Depends on:** Stage 2.
 
@@ -312,10 +314,12 @@ Every stage additionally requires: all required checks actually run and passing,
 Every block follows this sequence (Specify → Design: steps 1–3; Delegate: 4; Verify: 5; Learn: 6; Ship: 7–8):
 
 1. Explain what, why and which competency the block develops.
-2. Record an architecture decision if one is needed. At closure, material decisions keep their problem, rationale, guarantees, limitations and evidence ([Engineering Standards §8](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow), item 5).
+2. Record an architecture decision if one is needed. At closure, the architecture knowledge check applies to material decisions ([Engineering Standards §8](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow), item 5):
+   - the record states problem, decision, rationale, guarantees, limitations, alternatives and trade-offs, verification and implementation references, proportionately;
+   - closure checks K1–K4 run as part of it: impact sweep, late decisions, forward references, bookkeeping.
 3. Issue a precise Claude Code task with scope, constraints, acceptance criteria, required checks and a required report.
 4. Implement.
-5. Inspect actual diffs and test results where needed.
+5. Inspect actual diffs and test results where needed. The acceptance states whether it rests on inspection of the committed source or on the implementation report.
 6. Run a short, non-blocking knowledge check focused on the relevant unfamiliar technologies and engineering decisions (see [Learning Roadmap](LEARNING_ROADMAP.md#8-knowledge-verification)). Familiar technologies are handled efficiently, without unnecessary basic explanations.
 7. Update documentation and [Project Status](PROJECT_STATUS.md), including actual effort and blockers.
 8. Make a focused commit and push after checks pass.

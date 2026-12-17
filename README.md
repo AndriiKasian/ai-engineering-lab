@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stages 0, 1 and 2 are complete. Stage 1 — Application Foundation delivered:
+> **Status:** Stages 0, 1 and 2 are complete; Stage 3 — LLM Engineering is in progress (Blocks 3.1–3.6 of 10 completed). Stage 1 — Application Foundation delivered:
 > - **backend** (`apps/api`): FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint, the asynchronous database engine and sessions, the Alembic migration foundation (empty baseline revision) and least-privilege runtime and migration roles;
 > - **local PostgreSQL 18 + pgvector stack** (`infra/`);
 > - **frontend** (`apps/web`): React, TypeScript and Vite, React Router, and the accessible application shell with four primary destinations (Workspace functional, the others visibly unavailable) and loading, empty and error states;
@@ -10,6 +10,16 @@ An AI Knowledge & Research Assistant built as an applied AI engineering portfoli
 > - **verification:** architecture enforcement, unit, PostgreSQL integration and browser tests (including a real browser-to-API test), secret scanning and dependency audits, all running in GitHub Actions.
 >
 > Stage 2 — Identity & Access is complete: Auth0 sign-in in the frontend (verified against the hosted development tenant), access-token validation, the `users` table, private principals and the first authenticated endpoint, `GET /api/v1/me`; a separate, anonymous public demo session; persistent quota enforcement with issuance limits; insert-only security audit records; and isolation tests of these mechanisms. Nothing is deployed, and completing Stage 2 is not a production deployment approval. No business features exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
+>
+> Stage 3 so far is backend infrastructure without a user-facing chat:
+> - a Model Registry with dated pricing;
+> - an LLM Gateway with OpenAI and Anthropic adapters;
+> - token and cost accounting;
+> - an atomic budget ledger;
+> - paid execution of single chat attempts with claim, settlement, conservative retry and recovery;
+> - a controlled live inference verification, after which three models are execution-enabled.
+>
+> No model is approved for private data. Not yet implemented: the Model Router (Block 3.7), persisted chat runs, chat endpoints and SSE streaming (Block 3.8), and the Workspace chat (Block 3.9). No chat API exists yet.
 
 ## Planned capabilities
 
@@ -46,7 +56,7 @@ Details and decision status: [Architecture](docs/ARCHITECTURE.md) · [Tech Stack
 | [Project Status](docs/PROJECT_STATUS.md) | Verified progress and next steps |
 | [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md) | Stages, milestones and effort planning |
 | [Learning Roadmap](docs/LEARNING_ROADMAP.md) | Learning objectives and depth |
-| [Architecture](docs/ARCHITECTURE.md) · [ADRs](docs/adr/README.md) | System design and decision records |
+| [Architecture](docs/ARCHITECTURE.md) · [ADRs](docs/adr/README.md) · [Decision Index](docs/adr/DECISION_INDEX.md) | System design, decision records and an index of where each decision is recorded |
 | [Tech Stack](docs/TECH_STACK.md) | Technologies, rationale and status |
 | [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Coding, testing, quality gates, Definition of Done |
 | [Security](docs/SECURITY.md) | Threat model and planned controls |

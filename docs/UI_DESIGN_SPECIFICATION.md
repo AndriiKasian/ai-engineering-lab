@@ -5,7 +5,7 @@
 | Purpose | Canonical visual direction, application shell, navigation and screen composition for the web application |
 | Status | **Approved / Accepted** — visual direction approved by the developer and project architect, review questions resolved, final architectural acceptance (all 2026-12-07) |
 | Version | 1.1 |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-17 |
 | Supersedes | Private design handoff v1.0 (2026-12-07), incorporated here with the approved architectural clarifications |
 | Related | [Project Brief §4](PROJECT_BRIEF.md#4-core-product-capabilities) · [Architecture §5](ARCHITECTURE.md#5-frontend-architecture) · [Tech Stack §2](TECH_STACK.md#2-frontend) · [Engineering Standards §2](ENGINEERING_STANDARDS.md#2-frontend-standards) · [Security](SECURITY.md) · [ADR-0006](adr/0006-model-registry-and-routing.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -148,11 +148,11 @@ The ratios above are calculated for the palette only. Actual foreground/backgrou
 | connecting / streaming | Provisional content, visibly distinct from final content; stop control available; status announced politely (not per token) |
 | cancellation requested ("Stopping…") | **Frontend display-only state** (approved 2026-12-07). Shown after an explicit cancel request until the authoritative terminal state is known. It is not a backend execution state and never shown as already cancelled. The final outcome is reconciled with the authoritative run state and may be **completed** if the run finished before the cancellation was processed, cancelled or failed |
 | cancelled | Terminal; already-incurred usage shown as measured or estimated |
-| disconnected → reconciling | Connection lost; the client reconciles with the authoritative run state before showing a final result |
+| disconnected → reconciling | Connection lost; the client reconciles with the authoritative run state before showing a final result. In Stage 3 a disconnect of the run's own stream ends the run server-side as `cancelled (client_disconnected)` unless it had already reached another terminal state, so reconciliation shows that authoritative outcome ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14) |
 | completed | Validated final message, citations and usage replace provisional content |
 | failed | Safe, non-sensitive error message; retry only where supported |
 
-- The UI never implies that closing or aborting the HTTP connection cancels the provider invocation: cancellation is an explicit request, and provider work already in flight may still complete and be billed.
+- The UI never implies that closing or aborting the HTTP connection cancels the provider invocation or stops billing. Stopping is the explicit cancel request; a lost or closed stream is shown as a disconnect and reconciled, and provider work already in flight may still complete and be billed.
 - Additional states: empty conversation, no collection selected, no sources found (RAG), loading.
 
 **Not shown:** fabricated confidence scores or per-answer quality metrics; quality metrics appear only in Evaluations, from real runs. **PL:** Stage 3 (LLM, routing, streaming), Stage 6 (RAG, citations).
@@ -278,7 +278,7 @@ Deferred implementation details:
 |---|---|
 | Exact initial navigation behavior, markup and accessibility semantics of unavailable entries, and their acceptance criteria | Decided in the frozen [TB-004 contract](benchmarks/tasks/TB-004.md#public-dom-and-accessibility-contract) and implemented in Task 1.4.3 |
 | Verification of actual color combinations and interactive states against WCAG 2.2 AA | During UI implementation, per screen; done for the shell in Task 1.4.3 (rendered states; unused Button variants calculated only) |
-| Precise cancellation and reconciliation semantics, including the cancellation endpoint and event delivery | When the streaming contract is designed (before Stage 3, [Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)) |
+| Precise cancellation and reconciliation semantics, including the cancellation endpoint and event delivery | Decided in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14 (Block 3.1; [Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)); implemented in Blocks 3.8 (API) and 3.9 (Workspace) |
 | Fontsource package versions, compatibility and license verification | Done in the Task 1.4.3 prerequisites (5.3.1, OFL-1.1) |
 
 ## Change log
@@ -288,3 +288,4 @@ Deferred implementation details:
 | 2026-12-07 | 1.0 | Private design handoff and four reference images (not in the repository) |
 | 2026-12-07 | 1.1 | Canonical specification: handoff incorporated with approved architectural clarifications (shell, four destinations, Security Lab in Evaluations, model routing, lifecycle states, demo distinction, no fabricated metrics); palette contrast calculated; unsupported content listed. Review questions resolved: "Coming soon" navigation, functional accessibility tokens, WCAG 2.2 AA target, display-only "Stopping…" state, Fontsource variable fonts. Final architectural acceptance: Approved / Accepted |
 | 2026-12-08 | 1.1 | Implementation status and deferred-detail status updated after Block 1.4 (no design change; version unchanged) |
+| 2026-12-17 | 1.1 | Streaming disconnect wording and the cancellation deferred detail aligned with ADR-0009 D14 after the architecture documentation audit (no design change; version unchanged) |

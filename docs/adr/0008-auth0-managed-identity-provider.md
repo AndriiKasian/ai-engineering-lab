@@ -77,7 +77,7 @@ D6's mechanism as approved by the developer for Block 2.5: a `demo_sessions` tab
 
 D6 and D7 as approved by the developer for Block 2.6:
 
-- **Quotas (Identity):** fixed-window counters in PostgreSQL with one conditional atomic upsert per limit, in caller-owned transactions; scopes `private_user`, `demo_session`, `demo_global` and `demo_issuance`, with separate private and demo policy types. The fixed-window boundary burst (up to twice a limit within one window length) is accepted and documented.
+- **Quotas (Identity):** fixed-window counters in PostgreSQL (rather than Redis: no new infrastructure, durable state, and the quota check, demo session creation and audit record commit in one transaction; Redis would be reconsidered only if measurements required high-frequency rate limiting) with one conditional atomic upsert per limit, in caller-owned transactions; scopes `private_user`, `demo_session`, `demo_global` and `demo_issuance`, with separate private and demo policy types. The fixed-window boundary burst (up to twice a limit within one window length) is accepted and documented.
 - **Issuance abuse protection:** global-only limits on anonymous demo session issuance, 30 per hour and 200 per day by default (validated settings). No client IP address and no forwarded header is used, so no caller-controlled value can create a separate counter; the accepted trade-off is that one caller can exhaust the shared limit (availability, not cost). Trusted-proxy configuration, client-IP limits and platform-level protection are Stage 10 decisions.
 - **Audit (telemetry):** table `security_audit_events`, runtime `INSERT` only; events `demo_session.issued`, `user.provisioned` and `quota.exceeded` (at most one per counter window). Authentication failures stay in sanitized application logs. Mandatory audit records share the transaction of the change they record; any failure fails closed with the existing generic `500`. Correlation IDs are added with request correlation (observability baseline).
 
@@ -93,6 +93,7 @@ Details and limitations: [Architecture §6.2](../ARCHITECTURE.md#62-authenticati
 | `localStorage` token cache | Survives reloads, but a persistent token widens the impact of XSS |
 | Custom domain now | Needs credit-card verification on the Free plan; not required before deployment |
 | PyJWT `PyJWKClient` for key retrieval | Synchronous `urllib` would block the asynchronous request path; key retrieval uses `httpx` instead |
+| Quota counters in Redis (Block 2.6) | Adds infrastructure and cannot share a transaction with demo session creation and the audit record; reconsidered only if measurements require high-frequency rate limiting |
 | Auth0 RBAC or Organizations for authorization | Authorization, ownership and quotas are domain decisions owned by the application |
 | Google and GitHub login in Stage 2 | Not required; Auth0 developer keys are for testing only, and own OAuth applications add configuration without a Stage 2 need |
 
