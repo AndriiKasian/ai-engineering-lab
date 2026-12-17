@@ -13,14 +13,28 @@ from typing import Final
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.infrastructure.telemetry import (
+    RoutingRecord,
+    routing_columns,
+    routing_from_columns,
+)
+
 _INSERT: Final = text(
     "INSERT INTO chat_attempts (id, run_id, attempt_number, principal_kind, "
     "principal_id, model_key, registry_version, pricing_version, reservation_id, "
     "reserved_micro_usd, estimated_input_tokens, max_output_tokens, state, "
-    "deadline_at) VALUES (:id, :run_id, :attempt_number, :principal_kind, "
-    ":principal_id, :model_key, :registry_version, :pricing_version, "
-    ":reservation_id, :reserved_micro_usd, :estimated_input_tokens, "
-    ":max_output_tokens, 'authorized', :deadline_at)"
+    "deadline_at, routing_status, routing_mode, routing_requested_model_key, "
+    "routing_policy, routing_reason, routing_candidate_count, "
+    "routing_eligible_count, routing_estimated_micro_usd, "
+    "routing_budget_snapshot_micro_usd, routing_policy_version) "
+    "VALUES (:id, :run_id, :attempt_number, "
+    ":principal_kind, :principal_id, :model_key, :registry_version, "
+    ":pricing_version, :reservation_id, :reserved_micro_usd, "
+    ":estimated_input_tokens, :max_output_tokens, 'authorized', :deadline_at, "
+    ":routing_status, :routing_mode, :routing_requested_model_key, "
+    ":routing_policy, :routing_reason, :routing_candidate_count, "
+    ":routing_eligible_count, :routing_estimated_micro_usd, "
+    ":routing_budget_snapshot_micro_usd, :routing_policy_version)"
 )
 # The claim: the single-use guard before every provider request (D1).
 _CLAIM: Final = text(
@@ -51,7 +65,11 @@ _RECOVER_EXECUTING: Final = text(
     "< now() ORDER BY deadline_at LIMIT :limit FOR UPDATE SKIP LOCKED) "
     "RETURNING id, run_id, attempt_number, principal_kind, model_key, "
     "registry_version, pricing_version, reservation_id, reserved_micro_usd, "
-    "estimated_input_tokens, max_output_tokens"
+    "estimated_input_tokens, max_output_tokens, routing_status, routing_mode, "
+    "routing_requested_model_key, routing_policy, routing_reason, "
+    "routing_candidate_count, routing_eligible_count, "
+    "routing_estimated_micro_usd, routing_budget_snapshot_micro_usd, "
+    "routing_policy_version"
 )
 
 
@@ -70,6 +88,8 @@ class AttemptRow:
     estimated_input_tokens: int
     max_output_tokens: int
     deadline_at: datetime
+    # New attempts always carry their routing decision (Block 3.7).
+    routing: RoutingRecord
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +105,8 @@ class RecoveredAttempt:
     reserved_micro_usd: int
     estimated_input_tokens: int
     max_output_tokens: int
+    # None for an attempt admitted before Block 3.7 (no routing metadata).
+    routing: RoutingRecord | None
 
 
 async def insert_attempt(session: AsyncSession, row: AttemptRow) -> None:
@@ -104,6 +126,7 @@ async def insert_attempt(session: AsyncSession, row: AttemptRow) -> None:
             "estimated_input_tokens": row.estimated_input_tokens,
             "max_output_tokens": row.max_output_tokens,
             "deadline_at": row.deadline_at,
+            **routing_columns(row.routing),
         },
     )
 
@@ -143,4 +166,24 @@ async def recover_executing(
     rows = await session.execute(
         _RECOVER_EXECUTING, {"grace": grace_seconds, "limit": limit}
     )
-    return [RecoveredAttempt(*row) for row in rows]
+    recovered = []
+    for row in rows.mappings():
+        values = dict(row)
+        routing = routing_from_columns(values)
+        recovered.append(
+            RecoveredAttempt(
+                id=values["id"],
+                run_id=values["run_id"],
+                attempt_number=values["attempt_number"],
+                principal_kind=values["principal_kind"],
+                model_key=values["model_key"],
+                registry_version=values["registry_version"],
+                pricing_version=values["pricing_version"],
+                reservation_id=values["reservation_id"],
+                reserved_micro_usd=values["reserved_micro_usd"],
+                estimated_input_tokens=values["estimated_input_tokens"],
+                max_output_tokens=values["max_output_tokens"],
+                routing=routing,
+            )
+        )
+    return recovered

@@ -267,7 +267,7 @@ The gateway imports nothing from `app.modules`. Usage leaves the gateway as a no
 
 **Implementation note (Block 3.5, accepted 2026-12-16):** `app/infrastructure/llm/accounting.py` implements the cost formulas below on the normalized `TokenUsage` (tier from the total of the four input categories; reasoning inside output; flagged cache usage at the tier's highest input rate; exact sum rounded up once per attempt), the input estimate with the framing allowances (8 tokens per message, 512 per request, both providers), the worst-case estimate for reservations and the attempt cost record with its cost basis (`provider_reported`, `estimated_unconfirmed`, `not_executed`). Final usage flagged `inconsistent_totals`, `unknown_fields` or `unexpected_service_terms` is charged as estimated at the higher of the reserved and calculated amounts, as is any usage reported with `not_sent` evidence (contradictory). The worst-case reservation is conditional on the input estimate, the output cap and standard service terms; anomalies beyond it are overruns under D7 ([Project Status](../PROJECT_STATUS.md#block-35--token--cost-accounting)).
 
-- **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). **Implemented in Block 3.2** (`registry.py`, `catalog.py`; [Project Status](../PROJECT_STATUS.md#block-32--model-registry--pricing)). The registry is validated when it is built, so it fails fast on first import. The entry parts are kept apart: provider facts, price sets, data handling and application policy. Routing policies are added in Block 3.7. Each model entry records:
+- **Registry:** a typed, repository-versioned static catalog in `app/infrastructure/llm/`, validated at startup (fail fast). **Implemented in Block 3.2** (`registry.py`, `catalog.py`; [Project Status](../PROJECT_STATUS.md#block-32--model-registry--pricing)). The registry is validated when it is built, so it fails fast on first import. The entry parts are kept apart: provider facts, price sets, data handling and application policy. Routing policies were added in Block 3.7 as a separate, versioned table ([R2](#block-37-implementation-record)). Each model entry records:
   - provider and exact model ID;
   - capabilities (streaming, structured output; tool calling recorded as unused in chat);
   - provider context window and maximum output;
@@ -450,6 +450,13 @@ Every other transition is refused.
 - **Run quotas versus attempt admission:** request quotas count logical runs and are consumed once, in transaction 1. Provider attempts do not consume run quota. Each attempt is admitted separately through its own budget reservation and claim, and a run has at most three attempts.
 
 ### D12–D13 — Model authorization and routing (accepted; details proposed)
+
+**Implementation note (Block 3.7, completed and accepted 2026-12-17):**
+
+- **Router:** the pure Model Router, its versioned policy table and the shared eligibility rules are implemented in `app/infrastructure/llm/router.py` and `eligibility.py`. The routing-policy assignment is a separate, versioned table, not part of each registry entry as D2–D5 first listed.
+- **Admission:** routed admission, by replay of the decision, and decision persistence are implemented in the conversations module.
+
+The decisions, guarantees and limitations are recorded in the [Block 3.7 implementation record](#block-37-implementation-record).
 
 - **Manual selection:** executes the requested model if it is eligible, or returns a typed refusal: `model_not_allowed`, `capability_missing`, `context_exceeded`, `budget_insufficient`, `provider_not_approved_for_data`. It is never changed.
 - **Automatic selection:** requires an explicitly authorized named policy. **Proposed Stage 3 policies:**
@@ -793,6 +800,221 @@ Each material decision of Block 3.6 below records the problem, the decision, the
   - Provider spend-limit rejections are classified `provider_spend_blocked` and settled conservatively (D8); detection of some provider spend-limit messages is a documented heuristic.
   - Account identifiers and limit amounts are configuration, recorded only in Project Status.
 - **Evidence:** the ledger tests of I2 and I7; the provider account configuration recorded in [Project Status](../PROJECT_STATUS.md#block-31--provider-verification--llm-execution-design).
+
+### Block 3.7 implementation record
+
+Status: R1–R5 (Task 3.7.1), R6–R8 (Task 3.7.2) and R9 with the R7 correction (Task 3.7.3) implemented and verified; Block 3.7 completed and accepted 2026-12-17.
+
+Code:
+
+- **Task 3.7.1:**
+  - `app/infrastructure/llm/router.py`: `ModelRouter`, `RoutingRequest`, `RoutingDecision`, `RoutingPolicyTable`, `ROUTING_POLICY_TABLE`;
+  - `app/infrastructure/llm/eligibility.py`: `check_eligibility`, `model_refusal`, `model_output_limit`, `exceeds_context`.
+- **Task 3.7.2:**
+  - `app/modules/conversations/execution.py`: `ChatExecutor.route`, the decision-based `ChatExecutor.admit`, `_verify_decision`;
+  - routing columns: `chat_attempts` and `llm_usage_records` (`RoutingRecord` in telemetry);
+  - migration `7a1c4e9b2d60`.
+
+Tests:
+
+- unit: `tests/unit/test_llm_router.py`, `tests/unit/test_llm_eligibility.py`;
+- PostgreSQL integration: the routed-admission tests in `tests/integration/test_llm_execution.py` and the routing-migration tests in `tests/integration/test_migrations.py`.
+
+**R1 — Router responsibility and boundary**
+
+- **Problem:** model choice must be explainable and testable without providers. It must never authorize spending or bypass the policies admission and the gateway enforce.
+- **Decision:**
+  - `ModelRouter.route(RoutingRequest)` returns a `RoutingDecision` or raises `RoutingRefusalError` with a safe code.
+  - It is pure: no I/O, no database, no provider call and no clock (the caller passes `now`). It lives in the shared LLM infrastructure, under the existing `llm-infrastructure-independent` and `provider-sdks-in-adapters` Import Linter contracts.
+  - The principal kind and data class arrive as exact enum members mapped by the application. Untrusted values raise `TypeError`, and a data class that does not match the kind is rejected.
+- **Rationale:** ADR-0006 separates selection from execution. Registry describes, Router decides, Application authorizes, reserves and issues the grant, Gateway revalidates and executes.
+- **Alternatives:**
+  - A router inside Conversations: rejected, it would mix selection policy into the use case and contradict ADR-0006's location.
+  - An LLM classifier: an extra call with cost and nondeterminism; a Stage 8 experiment.
+- **Guarantees:** a decision is a recorded choice and nothing else.
+- **Limitations:**
+  - A `RoutingDecision` is not an authorization token. Frozen dataclasses do not establish authenticity.
+  - Admission must re-check every constraint and recompute the reservation it holds (Task 3.7.2). The decision's `estimated_worst_case_micro_usd` is advisory.
+- **Evidence:** untrusted-input tests; `test_routing_never_changes_the_catalog_state`; Import Linter (10 contracts kept, now covering both new modules).
+
+**R2 — Versioned routing policy table**
+
+- **Problem:** which policies a principal kind may use, and which model `rule.balanced` prefers, must be reviewed and reproducible.
+- **Decision:** `ROUTING_POLICY_TABLE`, version `2026-12-17.1`:
+  - **Private:** `rule.cost_first`, `rule.balanced`, `budget.aware`; preferred `openai:gpt-6.2-sol`.
+  - **Demo:** `rule.cost_first`, `budget.aware`; preferred `anthropic:claude-haiku-5-5`, used by `budget.aware`.
+  - The router enforces the table and refuses any other policy with `policy_not_allowed`. Construction fails fast if a kind lacks its allowed policies or a needed preference, or if a preference names a model outside the registry.
+- **Rationale:** a decision affecting security and cost belongs in reviewed code, versioned with the registry, not in runtime settings.
+- **Guarantees:**
+  - a demo principal cannot select `rule.balanced`;
+  - a preference never overrides eligibility;
+  - the version is recorded on every decision.
+- **Limitations:**
+  - The preferences are provisional heuristics, not evidence of better quality; comparative evaluations follow in Stage 8.
+  - Authorization is per principal kind only; there is no per-user policy authorization.
+- **Evidence:** `test_demo_principals_may_not_use_rule_balanced`, `test_shipped_policy_table_matches_the_approved_policy`, `test_router_rejects_a_policy_table_that_does_not_match_the_registry`. Mutation check: accepting any policy for any kind is caught.
+
+**R3 — Shared eligibility rules**
+
+- **Problem:** if the router filtered candidates with its own copy of the rules, it could select a model the gateway refuses, or miss one it accepts. Duplicated policy checks were the kind of drift the documentation audit found.
+- **Decision:**
+  - One pure module, `eligibility`, holds the model-level rules in a fixed order:
+    1. enablement;
+    2. principal kind;
+    3. private-data approval;
+    4. capabilities ("unverified" counts as absent);
+    5. output limit;
+    6. input and 90 % context;
+    7. an effective price set.
+  - `check_eligibility` applies all of them for the router and returns the request-specific worst-case estimate.
+  - `revalidate_grant` calls the same rule functions. Its grant-specific checks stay where they were: types, mismatch, deadline, single use and reservation amount.
+  - A model without an effective price set is `model_not_enabled`, the code admission already uses.
+- **Rationale:** one definition removes drift between routing, admission and execution.
+- **Alternatives:** a router-owned copy (drift risk); routing by calling admission (couples the pure router to the database use case).
+- **Guarantees:**
+  - the router and the gateway agree on every model-level outcome of the tested matrix;
+  - the gateway's existing refusal order and codes are unchanged.
+- **Limitations:** parity is shown for the tested matrix, not proven for every input. Admission's input-size check (`input_too_large`) stays an application rule.
+- **Evidence:**
+  - `test_eligibility_and_gateway_revalidation_agree`: 144 cases (each catalog model in six variants × two principal kinds × three requests), covering every eligibility outcome;
+  - the existing gateway, registry and adapter tests unchanged (324 passed after the refactor);
+  - mutation checks: dropping the private-data, enablement or context rule is caught.
+
+**R4 — Deterministic selection, tie-breaking and reasons**
+
+- **Problem:** automatic routing must give the same answer for the same input and explain it. Two catalog models (`gpt-6-luna`, `claude-haiku-5-5`) currently have identical prices and, for typical requests, identical worst-case estimates.
+- **Decision:**
+  - **Manual:** the requested model or the specific refusal (`model_not_allowed`, `model_not_enabled`, `provider_not_approved_for_data`, `capability_missing`, `context_exceeded`); never another model.
+  - **Automatic:** every registry entry is checked. Eligible candidates are ranked by the request-specific worst-case estimate, the same bound the reservation and the gateway use, cheapest first. Ties are broken by explicit catalog order.
+    - `rule.cost_first` → `cheapest_eligible`.
+    - `rule.balanced` → `preferred_eligible`, or `preferred_ineligible_cheapest`.
+    - No eligible candidate → `no_eligible_model`, with per-code exclusion counts.
+  - **Recorded on every decision:** mode, requested model or policy, reason, candidate and eligible counts, the registry version and the policy version.
+- **Rationale:** a request-specific estimate reflects tiers and output caps where a list price would not. Catalog order is explicit and reviewed.
+- **Alternatives:** static list prices (wrong for long inputs and large outputs); tie-breaking by model key or provider (arbitrary, not reviewed as ordering).
+- **Guarantees:** the same request, registry version and policy version give the same decision. No automatic choice is ever a technical fallback, because nothing is switched after a decision.
+- **Limitations:** the cheapest worst case is not the cheapest actual cost. Reasons are policy-level codes, not explanations of model quality.
+- **Evidence:** `test_cost_first_ranks_by_the_request_specific_worst_case` (the order flips between a short and a long request); `test_catalog_order_is_the_tie_breaker`; `test_demo_cost_first_breaks_the_luna_haiku_tie_by_catalog_order`; `test_manual_selection_is_never_substituted`. Mutation checks: a reversed tie-breaker, ranking by list order and manual substitution are each caught.
+
+**R5 — Budget-aware selection with an advisory snapshot**
+
+- **Problem:** `budget.aware` must avoid choosing a model that clearly cannot be afforded. Only the atomic reservation can decide affordability under concurrency.
+- **Decision:**
+  - `budget.aware` takes the `rule.balanced` choice if its worst case fits the caller's snapshot (`budget_fit_preferred`). Otherwise it takes the cheapest eligible model that fits (`budget_fit_cheapest`). Otherwise it refuses with `budget_insufficient`.
+  - Only `budget.aware` accepts a snapshot; passing one with any other selection raises `ValueError`, so no other selection appears budget-checked. Manual selection has no snapshot.
+  - A negative snapshot (after an overrun) fits nothing.
+- **Rationale:** D13 says the snapshot only ranks.
+- **Guarantees:** `budget.aware` never selects a model whose worst case exceeds the snapshot.
+- **Limitations:**
+  - The snapshot can be stale; the reservation stays authoritative.
+  - A failed reservation is refused with `budget_exceeded` and is never re-routed. That refusal and the snapshot read are implemented in Task 3.7.2.
+- **Evidence:** `test_budget_aware_takes_the_preference_if_it_fits_else_the_cheapest_fit` (boundaries at exactly the preferred worst case and one micro-USD below); `test_budget_aware_refuses_when_nothing_fits_the_snapshot` (zero and negative). Mutation check: ignoring the snapshot is caught.
+
+**R6 — Routed admission: a decision is replayed, never trusted**
+
+- **Problem:** `admit()` receives a `RoutingDecision` from its caller. A decision can be fabricated, stale (an older registry or policy version) or altered: another model, a cheaper estimate, another reason. Frozen dataclasses do not establish authenticity, so admission cannot rely on the decision's fields.
+- **Decision:** `ChatExecutor.route(principal, selection, request)` is the normal path. It checks the input cap, reads the snapshot for `budget.aware` only, calls the router and writes nothing. `ChatExecutor.admit(principal, decision, request, run_id=…)` then, before anything is written:
+  1. checks exact field types; a plain string never passes for an enum (`routing_decision_invalid`);
+  2. checks that the decision's registry and policy versions are the executor's (`routing_decision_stale`);
+  3. rebuilds the routing request from the server-side principal, the request and the decision's own inputs: manual or automatic selection, and the snapshot for `budget.aware`. An inconsistent shape, such as a manual decision with a policy, is `routing_decision_invalid`;
+  4. replays the pure router. A refusal returns its code (for example `policy_not_allowed` or `model_not_allowed`). Any difference from the replayed decision is `routing_decision_mismatch`: model, reason, counts, advisory estimate or versions;
+  5. runs the existing admission plan, which recomputes the estimate and the worst-case reservation from the registry. The gateway's revalidation runs again before the provider call.
+
+  No admission path takes a bare model key. Retries reuse the run's verified decision (R8).
+- **Rationale:** the router is pure and deterministic, so a replay is a complete consistency check. It re-applies the policy table and every eligibility rule without a second rule set.
+- **Alternatives:**
+  - Signing decisions (an HMAC): adds key management to an in-process value, without stopping a caller that holds the key.
+  - Routing inside `admit()`: rejected by the approved design, which keeps routing separately observable and refusable before admission.
+  - Field-by-field checks without replay: would duplicate routing semantics.
+- **Guarantees:**
+  - an admitted attempt's model, policy, reason and counts are exactly what the router decides for that principal kind, request, registry version and policy version;
+  - the reservation never uses the decision's estimate;
+  - every refusal writes nothing and consumes no quota.
+- **Limitations:**
+  - Replay is a consistency check, not proof of authenticity: it shows that the decision is what the router decides for these inputs, not that the inputs came from a trusted source.
+  - The `budget.aware` snapshot inside a decision is caller-reported and not re-read. A forged, higher snapshot can only steer the choice among models that are eligible and allowed for the policy. It never authorizes spending, because the reservation decides.
+  - Callers must therefore be trusted application code; R9 sets the API boundary.
+  - Replay uses the clock at admission: a decision made before a price change or a UTC day boundary is refused as a mismatch (fail closed).
+- **Evidence:**
+  - `test_forged_stale_and_mismatched_decisions_are_refused_before_any_write`: 15 forged variants plus a non-decision object, each refused with no attempt, quota unit, reservation or budget window written;
+  - `test_a_decision_is_bound_to_its_principal_kind_and_request`;
+  - mutation checks: dropping the replay comparison, dropping the version check, and accepting the caller's decision without replay are each caught.
+
+**R7 — Decision persistence and historical records**
+
+- **Problem:** routing must be auditable per attempt, and the Block 3.6 rows have no routing decision. That metadata must not be invented, and a new row must never omit it.
+- **Decision:**
+  - **Columns:** `chat_attempts` and `llm_usage_records` gain `routing_status`, `routing_mode`, `routing_requested_model_key`, `routing_policy`, `routing_reason`, `routing_candidate_count`, `routing_eligible_count`, `routing_estimated_micro_usd`, `routing_budget_snapshot_micro_usd` and `routing_policy_version`. The selected model and the registry version are the existing `model_key` and `registry_version`.
+  - **Migration `7a1c4e9b2d60`:**
+    - Existing rows become `routing_status = 'unavailable'` with every routing column NULL. The column default is then dropped.
+    - `routing_shape`, checked for every row: an unavailable row carries no routing columns. A recorded row carries a complete, consistent decision: a manual one names the selected model and no policy or snapshot; an automatic one names an allowed policy and no requested model; only `budget.aware` has a snapshot; the eligible count lies between 1 and the candidate count.
+    - `routing_recorded`: every row created after the migration (by the server-set `created_at` or `recorded_at`) must be `recorded`. The migration's transaction time is the fixed cutoff.
+    - The upgrade refuses while any attempt is not finished, so no Block 3.6 attempt can later need an unrouted usage record.
+  - **Privileges:**
+    - The runtime role's `UPDATE` on `chat_attempts` is narrowed to the lifecycle columns (`state`, `outcome`, `error_code`, `claimed_at`, `finished_at`), so attribution and routing metadata cannot be rewritten.
+    - **Correction (Task 3.7.3, migration `8b2d5f0a3c71`):** the runtime role's `INSERT` on both tables is column-level, on exactly the columns the application writes. It cannot supply `created_at` or `recorded_at`, so the creation timestamp the cutoff judges is always server-set and a row cannot be backdated past it. A new attempt also cannot be inserted with `outcome`, `error_code`, `claimed_at` or `finished_at` already set.
+    - `llm_usage_records` stays insert-only.
+    - A later revision that adds an application-written column must grant `INSERT` on it.
+  - **Telemetry boundary:** telemetry stores routing as plain values (`RoutingRecord`) and does not import the LLM infrastructure.
+- **Rationale:** an explicit `unavailable` status keeps history honest. A database constraint makes completeness independent of application code.
+- **Alternatives:**
+  - Backfilling the old rows with a "manual" decision: rejected, it would fabricate history.
+  - A `NOT VALID` constraint: rejected, its reflection breaks `alembic check`.
+  - A trigger: more code for the same rule.
+- **Guarantees:**
+  - existing rows and their values are unchanged;
+  - a new row without complete routing metadata is rejected by the database;
+  - retries and recovery records carry the run's decision.
+- **Limitations:**
+  - The cutoff relies on server-set timestamps. Since `8b2d5f0a3c71` the runtime role cannot set them; the table owner (`aiel_migrator`) still can, like any owner-level change (I11).
+  - Insert-only and column privileges are not immutability against the table owner (I11).
+  - There is no retention policy yet (Stage 10).
+- **Evidence:**
+  - `test_routed_admission_records_the_decision_on_attempts_and_usage`;
+  - `test_the_database_rejects_new_rows_without_complete_routing_metadata` (five invalid shapes);
+  - `test_runtime_role_cannot_rewrite_attempt_attribution_or_routing`;
+  - `test_routing_migration_preserves_block_36_rows_as_unavailable` (values unchanged, default dropped, downgrade restores);
+  - `test_routing_migration_refuses_while_an_attempt_is_in_flight`;
+  - the development database migration (Project Status);
+  - `test_runtime_role_cannot_insert_unrouted_rows_by_backdating` (a backdated unrouted row is refused by privilege, `42501`; without the timestamp it is refused by the constraint, `23514`, for both tables) and `test_runtime_role_cannot_insert_lifecycle_results`;
+  - effective privileges checked with `has_column_privilege` in `test_tables_owner_and_runtime_privileges` and on the development database;
+  - mutation checks: writing attempts without routing metadata, restoring table-wide `UPDATE`, moving the cutoff into the future, and keeping table-wide `INSERT` are each caught.
+
+**R8 — Snapshot, reservation and retries**
+
+- **Problem:** `budget.aware` needs a budget view without making it authoritative. A failed reservation must not lead to a different model, and retries must not re-route.
+- **Decision:**
+  - `route()` reads Identity's `remaining_budget` for `budget.aware` only. It takes the smallest remainder across the principal's scopes, in a short read transaction released before routing.
+  - Quota consumption and the reservation stay in admission's single transaction.
+  - A reservation refusal raises `BudgetExceededError` to the caller. The executor never routes again and never substitutes a model.
+  - A retry reuses the run's verified decision and model. Its estimate and reservation are recomputed by the admission plan, and the existing retry predicate (I8) is unchanged.
+- **Guarantees:**
+  - a routing refusal consumes no quota;
+  - a stale snapshot cannot admit more than the ledger allows;
+  - all attempts of a run share one routing record.
+- **Limitations:** the snapshot is not locked and may be stale by design (D13).
+- **Evidence:**
+  - `test_routing_refusals_consume_no_quota_and_write_nothing`;
+  - `test_a_stale_snapshot_is_refused_by_the_reservation_without_rerouting` (one replay, no further routing, no attempt for another model);
+  - `test_retries_reuse_the_routing_decision_and_recompute_the_reservation`;
+  - `test_recovery_records_keep_the_routing_decision`;
+  - the existing Block 3.6 concurrency, settlement and recovery tests, all passing through the routed path.
+
+**R9 — API trust boundary for routing (requirement for Block 3.8)**
+
+- **Problem:** `ChatExecutor.admit()` accepts a `RoutingDecision`, and replay (R6) cannot tell a decision the server made from one a client composed. If an HTTP client could submit a decision, a budget snapshot or other routing fields, it could steer routing within the eligible models and pollute the routing record.
+- **Decision:**
+  - **What a client may send:** only a selection: a model key for manual selection, or a policy name for automatic routing. Both are untrusted input, validated against the registry and the policy table.
+  - **What a client may never supply** as trusted values: a `RoutingDecision` or any of its fields, a budget snapshot, a routing reason, candidate or eligible counts, an estimate, an authoritative cost or reservation amount, a registry version or a policy version.
+  - **Server-side flow:** the request handler resolves the principal server-side, calls `ChatExecutor.route()` itself, which reads the snapshot itself for `budget.aware`, and passes that decision to `admit()` in the same request. Decisions are not stored between requests.
+- **Rationale:** routing inputs that affect cost and audit records are server facts. Keeping them out of the API keeps replay a sufficient consistency check, without signing or extra storage.
+- **Guarantees (once verified in Block 3.8):** the only routing input a client controls is the selection, and every admission's decision is produced by the server in the same request.
+- **Limitations:** this is accepted design. Until Block 3.8, `admit()` is called only by trusted application code: integration tests and the inference harness.
+- **Verification required in Block 3.8:**
+  - the run-creation request schema accepts only the selection fields and rejects unknown fields (`extra="forbid"`);
+  - negative API tests show that a request carrying decision fields, a snapshot, a reason, an estimate or versions is rejected, or cannot change the persisted decision;
+  - a test shows that the persisted routing record equals the server's own `route()` result;
+  - the generated contract exposes no routing-decision input type.
 
 ## Alternatives considered
 

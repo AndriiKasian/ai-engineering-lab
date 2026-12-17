@@ -1,6 +1,8 @@
 """Conversations module: application orchestration of LLM execution.
 
-ADR-0009 D1: owns admission, attempts and finalization (Block 3.6); chat runs,
+ADR-0009 D1: owns admission, attempts and finalization (Block 3.6) and, from
+Block 3.7, routed admission (``ChatExecutor.route`` and decision-based
+``ChatExecutor.admit``); chat runs,
 conversations, messages, prompts and the SSE endpoint follow in Block 3.8.
 
 Public interface: ``ChatExecutor``, ``ExecutionPolicy``, ``AdmittedAttempt``,

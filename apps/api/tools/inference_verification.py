@@ -21,10 +21,12 @@ production policies are untouched. Only this process builds, in memory:
 Neither copy is reachable from the application, and no general switch exists:
 the shipped catalog and settings are read, never changed.
 
-**Normal lifecycle.** Each request goes through ``ChatExecutor``: admission with
-the gateway's revalidation, the run quota, a budget reservation in the
-development database's ledger, the database claim, the gateway and adapter,
-accounting, the usage record and settlement.
+**Normal lifecycle.** Each request goes through ``ChatExecutor``: a manual
+routing decision for the planned model (Block 3.7; never another model),
+admission with the decision's replay and the gateway's revalidation, the run
+quota, a budget reservation in the development database's ledger, the
+database claim, the gateway and adapter, accounting, the usage record and
+settlement.
 
 ``--execute`` sends requests only when every guard passes: the approved limit
 is given, at most ``HARD_CEILING_USD`` and at least the plan's worst case; the
@@ -72,6 +74,7 @@ from app.infrastructure.llm import (
     AnthropicAdapter,
     LLMGateway,
     LLMRequest,
+    ManualSelection,
     Message,
     ModelRegistry,
     OpenAIAdapter,
@@ -566,8 +569,11 @@ async def execute(
                 if provider_requests >= MAX_PROVIDER_REQUESTS:
                     stopped = "provider request limit reached"
                     break
+                decision = await executor.route(
+                    principal, ManualSelection(key), planned.request
+                )
                 attempt = await executor.admit(
-                    principal, key, planned.request, run_id=uuid.uuid4()
+                    principal, decision, planned.request, run_id=uuid.uuid4()
                 )
                 provider_requests += 1
                 events = [

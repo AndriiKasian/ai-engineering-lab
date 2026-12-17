@@ -8,7 +8,15 @@ is identified by its ``run_id`` only.
 
 Lifecycle of one logical run:
 
-1. **Admission** (``ChatExecutor.admit``; transaction 1): every policy check runs
+0. **Routing** (``ChatExecutor.route``, Block 3.7): the assembled input cap, then
+   the pure Model Router decides a model or refuses. Only ``budget.aware`` reads
+   Identity's lock-free remaining-budget snapshot, in its own short read
+   transaction. Nothing is written, so a routing refusal consumes no quota.
+1. **Admission** (``ChatExecutor.admit``; transaction 1): the routing decision is
+   not trusted. Admission checks its types and versions and replays the router
+   with the decision's own inputs; the replay must reproduce it exactly
+   (``routing_decision_invalid``, ``routing_decision_stale``,
+   ``routing_decision_mismatch``). Then every policy check runs
    first, purely, through the same gateway revalidation the provider call will
    face (model enabled, principal kind, data class, capabilities, output cap,
    estimate, context, pricing version, worst case, deadline), plus the assembled
@@ -27,8 +35,9 @@ Lifecycle of one logical run:
    estimated at the higher of the reservation and the observed cost.
 5. **Retry:** only after a connection-establishment failure with ``not_sent``
    evidence (released reservation, no delta): a new attempt row with its own
-   reservation and claim, the same model, the same run deadline, no new quota
-   unit, at most three attempts. No model fallback or routing.
+   reservation and claim, the same model and routing decision, the same run
+   deadline, no new quota unit, at most three attempts. No re-routing and no
+   model fallback; the reservation is recomputed for the new attempt.
 
 Cancellation or closing the event stream finalizes the attempt in a shielded
 step as possibly executed, with any observed usage as partial: closing the
@@ -44,7 +53,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Final, TypeGuard
 
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -82,7 +91,21 @@ from app.infrastructure.llm.registry import (
     PrincipalKind,
     UnknownModelError,
 )
-from app.infrastructure.telemetry import UsageRecord, record_llm_usage
+from app.infrastructure.llm.router import (
+    ROUTING_POLICY_TABLE,
+    AutomaticSelection,
+    ManualSelection,
+    ModelRouter,
+    RoutingDecision,
+    RoutingPolicy,
+    RoutingPolicyTable,
+    RoutingReason,
+    RoutingRefusalError,
+    RoutingRequest,
+    Selection,
+    SelectionMode,
+)
+from app.infrastructure.telemetry import RoutingRecord, UsageRecord, record_llm_usage
 from app.modules.conversations.infrastructure.attempts import (
     AttemptRow,
     claim_attempt,
@@ -110,6 +133,7 @@ from app.modules.identity import (
     record_quota_rejection,
     recover_reservation,
     release_reservation,
+    remaining_budget,
     reserve_budget,
     settle_reservation,
 )
@@ -237,6 +261,8 @@ class AdmittedAttempt:
     principal_kind: PrincipalKind
     principal_id: uuid.UUID
     deadline_at: datetime
+    # The run's routing decision; every attempt of the run carries the same one.
+    routing: RoutingDecision
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +308,49 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _well_formed(decision: object) -> TypeGuard[RoutingDecision]:
+    """Exact types for every field: a plain string never passes for an enum."""
+    if not isinstance(decision, RoutingDecision):
+        return False
+    return (
+        isinstance(decision.model_key, str)
+        and isinstance(decision.mode, SelectionMode)
+        and (
+            decision.requested_model_key is None
+            or isinstance(decision.requested_model_key, str)
+        )
+        and (decision.policy is None or isinstance(decision.policy, RoutingPolicy))
+        and isinstance(decision.reason, RoutingReason)
+        and _is_int(decision.candidate_count)
+        and _is_int(decision.eligible_count)
+        and _is_int(decision.estimated_worst_case_micro_usd)
+        and isinstance(decision.registry_version, str)
+        and isinstance(decision.policy_version, str)
+        and (
+            decision.budget_snapshot_micro_usd is None
+            or _is_int(decision.budget_snapshot_micro_usd)
+        )
+    )
+
+
+def _routing_record(decision: RoutingDecision) -> RoutingRecord:
+    return RoutingRecord(
+        mode=decision.mode.value,
+        requested_model_key=decision.requested_model_key,
+        policy=decision.policy.value if decision.policy else None,
+        reason=decision.reason.value,
+        candidate_count=decision.candidate_count,
+        eligible_count=decision.eligible_count,
+        estimated_micro_usd=decision.estimated_worst_case_micro_usd,
+        budget_snapshot_micro_usd=decision.budget_snapshot_micro_usd,
+        policy_version=decision.policy_version,
+    )
+
+
 class ChatExecutor:
     """Runs attempts through admission, claim, gateway, finalization and retry."""
 
@@ -294,6 +363,7 @@ class ChatExecutor:
         clock: Callable[[], datetime] = _utc_now,
         *,
         max_attempts: int = MAX_ATTEMPTS_PER_RUN,
+        routing_policy: RoutingPolicyTable = ROUTING_POLICY_TABLE,
     ) -> None:
         """``max_attempts`` (1-3) bounds provider attempts per run, retries included.
 
@@ -309,8 +379,103 @@ class ChatExecutor:
         self._sessions = session_factory
         self._gateway = gateway
         self._registry = registry
+        self._router = ModelRouter(registry, routing_policy)
         self._policy = policy
         self._clock = clock
+
+    # --- routing --------------------------------------------------------------
+
+    def _routing_request(
+        self,
+        kind: PrincipalKind,
+        selection: Selection,
+        request: LLMRequest,
+        remaining: int | None,
+    ) -> RoutingRequest:
+        return RoutingRequest(
+            selection=selection,
+            request=request,
+            principal_kind=kind,
+            data_class=_data_class(kind),
+            output_cap=self._policy.limits_for(kind).max_output_tokens,
+            now=self._clock(),
+            remaining_budget_micro_usd=remaining,
+        )
+
+    async def route(
+        self, principal: Principal, selection: Selection, request: LLMRequest
+    ) -> RoutingDecision:
+        """Decide the model for a new run; raises ``AdmissionRefusedError``.
+
+        Writes nothing and consumes no quota. Only ``budget.aware`` reads the
+        remaining-budget snapshot (the smallest remainder of the principal's
+        scopes), in a short read transaction released before routing; it only
+        ranks candidates. Admission's reservation stays authoritative.
+        """
+        kind, _ = _kind(principal)
+        max_input = self._policy.limits_for(kind).max_input_bytes
+        if request.serialized_size_bytes() > max_input:
+            raise AdmissionRefusedError("input_too_large")
+        remaining: int | None = None
+        if (
+            isinstance(selection, AutomaticSelection)
+            and selection.policy is RoutingPolicy.BUDGET_AWARE
+        ):
+            async with self._sessions() as session, session.begin():
+                snapshot = await remaining_budget(
+                    session, principal, self._policy.budgets
+                )
+            remaining = min(snapshot.values())
+        try:
+            return self._router.route(
+                self._routing_request(kind, selection, request, remaining)
+            )
+        except RoutingRefusalError as refusal:
+            raise AdmissionRefusedError(refusal.code.value) from None
+
+    def _verify_decision(
+        self, principal: Principal, decision: object, request: LLMRequest
+    ) -> RoutingDecision:
+        """The decision, if it is exactly what the router decides for it now.
+
+        A ``RoutingDecision`` is not an authorization token: it may be
+        fabricated, stale or altered. Admission checks its field types and
+        versions, rebuilds the routing request from the principal and the
+        decision's own inputs (selection and, for ``budget.aware``, its
+        snapshot) and replays the pure router. Any difference — model, reason,
+        counts, estimate, versions — refuses the admission. The replay also
+        re-applies the policy table and every eligibility rule.
+        """
+        if not _well_formed(decision):
+            raise AdmissionRefusedError("routing_decision_invalid")
+        if (
+            decision.registry_version != self._registry.version
+            or decision.policy_version != self._router.table.version
+        ):
+            raise AdmissionRefusedError("routing_decision_stale")
+        kind, _ = _kind(principal)
+        selection: Selection
+        try:
+            if decision.mode is SelectionMode.MANUAL:
+                if decision.requested_model_key is None or decision.policy:
+                    raise AdmissionRefusedError("routing_decision_invalid")
+                selection = ManualSelection(decision.requested_model_key)
+            else:
+                if decision.policy is None or decision.requested_model_key:
+                    raise AdmissionRefusedError("routing_decision_invalid")
+                selection = AutomaticSelection(decision.policy)
+            routing = self._routing_request(
+                kind, selection, request, decision.budget_snapshot_micro_usd
+            )
+        except (TypeError, ValueError):
+            raise AdmissionRefusedError("routing_decision_invalid") from None
+        try:
+            replayed = self._router.route(routing)
+        except RoutingRefusalError as refusal:
+            raise AdmissionRefusedError(refusal.code.value) from None
+        if replayed != decision:
+            raise AdmissionRefusedError("routing_decision_mismatch")
+        return replayed
 
     # --- admission ------------------------------------------------------------
 
@@ -348,14 +513,19 @@ class ChatExecutor:
     def _plan(
         self,
         principal: Principal,
-        model_key: str,
+        routing: RoutingDecision,
         request: LLMRequest,
         *,
         run_id: uuid.UUID,
         attempt_number: int,
         deadline_at: datetime,
     ) -> AdmittedAttempt:
-        """Every admission check, purely; raises ``AdmissionRefusedError``."""
+        """Every admission check, purely; raises ``AdmissionRefusedError``.
+
+        The reservation is recomputed here from the registry and the request;
+        the decision's advisory estimate is never used to authorize spending.
+        """
+        model_key = routing.model_key
         kind, principal_id = _kind(principal)
         limits = self._policy.limits_for(kind)
         now = self._clock()
@@ -391,6 +561,7 @@ class ChatExecutor:
             principal_kind=kind,
             principal_id=principal_id,
             deadline_at=deadline_at,
+            routing=routing,
         )
         try:
             # The same pure checks the gateway repeats before the provider call.
@@ -444,23 +615,28 @@ class ChatExecutor:
     async def admit(
         self,
         principal: Principal,
-        model_key: str,
+        decision: RoutingDecision,
         request: LLMRequest,
         *,
         run_id: uuid.UUID,
     ) -> AdmittedAttempt:
-        """Admit the first attempt of a run (transaction 1).
+        """Admit the first attempt of a run for a routing decision (transaction 1).
 
-        Raises ``AdmissionRefusedError`` before writing anything, or
-        ``QuotaExceededError`` / ``BudgetExceededError`` after rolling back.
+        The decision is verified by replay (``_verify_decision``) and every
+        policy check runs before anything is written; then quota, attempt and
+        reservation commit together. Raises ``AdmissionRefusedError`` before
+        writing anything, or ``QuotaExceededError`` / ``BudgetExceededError``
+        after rolling back. A budget refusal is final for this decision: the
+        executor never routes again or substitutes another model.
         """
+        routing = self._verify_decision(principal, decision, request)
         kind, _ = _kind(principal)
         deadline_at = self._clock() + timedelta(
             seconds=self._policy.limits_for(kind).run_deadline_seconds
         )
         attempt = self._plan(
             principal,
-            model_key,
+            routing,
             request,
             run_id=run_id,
             attempt_number=1,
@@ -472,9 +648,11 @@ class ChatExecutor:
     async def _admit_retry(
         self, principal: Principal, previous: AdmittedAttempt, request: LLMRequest
     ) -> AdmittedAttempt:
+        # The run's decision and model are reused, not re-routed; the attempt's
+        # estimate and reservation are recomputed by ``_plan``.
         attempt = self._plan(
             principal,
-            previous.model_key,
+            previous.routing,
             request,
             run_id=previous.run_id,
             attempt_number=previous.attempt_number + 1,
@@ -650,6 +828,7 @@ class ChatExecutor:
                         provider_request_id=None,
                         latency_ms=None,
                         first_delta_ms=None,
+                        routing=row.routing,
                     ),
                 )
         return RecoveryReport(released=released, recovered=len(recovered))
@@ -690,6 +869,7 @@ def _row(attempt: AdmittedAttempt) -> AttemptRow:
         estimated_input_tokens=attempt.estimated_input_tokens,
         max_output_tokens=attempt.max_output_tokens,
         deadline_at=attempt.deadline_at,
+        routing=_routing_record(attempt.routing),
     )
 
 
@@ -759,6 +939,7 @@ def _usage_record(
         provider_request_id=_safe_request_id(cost.provider_request_id),
         latency_ms=cost.latency_ms,
         first_delta_ms=cost.first_delta_ms,
+        routing=_routing_record(attempt.routing),
     )
 
 

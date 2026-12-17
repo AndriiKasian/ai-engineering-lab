@@ -5,8 +5,11 @@ dated prices. From Block 3.3: the provider-independent gateway contract
 (``contracts``), the LLM Gateway with pure grant revalidation (``gateway``) and
 the OpenAI adapter (``openai_adapter``). From Block 3.4: the Anthropic adapter
 (``anthropic_adapter``). From Block 3.5: token and cost accounting
-(``accounting``). Nothing here decides routing, quota or budget; the Model
-Router follows in Block 3.7. This package imports nothing from ``app.modules``.
+(``accounting``). From Block 3.7: the shared eligibility rules (``eligibility``)
+and the pure, deterministic Model Router (``router``). Nothing here decides
+quota or budget, or authorizes spending: a routing decision is a recorded
+choice that admission re-checks. This package imports nothing from
+``app.modules``.
 """
 
 from app.infrastructure.llm.accounting import (
@@ -56,6 +59,11 @@ from app.infrastructure.llm.contracts import (
     UsageFlag,
     UsageObserved,
 )
+from app.infrastructure.llm.eligibility import (
+    EligibilityResult,
+    IneligibleModelError,
+    check_eligibility,
+)
 from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter, revalidate_grant
 from app.infrastructure.llm.openai_adapter import OpenAIAdapter, create_openai_client
 from app.infrastructure.llm.registry import (
@@ -86,12 +94,28 @@ from app.infrastructure.llm.registry import (
     round_up_micro_usd,
     worst_case_cost_micro_usd,
 )
+from app.infrastructure.llm.router import (
+    ROUTING_POLICY_TABLE,
+    AutomaticSelection,
+    ManualSelection,
+    ModelRouter,
+    RoutingDecision,
+    RoutingPolicy,
+    RoutingPolicyTable,
+    RoutingReason,
+    RoutingRefusalCode,
+    RoutingRefusalError,
+    RoutingRequest,
+    Selection,
+    SelectionMode,
+)
 
 __all__ = [
     "FRAMING_ALLOWANCES",
     "MODEL_REGISTRY",
     "PRICING_UNCERTAIN_FLAGS",
     "REGISTRY_VERSION",
+    "ROUTING_POLICY_TABLE",
     "AccountingFlag",
     "AdapterEvent",
     "AmbientConfigurationError",
@@ -101,6 +125,7 @@ __all__ = [
     "AttemptFinished",
     "AttemptOutcome",
     "AttemptTimeouts",
+    "AutomaticSelection",
     "Capabilities",
     "CapabilityStatus",
     "CostBasis",
@@ -108,18 +133,22 @@ __all__ = [
     "CostLine",
     "DataClass",
     "DataHandling",
+    "EligibilityResult",
     "ExecutionEvidence",
     "ExecutionGrant",
     "FramingAllowance",
     "GatewayEvent",
     "GatewayRefusalError",
+    "IneligibleModelError",
     "LLMGateway",
     "LLMRequest",
     "LongContextTier",
+    "ManualSelection",
     "Message",
     "ModelEntry",
     "ModelPolicy",
     "ModelRegistry",
+    "ModelRouter",
     "ModelSpec",
     "OpenAIAdapter",
     "OutcomeStatus",
@@ -137,6 +166,15 @@ __all__ = [
     "ReasoningSpec",
     "RefusalCode",
     "RegistryValidationError",
+    "RoutingDecision",
+    "RoutingPolicy",
+    "RoutingPolicyTable",
+    "RoutingReason",
+    "RoutingRefusalCode",
+    "RoutingRefusalError",
+    "RoutingRequest",
+    "Selection",
+    "SelectionMode",
     "StopReason",
     "StructuredOutput",
     "StructuredOutputError",
@@ -149,6 +187,7 @@ __all__ = [
     "UsageFlag",
     "UsageObserved",
     "account_attempt",
+    "check_eligibility",
     "cost_micro_usd",
     "create_anthropic_client",
     "create_openai_client",

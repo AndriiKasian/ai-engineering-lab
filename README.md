@@ -19,7 +19,7 @@ An AI Knowledge & Research Assistant built as an applied AI engineering portfoli
 > - paid execution of single chat attempts with claim, settlement, conservative retry and recovery;
 > - a controlled live inference verification, after which three models are execution-enabled.
 >
-> No model is approved for private data. Not yet implemented: the Model Router (Block 3.7), persisted chat runs, chat endpoints and SSE streaming (Block 3.8), and the Workspace chat (Block 3.9). No chat API exists yet.
+> No model is approved for private data. The Model Router (Block 3.7) is implemented (Block 3.7, completed and accepted 2026-12-17). Not yet implemented: persisted chat runs, chat endpoints and SSE streaming (Block 3.8), and the Workspace chat (Block 3.9). No chat API exists yet.
 
 ## Planned capabilities
 

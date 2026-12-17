@@ -79,7 +79,9 @@ USERS_REVISION = "c80d1a7929f1"
 DEMO_SESSIONS_REVISION = "5d83dc2409b1"
 QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
 BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
-HEAD_REVISION = BUDGET_LEDGER_REVISION
+ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
+RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
+HEAD_REVISION = RUNTIME_INSERT_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -297,17 +299,21 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
     assert script.get_bases() == [BASELINE_REVISION]
     revisions = list(script.walk_revisions())  # newest first
     assert [revision.revision for revision in revisions] == [
+        RUNTIME_INSERT_REVISION,
+        ROUTING_METADATA_REVISION,
         BUDGET_LEDGER_REVISION,
         QUOTAS_AUDIT_REVISION,
         DEMO_SESSIONS_REVISION,
         USERS_REVISION,
         BASELINE_REVISION,
     ]
-    assert revisions[0].down_revision == QUOTAS_AUDIT_REVISION
-    assert revisions[1].down_revision == DEMO_SESSIONS_REVISION
-    assert revisions[2].down_revision == USERS_REVISION
-    assert revisions[3].down_revision == BASELINE_REVISION
-    assert revisions[4].down_revision is None
+    assert revisions[0].down_revision == ROUTING_METADATA_REVISION
+    assert revisions[1].down_revision == BUDGET_LEDGER_REVISION
+    assert revisions[2].down_revision == QUOTAS_AUDIT_REVISION
+    assert revisions[3].down_revision == DEMO_SESSIONS_REVISION
+    assert revisions[4].down_revision == USERS_REVISION
+    assert revisions[5].down_revision == BASELINE_REVISION
+    assert revisions[6].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -561,8 +567,16 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
         "create quota counters and security audit events"
     ) in history.stdout
     assert (
-        f"{QUOTAS_AUDIT_REVISION} -> {BUDGET_LEDGER_REVISION} (head), "
+        f"{QUOTAS_AUDIT_REVISION} -> {BUDGET_LEDGER_REVISION}, "
         "create budget ledger, chat attempts and LLM usage records"
+    ) in history.stdout
+    assert (
+        f"{BUDGET_LEDGER_REVISION} -> {ROUTING_METADATA_REVISION}, "
+        "add routing metadata to chat attempts and LLM usage records"
+    ) in history.stdout
+    assert (
+        f"{ROUTING_METADATA_REVISION} -> {RUNTIME_INSERT_REVISION} (head), "
+        "restrict runtime inserts on chat attempts and LLM usage records"
     ) in history.stdout
     assert heads.returncode == 0, heads.stdout
     assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"

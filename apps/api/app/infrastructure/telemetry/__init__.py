@@ -19,17 +19,25 @@ from app.infrastructure.telemetry.audit import (
 )
 from app.infrastructure.telemetry.usage import (
     LLMUsageRecord,
+    RoutingRecord,
     UsageRecord,
     record_llm_usage,
+    routing_columns,
+    routing_from_columns,
+    routing_shape_sql,
 )
 
 __all__ = [
     "AUDIT_CODE_MAX_LENGTH",
     "LLMUsageRecord",
+    "RoutingRecord",
     "SecurityAuditEvent",
     "SecurityEvent",
     "SubjectKind",
     "UsageRecord",
     "record_llm_usage",
     "record_security_event",
+    "routing_columns",
+    "routing_from_columns",
+    "routing_shape_sql",
 ]

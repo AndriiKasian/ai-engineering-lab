@@ -9,8 +9,14 @@ usage record needs, but no prompt or response content.
 ``run_id`` identifies the logical run. Runs, conversations and messages are
 Block 3.8; until then ``run_id`` has no foreign key. The reservation lives in
 the identity module (``budget_reservations.attempt_id`` is unique); there is no
-foreign key across modules. The runtime role may read, insert and update rows
-but not delete them.
+foreign key across modules. The runtime role may read and insert rows, update
+only the lifecycle columns (``state``, ``outcome``, ``error_code``,
+``claimed_at``, ``finished_at``; Block 3.7) and not delete them, so the
+attribution and routing metadata of an attempt cannot be rewritten.
+
+Routing metadata (Block 3.7): the routing decision the attempt was admitted
+with, shared by all attempts of a run. Rows from Block 3.6 have
+``routing_status = 'unavailable'``; every new row must be ``recorded``.
 """
 
 import uuid
@@ -31,6 +37,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
+from app.infrastructure.telemetry import routing_shape_sql
 
 ATTEMPT_STATES: Final = ("authorized", "executing", "finished")
 MAX_ATTEMPTS_PER_RUN: Final = 3
@@ -71,6 +78,11 @@ class ChatAttempt(Base):
         ),
         CheckConstraint("reserved_micro_usd >= 0", name="reserved_not_negative"),
         CheckConstraint("deadline_at > created_at", name="deadline_after_creation"),
+        CheckConstraint(
+            "routing_status IN ('recorded', 'unavailable')",
+            name="routing_status_known",
+        ),
+        CheckConstraint(routing_shape_sql(), name="routing_shape"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -94,3 +106,13 @@ class ChatAttempt(Base):
     deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    routing_status: Mapped[str] = mapped_column(String(16))
+    routing_mode: Mapped[str | None] = mapped_column(String(16))
+    routing_requested_model_key: Mapped[str | None] = mapped_column(String(96))
+    routing_policy: Mapped[str | None] = mapped_column(String(32))
+    routing_reason: Mapped[str | None] = mapped_column(String(48))
+    routing_candidate_count: Mapped[int | None] = mapped_column(SmallInteger)
+    routing_eligible_count: Mapped[int | None] = mapped_column(SmallInteger)
+    routing_estimated_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    routing_budget_snapshot_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    routing_policy_version: Mapped[str | None] = mapped_column(String(64))

@@ -187,6 +187,8 @@ source_modules = [
     "app.infrastructure.llm.catalog",
     "app.infrastructure.llm.contracts",
     "app.infrastructure.llm.gateway",
+    "app.infrastructure.llm.eligibility",
+    "app.infrastructure.llm.router",
 ]
 forbidden_modules = ["openai", "anthropic", "httpx2"]
 

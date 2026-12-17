@@ -52,7 +52,9 @@ BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
 DEMO_SESSIONS_REVISION = "5d83dc2409b1"
 QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
-HEAD_REVISION = "3c7d9e1f5a20"
+BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
+ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
+HEAD_REVISION = "8b2d5f0a3c71"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -78,7 +80,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "3c7d9e1f5a20"
+down_revision = "8b2d5f0a3c71"
 branch_labels = None
 depends_on = None
 
@@ -457,13 +459,29 @@ def test_cli_upgrade_current_and_downgrade(
     ) in upgrade.stdout
     assert current.returncode == 0, current.stdout
     assert (
-        f"Running upgrade {QUOTAS_AUDIT_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {QUOTAS_AUDIT_REVISION} -> {BUDGET_LEDGER_REVISION}, "
         "create budget ledger, chat attempts and LLM usage records"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {BUDGET_LEDGER_REVISION} -> {ROUTING_METADATA_REVISION}, "
+        "add routing metadata to chat attempts and LLM usage records"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {ROUTING_METADATA_REVISION} -> {HEAD_REVISION}, "
+        "restrict runtime inserts on chat attempts and LLM usage records"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {QUOTAS_AUDIT_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {ROUTING_METADATA_REVISION}"
+        in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {ROUTING_METADATA_REVISION} -> {BUDGET_LEDGER_REVISION}"
+        in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {BUDGET_LEDGER_REVISION} -> {QUOTAS_AUDIT_REVISION}"
         in downgrade.stdout
     )
     assert f"Running downgrade {QUOTAS_AUDIT_REVISION} -> {DEMO_SESSIONS_REVISION}" in (
@@ -484,3 +502,96 @@ def test_cli_upgrade_current_and_downgrade(
     assert "Current revision(s) for postgresql+psycopg://" in verbose.stdout
     assert ":***@" in verbose.stdout
     assert _versions(migration_url) == []
+
+
+# --- routing metadata (Block 3.7) ----------------------------------------------------
+
+_BLOCK_36_ATTEMPT = (
+    "INSERT INTO aiel.chat_attempts (id, run_id, attempt_number, principal_kind, "
+    "principal_id, model_key, registry_version, pricing_version, reservation_id, "
+    "reserved_micro_usd, estimated_input_tokens, max_output_tokens, state, "
+    "outcome, created_at, deadline_at, claimed_at, finished_at) VALUES "
+    "(gen_random_uuid(), gen_random_uuid(), 1, 'demo', gen_random_uuid(), "
+    "'openai:gpt-6-luna', '2026-12-16.1', 'p', gen_random_uuid(), 100, 10, 10, "
+    "{state}, now() - interval '1 day', now() - interval '23 hours', {claimed}, "
+    "{finished})"
+)
+
+
+_ATTEMPT_FACTS = (
+    "SELECT id, model_key, reserved_micro_usd, state, outcome FROM aiel.chat_attempts"
+)
+
+
+def _execute(url: SecretStr, sql: str) -> None:
+    engine = create_migration_engine(url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text(sql))
+    finally:
+        engine.dispose()
+
+
+def test_routing_migration_preserves_block_36_rows_as_unavailable(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+    command.upgrade(config, BUDGET_LEDGER_REVISION)
+    _execute(
+        migration_env,
+        _BLOCK_36_ATTEMPT.format(
+            state="'finished', 'completed'",
+            claimed="now() - interval '1 day'",
+            finished="now() - interval '1 day'",
+        ),
+    )
+    before = _query(
+        migration_env,
+        _ATTEMPT_FACTS,
+    )
+
+    command.upgrade(config, "head")
+
+    after = _query(
+        migration_env,
+        _ATTEMPT_FACTS,
+    )
+    routing = _query(
+        migration_env,
+        "SELECT routing_status, routing_mode, routing_reason, routing_policy_version "
+        "FROM aiel.chat_attempts",
+    )
+    assert after == before
+    assert routing == [("unavailable", None, None, None)]
+    # The default was dropped: every new row must state its routing status.
+    default = _query(
+        migration_env,
+        "SELECT column_default FROM information_schema.columns "
+        "WHERE table_schema = 'aiel' AND table_name = 'chat_attempts' "
+        "AND column_name = 'routing_status'",
+    )
+    assert default == [(None,)]
+    command.downgrade(config, BUDGET_LEDGER_REVISION)
+    assert (
+        _query(
+            migration_env,
+            _ATTEMPT_FACTS,
+        )
+        == before
+    )
+
+
+def test_routing_migration_refuses_while_an_attempt_is_in_flight(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+    command.upgrade(config, BUDGET_LEDGER_REVISION)
+    _execute(
+        migration_env,
+        _BLOCK_36_ATTEMPT.format(
+            state="'authorized', NULL", claimed="NULL", finished="NULL"
+        ),
+    )
+    with pytest.raises(MigrationError):
+        command.upgrade(config, "head")
+    assert _versions(migration_env) == [BUDGET_LEDGER_REVISION]

@@ -48,8 +48,12 @@ from app.infrastructure.llm.contracts import (
     UsageBasis,
     UsageObserved,
 )
+from app.infrastructure.llm.eligibility import (
+    exceeds_context,
+    model_output_limit,
+    model_refusal,
+)
 from app.infrastructure.llm.registry import (
-    CapabilityStatus,
     ModelEntry,
     ModelRegistry,
     PrincipalKind,
@@ -60,10 +64,6 @@ from app.infrastructure.llm.registry import (
 )
 
 _logger = logging.getLogger(__name__)
-
-# D5: estimated input plus maximum output must stay within 90% of the window.
-_CONTEXT_NUMERATOR = 9
-_CONTEXT_DENOMINATOR = 10
 
 
 class ProviderAdapter(Protocol):
@@ -157,35 +157,23 @@ def revalidate_grant(
     ):
         raise GatewayRefusalError(RefusalCode.GRANT_MISMATCH)
 
-    if not policy.execution_enabled:
-        raise GatewayRefusalError(RefusalCode.MODEL_NOT_ENABLED)
-    cap = policy.max_output_tokens_for(grant.principal_kind)
-    if cap is None:
-        raise GatewayRefusalError(RefusalCode.MODEL_NOT_ALLOWED)
-    if grant.data_class is DataClass.PRIVATE and not policy.private_data_approved:
-        raise GatewayRefusalError(RefusalCode.PROVIDER_NOT_APPROVED_FOR_DATA)
-
-    # Every attempt streams; "unverified" counts as absent.
+    # Shared eligibility rules 1-4 (``eligibility``): enablement, principal
+    # kind, private-data approval, capabilities ("unverified" counts as absent).
     structured = request.structured_output
-    if spec.capabilities.streaming is not CapabilityStatus.SUPPORTED or (
-        structured is not None
-        and spec.capabilities.structured_output is not CapabilityStatus.SUPPORTED
-    ):
-        raise GatewayRefusalError(RefusalCode.CAPABILITY_MISSING)
+    code = model_refusal(entry, grant.principal_kind, grant.data_class, structured)
+    if code is not None:
+        raise GatewayRefusalError(code)
     requested_name = structured.name if structured is not None else None
     if grant.structured_output_name != requested_name:
         raise GatewayRefusalError(RefusalCode.GRANT_MISMATCH)
     if grant.reasoning != policy.reasoning:
         raise GatewayRefusalError(RefusalCode.GRANT_MISMATCH)
 
-    if grant.max_output_tokens > min(cap, spec.max_output_tokens):
+    if grant.max_output_tokens > model_output_limit(entry, grant.principal_kind):
         raise GatewayRefusalError(RefusalCode.OUTPUT_LIMIT_EXCEEDED)
     if estimate_input_tokens(request, spec.provider) > grant.estimated_input_tokens:
         raise GatewayRefusalError(RefusalCode.ESTIMATE_BELOW_REQUEST)
-    if grant.estimated_input_tokens > spec.max_input_tokens or (
-        (grant.estimated_input_tokens + grant.max_output_tokens) * _CONTEXT_DENOMINATOR
-        > spec.context_window_tokens * _CONTEXT_NUMERATOR
-    ):
+    if exceeds_context(spec, grant.estimated_input_tokens, grant.max_output_tokens):
         raise GatewayRefusalError(RefusalCode.CONTEXT_EXCEEDED)
 
     try:

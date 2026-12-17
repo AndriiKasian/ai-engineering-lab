@@ -29,20 +29,27 @@ from app.infrastructure.database import Database, create_database
 from app.infrastructure.database.migrations import create_migration_engine
 from app.infrastructure.llm import (
     MODEL_REGISTRY,
+    ROUTING_POLICY_TABLE,
     AttemptFinished,
     AttemptOutcome,
+    AutomaticSelection,
     ExecutionEvidence,
     ExecutionGrant,
     GatewayEvent,
     GatewayRefusalError,
     LLMGateway,
     LLMRequest,
+    ManualSelection,
     ModelEntry,
+    ModelRouter,
     OpenAIAdapter,
     OutcomeStatus,
     Provider,
     ProviderAccepted,
     ProviderErrorCode,
+    RoutingPolicy,
+    RoutingReason,
+    SelectionMode,
     TextDelta,
     TokenUsage,
     UsageBasis,
@@ -75,6 +82,7 @@ from tests.support.llm import SECRET_CONTENT, enabled, enabled_registry, request
 INSUFFICIENT_PRIVILEGE = "42501"
 LUNA = "openai:gpt-6-luna"
 HAIKU = "anthropic:claude-haiku-5-5"
+SOL = "openai:gpt-6.2-sol"
 API_KEY = "placeholder-" + "0" * 24  # synthetic, not a credential
 LARGE = BudgetLimits(
     project_global=1_000_000_000,
@@ -82,6 +90,7 @@ LARGE = BudgetLimits(
     demo_global=1_000_000_000,
     demo_session=1_000_000_000,
 )
+TINY = BudgetLimits(project_global=1, private_user=1, demo_global=1, demo_session=1)
 
 
 def usage(input_tokens: int = 100, output: int = 20, **fields: Any) -> TokenUsage:
@@ -192,6 +201,19 @@ def _executor(
     )
 
 
+async def _admit(
+    executor: ChatExecutor,
+    principal: PrivatePrincipal | DemoPrincipal,
+    model_key: str,
+    req: LLMRequest,
+    *,
+    run_id: uuid.UUID,
+) -> AdmittedAttempt:
+    """Route a manual selection, then admit its decision (Block 3.7 path)."""
+    decision = await executor.route(principal, ManualSelection(model_key), req)
+    return await executor.admit(principal, decision, req, run_id=run_id)
+
+
 async def _run(
     executor: ChatExecutor,
     principal: PrivatePrincipal | DemoPrincipal,
@@ -288,9 +310,41 @@ def test_tables_owner_and_runtime_privileges(
         "budget_reservation_scopes": ["INSERT", "SELECT"],
         "budget_reservations": ["INSERT", "SELECT", "UPDATE"],
         "budget_windows": ["INSERT", "SELECT", "UPDATE"],
-        "chat_attempts": ["INSERT", "SELECT", "UPDATE"],
-        "llm_usage_records": ["INSERT"],
+        # Block 3.7: INSERT and UPDATE are column-level (checked below).
+        "chat_attempts": ["SELECT"],
+        "llm_usage_records": [],
     }
+    updatable = _query(
+        migrator_url,
+        "SELECT column_name FROM information_schema.column_privileges "
+        "WHERE grantee = 'aiel_app' AND table_schema = 'aiel' "
+        "AND table_name = 'chat_attempts' AND privilege_type = 'UPDATE' ORDER BY 1",
+    )
+    assert [row[0] for row in updatable] == [
+        "claimed_at",
+        "error_code",
+        "finished_at",
+        "outcome",
+        "state",
+    ]
+    # Effective privileges: the runtime may insert every column the
+    # application writes, but never the server-set creation timestamps.
+    effective = _query(
+        migrator_url,
+        "SELECT c.table_name, c.column_name, "
+        "has_column_privilege('aiel_app', 'aiel.' || c.table_name, c.column_name, "
+        "'INSERT') FROM information_schema.columns c WHERE c.table_schema = 'aiel' "
+        "AND c.table_name IN ('chat_attempts', 'llm_usage_records')",
+    )
+    not_insertable = sorted((t, c) for t, c, allowed in effective if not allowed)
+    assert not_insertable == [
+        ("chat_attempts", "claimed_at"),
+        ("chat_attempts", "created_at"),
+        ("chat_attempts", "error_code"),
+        ("chat_attempts", "finished_at"),
+        ("chat_attempts", "outcome"),
+        ("llm_usage_records", "recorded_at"),
+    ]
     command.check(migrated)
 
 
@@ -330,7 +384,9 @@ async def test_completed_run_settles_at_the_calculated_cost(
     adapter = Scripted([ProviderAccepted("resp_1"), TextDelta("hi"), finished()])
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         state_before = _reservation(migrator_url, attempt.attempt_id)
         events = await _run(executor, principal, attempt)
 
@@ -376,7 +432,9 @@ async def test_settlement_transitions_are_idempotent(
     adapter = Scripted([finished()])
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         await _run(executor, principal, attempt)
         windows = _windows(migrator_url)
         async with database.session_factory() as session, session.begin():
@@ -410,8 +468,12 @@ async def test_concurrent_admission_never_exceeds_the_budget(
     migrated: Config, app_url: SecretStr, migrator_url: SecretStr
 ) -> None:
     async with _runtime(app_url) as database:
-        probe = await _executor(database, Scripted([finished()])).admit(
-            _private(), LUNA, request(), run_id=uuid.uuid4()
+        probe = await _admit(
+            _executor(database, Scripted([finished()])),
+            _private(),
+            LUNA,
+            request(),
+            run_id=uuid.uuid4(),
         )
     amount = probe.reserved_micro_usd
     # The probe holds one reservation; exactly four more fit.
@@ -421,7 +483,7 @@ async def test_concurrent_admission_never_exceeds_the_budget(
 
         async def admit() -> BudgetExceededError | None:
             try:
-                await executor.admit(_private(), LUNA, request(), run_id=uuid.uuid4())
+                await _admit(executor, _private(), LUNA, request(), run_id=uuid.uuid4())
             except BudgetExceededError as exceeded:
                 return exceeded
             return None
@@ -458,7 +520,9 @@ async def test_concurrent_claims_execute_an_attempt_once(
     adapter = Scripted([0.2, finished()])
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         results = await asyncio.gather(
             _run(executor, principal, attempt),
             _run(executor, principal, attempt),
@@ -482,7 +546,7 @@ async def test_rejected_admission_rolls_back_quota_attempt_and_other_scopes(
     async with _runtime(app_url) as database:
         executor = _executor(database, Scripted([finished()]), policy=_policy(limits))
         with pytest.raises(BudgetExceededError) as caught:
-            await executor.admit(user, LUNA, request(), run_id=uuid.uuid4())
+            await _admit(executor, user, LUNA, request(), run_id=uuid.uuid4())
     assert caught.value.scope.value == "private_user"
     assert _attempts(migrator_url) == []
     assert _query(migrator_url, "SELECT count(*) FROM aiel.budget_reservations") == [
@@ -508,11 +572,11 @@ async def test_run_quota_is_consumed_once_per_run_and_rolls_back_the_budget(
             Scripted([finished()]),
             policy=_policy(llm_private_runs_per_hour=1),
         )
-        await executor.admit(user, LUNA, request(), run_id=uuid.uuid4())
+        await _admit(executor, user, LUNA, request(), run_id=uuid.uuid4())
         with pytest.raises(QuotaExceededError):
-            await executor.admit(user, LUNA, request(), run_id=uuid.uuid4())
+            await _admit(executor, user, LUNA, request(), run_id=uuid.uuid4())
         # Another user is not affected by this user's quota.
-        await executor.admit(_private(), LUNA, request(), run_id=uuid.uuid4())
+        await _admit(executor, _private(), LUNA, request(), run_id=uuid.uuid4())
     assert len(_attempts(migrator_url)) == 2
     assert _query(migrator_url, "SELECT count(*) FROM aiel.budget_reservations") == [
         (2,)
@@ -531,14 +595,14 @@ async def test_demo_budget_and_run_limits_are_per_session_and_anchored(
             policy=_policy(llm_demo_runs_per_session=2),
         )
         for _ in range(2):
-            await executor.admit(first, HAIKU, request(), run_id=uuid.uuid4())
+            await _admit(executor, first, HAIKU, request(), run_id=uuid.uuid4())
         with pytest.raises(QuotaExceededError):
-            await executor.admit(first, HAIKU, request(), run_id=uuid.uuid4())
-        await executor.admit(second, HAIKU, request(), run_id=uuid.uuid4())
+            await _admit(executor, first, HAIKU, request(), run_id=uuid.uuid4())
+        await _admit(executor, second, HAIKU, request(), run_id=uuid.uuid4())
         # Demo principals may not use private-only models.
         with pytest.raises(AdmissionRefusedError) as refused:
-            await executor.admit(
-                second, "openai:gpt-6.2-sol", request(), run_id=uuid.uuid4()
+            await _admit(
+                executor, second, "openai:gpt-6.2-sol", request(), run_id=uuid.uuid4()
             )
         async with database.session_factory() as session:
             remaining = await remaining_budget(session, first, LARGE)
@@ -580,14 +644,15 @@ async def test_admission_enforces_model_policy_and_data_class(
         # Shipped catalog: Sonnet is not enabled; enabled models refuse private
         # data, because no provider is approved for it.
         with pytest.raises(AdmissionRefusedError) as disabled:
-            await real.admit(
+            await _admit(
+                real,
                 _private(),
                 "anthropic:claude-sonnet-5-5",
                 request(),
                 run_id=uuid.uuid4(),
             )
         with pytest.raises(AdmissionRefusedError) as shipped_private:
-            await real.admit(_private(), LUNA, request(), run_id=uuid.uuid4())
+            await _admit(real, _private(), LUNA, request(), run_id=uuid.uuid4())
         not_approved = enabled_registry(
             **{LUNA: enabled(MODEL_REGISTRY.get(LUNA), private_data=False)}
         )
@@ -598,14 +663,18 @@ async def test_admission_enforces_model_policy_and_data_class(
             _policy(),
         )
         with pytest.raises(AdmissionRefusedError) as private:
-            await executor.admit(_private(), LUNA, request(), run_id=uuid.uuid4())
+            await _admit(executor, _private(), LUNA, request(), run_id=uuid.uuid4())
         with pytest.raises(AdmissionRefusedError) as unknown:
-            await executor.admit(
-                _private(), "openai:other", request(), run_id=uuid.uuid4()
+            await _admit(
+                executor, _private(), "openai:other", request(), run_id=uuid.uuid4()
             )
         with pytest.raises(AdmissionRefusedError) as large:
-            await _executor(database, Scripted([finished()])).admit(
-                _demo(), HAIKU, request("x" * 9_000), run_id=uuid.uuid4()
+            await _admit(
+                _executor(database, Scripted([finished()])),
+                _demo(),
+                HAIKU,
+                request("x" * 9_000),
+                run_id=uuid.uuid4(),
             )
     assert disabled.value.code == "model_not_enabled"
     assert shipped_private.value.code == "provider_not_approved_for_data"
@@ -671,7 +740,7 @@ async def test_connect_failures_are_retried_with_new_attempts_and_reservations(
     async with _runtime(app_url) as database:
         executor, seen = _openai_executor(database, handler)
         run_id = uuid.uuid4()
-        attempt = await executor.admit(principal, LUNA, request(), run_id=run_id)
+        attempt = await _admit(executor, principal, LUNA, request(), run_id=run_id)
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -715,7 +784,9 @@ async def test_retries_stop_after_three_attempts(
 
     async with _runtime(app_url) as database:
         executor, seen = _openai_executor(database, handler)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -737,7 +808,9 @@ async def test_possibly_executed_failures_are_not_retried_and_settle_estimated(
 
     async with _runtime(app_url) as database:
         executor, seen = _openai_executor(database, handler)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -810,7 +883,9 @@ async def test_incomplete_or_uncertain_usage_settles_conservatively(
     adapter = Scripted(script)
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -832,16 +907,22 @@ async def test_overrun_is_charged_in_full_and_blocks_further_admission(
     principal = _private()
     adapter = Scripted([finished(usage(5_000_000, 20))])  # far above the estimate
     async with _runtime(app_url) as database:
-        probe = await _executor(database, adapter).admit(
-            _private(), LUNA, request(), run_id=uuid.uuid4()
+        probe = await _admit(
+            _executor(database, adapter),
+            _private(),
+            LUNA,
+            request(),
+            run_id=uuid.uuid4(),
         )
         amount = probe.reserved_micro_usd
         limits = dataclasses.replace(LARGE, private_user=3 * amount)
         executor = _executor(database, adapter, policy=_policy(limits))
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
         with pytest.raises(BudgetExceededError) as blocked:
-            await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+            await _admit(executor, principal, LUNA, request(), run_id=uuid.uuid4())
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
     charge = final.cost.charge_micro_usd
@@ -871,7 +952,9 @@ async def test_cancellation_settles_as_possibly_executed_and_propagates(
     )
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
 
         async def consume() -> None:
             async for _ in executor.execute(principal, attempt, request()):
@@ -899,7 +982,9 @@ async def test_closing_the_event_stream_finalizes_the_attempt(
     adapter = Scripted([TextDelta("a"), TextDelta("b"), finished()])
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = executor.execute(principal, attempt, request())
         assert isinstance(await anext(events), TextDelta)
         await events.aclose()
@@ -916,7 +1001,9 @@ async def test_a_refused_grant_after_the_claim_releases_the_reservation(
     async with _runtime(app_url) as database:
         # The model is disabled at the gateway between admission and execution.
         executor = _executor(database, adapter, gateway_registry=MODEL_REGISTRY)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         with pytest.raises(GatewayRefusalError):
             await _run(executor, principal, attempt)
     assert adapter.calls == 0
@@ -933,11 +1020,11 @@ async def test_expired_and_abandoned_attempts_are_recovered_once(
     adapter = Scripted([finished()])
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        unclaimed = await executor.admit(
-            principal, LUNA, request(), run_id=uuid.uuid4()
+        unclaimed = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
         )
-        abandoned = await executor.admit(
-            principal, LUNA, request(), run_id=uuid.uuid4()
+        abandoned = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
         )
         async with database.session_factory() as session, session.begin():
             await session.execute(
@@ -985,7 +1072,9 @@ async def test_late_authoritative_usage_reconciles_a_recovered_attempt_once(
     principal = _private()
     async with _runtime(app_url) as database:
         executor = _executor(database, Scripted([finished()]))
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         async with database.session_factory() as session, session.begin():
             settled = await settle_reservation(
                 session,
@@ -1034,7 +1123,9 @@ async def test_grant_deadline_is_the_attempt_deadline(
     async with _runtime(app_url) as database:
         executor = _executor(database, Capturing([finished()]))
         before = datetime.now(UTC)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         await _run(executor, principal, attempt)
     (stored,) = _query(
         migrator_url,
@@ -1071,7 +1162,9 @@ async def test_only_connection_failures_are_retried(
     )
     async with _runtime(app_url) as database:
         executor = _executor(database, adapter)
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -1109,7 +1202,9 @@ async def test_max_attempts_one_disables_retries(
             _policy(),
             max_attempts=1,
         )
-        attempt = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        attempt = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
         events = await _run(executor, principal, attempt)
     final = events[-1]
     assert isinstance(final, ExecutionFinished)
@@ -1130,13 +1225,13 @@ async def test_finalization_recovery_and_reconciliation_charge_once(
     principal = _private()
     async with _runtime(app_url) as database:
         executor = _executor(database, Scripted([finished()]))
-        done = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        done = await _admit(executor, principal, LUNA, request(), run_id=uuid.uuid4())
         events = await _run(executor, principal, done)
         final = events[-1]
         assert isinstance(final, ExecutionFinished)
         await executor._finalize_once(done, final.cost, "completed")
 
-        stale = await executor.admit(principal, LUNA, request(), run_id=uuid.uuid4())
+        stale = await _admit(executor, principal, LUNA, request(), run_id=uuid.uuid4())
         async with database.session_factory() as session, session.begin():
             await session.execute(
                 text(
@@ -1186,3 +1281,443 @@ async def test_finalization_recovery_and_reconciliation_charge_once(
         (True, "reconciliation"),
         (True, "recovery"),
     ]
+
+
+# --- routed admission and decision persistence (Block 3.7, Task 3.7.2) ----------
+
+_ROUTING_COLUMNS = (
+    "routing_status",
+    "routing_mode",
+    "routing_requested_model_key",
+    "routing_policy",
+    "routing_reason",
+    "routing_candidate_count",
+    "routing_eligible_count",
+    "routing_estimated_micro_usd",
+    "routing_budget_snapshot_micro_usd",
+    "routing_policy_version",
+)
+CHECK_VIOLATION = "23514"
+
+
+def _attempt_routing(url: SecretStr) -> list[dict[str, Any]]:
+    rows = _query(
+        url,
+        "SELECT row_to_json(r)::text FROM (SELECT attempt_number, model_key, "  # noqa: S608 - test-only SQL from constant column names
+        "registry_version, " + ", ".join(_ROUTING_COLUMNS) + " FROM "
+        "aiel.chat_attempts ORDER BY created_at, attempt_number) r",
+    )
+    return [json.loads(row[0]) for row in rows]
+
+
+def _side_effects(url: SecretStr) -> tuple[int, int, int, int]:
+    """Rows a refused admission must not leave behind."""
+    (counts,) = _query(
+        url,
+        "SELECT (SELECT count(*) FROM aiel.chat_attempts), "
+        "(SELECT count(*) FROM aiel.quota_counters), "
+        "(SELECT count(*) FROM aiel.budget_reservations), "
+        "(SELECT count(*) FROM aiel.budget_windows)",
+    )
+    return (int(counts[0]), int(counts[1]), int(counts[2]), int(counts[3]))
+
+
+def _connect_failed() -> AttemptFinished:
+    return finished(
+        basis=UsageBasis.MISSING,
+        status=OutcomeStatus.FAILED,
+        execution=ExecutionEvidence.NOT_SENT,
+        error_code=ProviderErrorCode.CONNECTION_FAILED,
+    )
+
+
+@pytest.mark.asyncio
+async def test_routed_admission_records_the_decision_on_attempts_and_usage(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    async with _runtime(app_url) as database:
+        executor = _executor(database, Scripted([finished()]))
+        decision = await executor.route(
+            principal, AutomaticSelection(RoutingPolicy.COST_FIRST), request()
+        )
+        attempt = await executor.admit(
+            principal, decision, request(), run_id=uuid.uuid4()
+        )
+        events = await _run(executor, principal, attempt)
+    assert isinstance(events[-1], ExecutionFinished)
+    assert decision.model_key == LUNA  # Luna and Haiku tie; catalog order
+    expected = {
+        "routing_status": "recorded",
+        "routing_mode": "automatic",
+        "routing_requested_model_key": None,
+        "routing_policy": "rule.cost_first",
+        "routing_reason": "cheapest_eligible",
+        "routing_candidate_count": 4,
+        "routing_eligible_count": 2,
+        "routing_estimated_micro_usd": decision.estimated_worst_case_micro_usd,
+        "routing_budget_snapshot_micro_usd": None,
+        "routing_policy_version": ROUTING_POLICY_TABLE.version,
+    }
+    (row,) = _attempt_routing(migrator_url)
+    assert {k: row[k] for k in _ROUTING_COLUMNS} == expected
+    assert (row["model_key"], row["registry_version"]) == (
+        LUNA,
+        decision.registry_version,
+    )
+    (record,) = _usage_records(migrator_url)
+    assert {k: record[k] for k in _ROUTING_COLUMNS} == expected
+    # The reservation is recomputed by admission; here it equals the estimate.
+    assert attempt.reserved_micro_usd == decision.estimated_worst_case_micro_usd
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"model_key": HAIKU}, "routing_decision_mismatch"),
+        ({"estimated_worst_case_micro_usd": 1}, "routing_decision_mismatch"),
+        ({"estimated_worst_case_micro_usd": 10**12}, "routing_decision_mismatch"),
+        ({"reason": RoutingReason.BUDGET_FIT_CHEAPEST}, "routing_decision_mismatch"),
+        ({"candidate_count": 1, "eligible_count": 1}, "routing_decision_mismatch"),
+        ({"registry_version": "older"}, "routing_decision_stale"),
+        ({"policy_version": "2026-12-01.1"}, "routing_decision_stale"),
+        ({"mode": "automatic"}, "routing_decision_invalid"),
+        ({"policy": "rule.cost_first"}, "routing_decision_invalid"),
+        ({"candidate_count": True}, "routing_decision_invalid"),
+        ({"requested_model_key": LUNA}, "routing_decision_invalid"),
+        ({"budget_snapshot_micro_usd": 10**9}, "routing_decision_invalid"),
+        ({"policy": RoutingPolicy.BALANCED}, "policy_not_allowed"),
+        (
+            {"mode": SelectionMode.MANUAL, "policy": None, "requested_model_key": SOL},
+            "model_not_allowed",
+        ),
+        (
+            {
+                "mode": SelectionMode.MANUAL,
+                "policy": None,
+                "requested_model_key": HAIKU,
+            },
+            "routing_decision_mismatch",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_forged_stale_and_mismatched_decisions_are_refused_before_any_write(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    change: dict[str, Any],
+    expected: str,
+) -> None:
+    principal = _demo()
+    async with _runtime(app_url) as database:
+        executor = _executor(database, Scripted([finished()]))
+        decision = await executor.route(
+            principal, AutomaticSelection(RoutingPolicy.COST_FIRST), request()
+        )
+        forged = dataclasses.replace(decision, **change)
+        with pytest.raises(AdmissionRefusedError) as refused:
+            await executor.admit(principal, forged, request(), run_id=uuid.uuid4())
+        with pytest.raises(AdmissionRefusedError) as not_a_decision:
+            await executor.admit(
+                principal,
+                {"model_key": LUNA},  # type: ignore[arg-type]
+                request(),
+                run_id=uuid.uuid4(),
+            )
+    assert refused.value.code == expected
+    assert not_a_decision.value.code == "routing_decision_invalid"
+    assert _side_effects(migrator_url) == (0, 0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_a_decision_is_bound_to_its_principal_kind_and_request(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _runtime(app_url) as database:
+        executor = _executor(database, Scripted([finished()]))
+        private_decision = await executor.route(
+            _private(), AutomaticSelection(RoutingPolicy.BALANCED), request()
+        )
+        # A private decision (rule.balanced → Sol) replayed for a demo principal.
+        with pytest.raises(AdmissionRefusedError) as other_kind:
+            await executor.admit(
+                _demo(), private_decision, request(), run_id=uuid.uuid4()
+            )
+        # The same decision for a different request: the estimate changes.
+        with pytest.raises(AdmissionRefusedError) as other_request:
+            await executor.admit(
+                _private(),
+                private_decision,
+                request("x" * 4_000),
+                run_id=uuid.uuid4(),
+            )
+    assert private_decision.model_key == SOL
+    assert other_kind.value.code == "policy_not_allowed"
+    assert other_request.value.code == "routing_decision_mismatch"
+    assert _side_effects(migrator_url) == (0, 0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_routing_refusals_consume_no_quota_and_write_nothing(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    async with _runtime(app_url) as database:
+        executor = _executor(database, Scripted([finished()]), policy=_policy(TINY))
+        refusals = []
+        for selection in (
+            AutomaticSelection(RoutingPolicy.BALANCED),  # not allowed for demo
+            AutomaticSelection(RoutingPolicy.BUDGET_AWARE),  # nothing fits
+            ManualSelection(SOL),  # private-only
+            ManualSelection("openai:unknown"),
+        ):
+            with pytest.raises(AdmissionRefusedError) as refused:
+                await executor.route(principal, selection, request())
+            refusals.append(refused.value.code)
+    assert refusals == [
+        "policy_not_allowed",
+        "budget_insufficient",
+        "model_not_allowed",
+        "model_not_allowed",
+    ]
+    # The snapshot read wrote nothing: no quota unit, attempt, reservation or window.
+    assert _side_effects(migrator_url) == (0, 0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_a_stale_snapshot_is_refused_by_the_reservation_without_rerouting(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    principal = _demo()
+    calls: list[str] = []
+    original = ModelRouter.route
+
+    def counting(self: ModelRouter, routing: Any) -> Any:
+        calls.append(type(routing.selection).__name__)
+        return original(self, routing)
+
+    monkeypatch.setattr(ModelRouter, "route", counting)
+    async with _runtime(app_url) as database:
+        probe = _executor(database, Scripted([finished()]))
+        worst = (
+            await probe.route(principal, ManualSelection(HAIKU), request())
+        ).estimated_worst_case_micro_usd
+        limits = dataclasses.replace(LARGE, demo_session=worst + worst // 2)
+        executor = _executor(database, Scripted([finished()]), policy=_policy(limits))
+        calls.clear()
+        decision = await executor.route(
+            principal, AutomaticSelection(RoutingPolicy.BUDGET_AWARE), request()
+        )
+        # Concurrent consumption after the snapshot: another run reserves first.
+        await _admit(executor, principal, LUNA, request(), run_id=uuid.uuid4())
+        calls.clear()
+        with pytest.raises(BudgetExceededError):
+            await executor.admit(principal, decision, request(), run_id=uuid.uuid4())
+    assert decision.model_key == HAIKU
+    assert decision.reason is RoutingReason.BUDGET_FIT_PREFERRED
+    assert decision.budget_snapshot_micro_usd == worst + worst // 2
+    # Admission replayed the decision once and routed nothing else afterwards.
+    assert calls == ["AutomaticSelection"]
+    rows = _attempt_routing(migrator_url)
+    assert [(r["model_key"], r["routing_mode"]) for r in rows] == [(LUNA, "manual")]
+
+
+@pytest.mark.asyncio
+async def test_retries_reuse_the_routing_decision_and_recompute_the_reservation(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    adapter = Scripted([_connect_failed()], [finished()])
+    async with _runtime(app_url) as database:
+        executor = _executor(database, adapter)
+        decision = await executor.route(
+            principal, AutomaticSelection(RoutingPolicy.COST_FIRST), request()
+        )
+        attempt = await executor.admit(
+            principal, decision, request(), run_id=uuid.uuid4()
+        )
+        events = await _run(executor, principal, attempt)
+    final = events[-1]
+    assert isinstance(final, ExecutionFinished)
+    assert (final.attempts, adapter.calls) == (2, 2)
+    first, second = _attempt_routing(migrator_url)
+    assert (first["attempt_number"], second["attempt_number"]) == (1, 2)
+    assert {k: first[k] for k in _ROUTING_COLUMNS} == {
+        k: second[k] for k in _ROUTING_COLUMNS
+    }
+    assert first["model_key"] == second["model_key"] == decision.model_key
+    reservations = _query(
+        migrator_url,
+        "SELECT state, reserved_micro_usd FROM aiel.budget_reservations "
+        "ORDER BY created_at",
+    )
+    assert [r[0] for r in reservations] == ["released", "settled"]
+    records = _usage_records(migrator_url)
+    assert len(records) == 2
+    assert {r["routing_reason"] for r in records} == {"cheapest_eligible"}
+
+
+@pytest.mark.asyncio
+async def test_recovery_records_keep_the_routing_decision(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _private()
+    async with _runtime(app_url) as database:
+        executor = _executor(database, Scripted([finished()]))
+        abandoned = await _admit(
+            executor, principal, LUNA, request(), run_id=uuid.uuid4()
+        )
+        async with database.session_factory() as session, session.begin():
+            await session.execute(
+                text(
+                    "UPDATE chat_attempts SET state = 'executing', "
+                    "claimed_at = now() WHERE id = :id"
+                ),
+                {"id": abandoned.attempt_id},
+            )
+        _execute_as_owner(
+            migrator_url,
+            "UPDATE aiel.chat_attempts SET created_at = now() - interval '1 hour', "
+            "deadline_at = now() - interval '10 minutes'",
+        )
+        report = await executor.recover_stale()
+    assert report.recovered == 1
+    (record,) = _usage_records(migrator_url)
+    assert record["source"] == "recovery"
+    assert (record["routing_status"], record["routing_mode"]) == ("recorded", "manual")
+    assert record["routing_requested_model_key"] == LUNA
+
+
+@pytest.mark.parametrize(
+    "routing",
+    [
+        # New rows must carry routing metadata.
+        "'unavailable', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL",
+        # A manual decision naming a policy.
+        "'recorded', 'manual', 'openai:gpt-6-luna', 'rule.cost_first', "
+        "'manual_selection', 1, 1, 10, NULL, 'v'",
+        # A manual decision for a different model than the attempt's.
+        "'recorded', 'manual', 'anthropic:claude-haiku-5-5', NULL, "
+        "'manual_selection', 1, 1, 10, NULL, 'v'",
+        # budget.aware without its snapshot.
+        "'recorded', 'automatic', NULL, 'budget.aware', 'budget_fit_cheapest', "
+        "4, 2, 10, NULL, 'v'",
+        # More eligible than candidate models.
+        "'recorded', 'automatic', NULL, 'rule.cost_first', 'cheapest_eligible', "
+        "1, 2, 10, NULL, 'v'",
+    ],
+)
+def test_the_database_rejects_new_rows_without_complete_routing_metadata(
+    migrated: Config, migrator_url: SecretStr, routing: str
+) -> None:
+    statement = (
+        "INSERT INTO aiel.chat_attempts (id, run_id, attempt_number, "  # noqa: S608 - test-only SQL from constant parameter cases
+        "principal_kind, principal_id, model_key, registry_version, "
+        "pricing_version, reservation_id, reserved_micro_usd, "
+        "estimated_input_tokens, max_output_tokens, state, deadline_at, "
+        + ", ".join(_ROUTING_COLUMNS)
+        + ") VALUES (gen_random_uuid(), gen_random_uuid(), 1, 'demo', "
+        "gen_random_uuid(), 'openai:gpt-6-luna', 'r', 'p', gen_random_uuid(), 10, "
+        f"1, 1, 'authorized', now() + interval '1 minute', {routing})"
+    )
+    with pytest.raises(DBAPIError) as caught:
+        _execute_as_owner(migrator_url, statement)
+    assert getattr(caught.value.orig, "sqlstate", None) == CHECK_VIOLATION
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["routing_reason", "routing_policy_version", "model_key", "reserved_micro_usd"],
+)
+@pytest.mark.asyncio
+async def test_runtime_role_cannot_rewrite_attempt_attribution_or_routing(
+    migrated: Config, app_url: SecretStr, column: str
+) -> None:
+    async with _runtime(app_url) as database, database.session_factory() as session:
+        with pytest.raises(DBAPIError) as caught:
+            async with session.begin():
+                await session.execute(
+                    text(f"UPDATE chat_attempts SET {column} = {column}")  # noqa: S608 - test-only, parametrized column names
+                )
+    assert getattr(caught.value.orig, "sqlstate", None) == INSUFFICIENT_PRIVILEGE
+
+
+# Runtime inserts may not choose the creation timestamp (revision 8b2d5f0a3c71):
+# the "new rows must carry routing metadata" constraint is judged by it.
+_RUNTIME_ATTEMPT = (
+    "INSERT INTO chat_attempts (id, run_id, attempt_number, principal_kind, "
+    "principal_id, model_key, registry_version, pricing_version, reservation_id, "
+    "reserved_micro_usd, estimated_input_tokens, max_output_tokens, state, "
+    "deadline_at, routing_status{created_column}) VALUES (gen_random_uuid(), "
+    "gen_random_uuid(), 1, 'demo', gen_random_uuid(), 'openai:gpt-6-luna', 'r', "
+    "'p', gen_random_uuid(), 10, 1, 1, 'authorized', "
+    "now() + interval '1 minute', 'unavailable'{created_value})"
+)
+_RUNTIME_USAGE = (
+    "INSERT INTO llm_usage_records (id, source, attempt_id, run_id, "
+    "attempt_number, reservation_id, principal_kind, model_key, "
+    "registry_version, pricing_version, outcome, execution, usage_basis, "
+    "usage_flags, unknown_usage_fields, estimated_input_tokens, "
+    "max_output_tokens, reserved_micro_usd, charge_micro_usd, cost_basis, "
+    "accounting_flags, routing_status{created_column}) VALUES "
+    "(gen_random_uuid(), 'finalization', gen_random_uuid(), gen_random_uuid(), "
+    "1, gen_random_uuid(), 'demo', 'openai:gpt-6-luna', 'r', 'p', 'completed', "
+    "'possibly_executed', 'missing', '{{}}', '{{}}', 1, 1, 10, 10, "
+    "'estimated_unconfirmed', '{{}}', 'unavailable'{created_value})"
+)
+_BACKDATED = (", created_at", ", now() - interval '1 year'")
+_BACKDATED_USAGE = (", recorded_at", ", now() - interval '1 year'")
+
+
+@pytest.mark.parametrize(
+    ("template", "created", "expected"),
+    [
+        # Backdating an unrouted row is refused by privilege, before any check.
+        (_RUNTIME_ATTEMPT, _BACKDATED, INSUFFICIENT_PRIVILEGE),
+        (_RUNTIME_USAGE, _BACKDATED_USAGE, INSUFFICIENT_PRIVILEGE),
+        # Without the timestamp the server sets it, and the constraint refuses.
+        (_RUNTIME_ATTEMPT, ("", ""), CHECK_VIOLATION),
+        (_RUNTIME_USAGE, ("", ""), CHECK_VIOLATION),
+    ],
+)
+@pytest.mark.asyncio
+async def test_runtime_role_cannot_insert_unrouted_rows_by_backdating(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    template: str,
+    created: tuple[str, str],
+    expected: str,
+) -> None:
+    statement = template.format(created_column=created[0], created_value=created[1])
+    async with _runtime(app_url) as database, database.session_factory() as session:
+        with pytest.raises(DBAPIError) as caught:
+            async with session.begin():
+                await session.execute(text(statement))
+    assert getattr(caught.value.orig, "sqlstate", None) == expected
+    assert _side_effects(migrator_url)[0] == 0
+    assert _usage_records(migrator_url) == []
+
+
+@pytest.mark.parametrize(
+    "column", ["outcome", "error_code", "claimed_at", "finished_at"]
+)
+@pytest.mark.asyncio
+async def test_runtime_role_cannot_insert_lifecycle_results(
+    migrated: Config, app_url: SecretStr, column: str
+) -> None:
+    # A new attempt starts as 'authorized'; only the conditional transitions
+    # may set its results.
+    value = "now()" if column.endswith("_at") else "'completed'"
+    statement = _RUNTIME_ATTEMPT.format(
+        created_column=f", {column}", created_value=f", {value}"
+    ).replace("'unavailable'", "'recorded'")
+    async with _runtime(app_url) as database, database.session_factory() as session:
+        with pytest.raises(DBAPIError) as caught:
+            async with session.begin():
+                await session.execute(text(statement))
+    assert getattr(caught.value.orig, "sqlstate", None) == INSUFFICIENT_PRIVILEGE
