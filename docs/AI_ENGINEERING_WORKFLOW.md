@@ -1,6 +1,6 @@
 # AI Engineering Workflow
 
-Version 0.3 (draft, configuration B candidate) · Last updated 2026-12-20
+Version 0.4 (draft, configuration B candidate) · Last updated 2026-12-20
 
 An opt-in working agreement for Claude Code tasks. It applies only to a task that names this file explicitly ("Follow `docs/AI_ENGINEERING_WORKFLOW.md`"). It is not loaded at startup, it does not change the root [`CLAUDE.md`](../CLAUDE.md), and it does not replace the [block protocol](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol) or the [Definition of Done](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow).
 
@@ -60,9 +60,10 @@ Flag contradictions between these sources; do not resolve them silently. Never i
 - **Blocking conditions.** Stop and report BLOCKED on: missing required inputs; a missing end marker when the task format requires one; a conflict with approved documents or rules; an unexpected change; a permission denial; a fix that would need changes outside scope.
 - **In-scope failures.** When a check fails because of the task's own change, make one minimal correction inside scope and rerun the affected checks. A mandatory failure still unresolved after that blocks completion. Required gates are never skipped or weakened.
 - **Diff review.** Review the actual diff, including untracked files, before reporting. Export it to the destination the task names.
+- **Documentation check.** After changing Markdown in `README.md` or `docs/`, run `python3 -B scripts/check-docs.py` (local links, anchors, Decision Index; read-only). Exit 0 passes; 1 broken references, 2 execution error, 3 unverified constructs remain. Its docstring lists the supported scope and limits; it does not judge content. Tests: `python3 -B scripts/tests/test_check_docs.py`.
 - **Git.** Default: no stage, commit, push or history operations unless the task grants them.
 - **Track B.** Do not change the root `CLAUDE.md`, the [baseline configuration](benchmarks/BASELINE_CONFIGURATION.md), benchmark tasks, tools, results or private evidence. Configuration B stays separable from configuration A ([protocol §2](benchmarks/BENCHMARK_PROTOCOL.md#2-experimental-configurations), [§3](benchmarks/BENCHMARK_PROTOCOL.md#3-fair-comparison)).
 
 ## 5. Pending
 
-Not implemented; do not claim them: automatic freshness or reuse checks (the §2 CLI is opt-in and manual; agents are not forced to use it), verification of context recovery in a fresh session, a unified validation command, documentation link validation in CI, hook- or permission-based scope enforcement, model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
+Not implemented; do not claim them: automatic freshness or reuse checks (the §2 CLI is opt-in and manual; agents are not forced to use it), verification of context recovery in a fresh session, a unified validation command, running `scripts/check-docs.py` in CI, hook- or permission-based scope enforcement, model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
