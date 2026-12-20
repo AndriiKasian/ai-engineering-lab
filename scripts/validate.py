@@ -96,6 +96,18 @@ CHECKS: tuple[Check, ...] = (
         (PY, "-B", "scripts/tests/test_check_scope.py"),
         ("git",),
     ),
+    Check(
+        "tooling.session-recovery",
+        ".",
+        (PY, "-B", "scripts/tests/test_session_recovery.py"),
+        ("git",),
+    ),
+    Check(
+        "tooling.commit-reviewed",
+        ".",
+        (PY, "-B", "scripts/tests/test_commit_reviewed.py"),
+        ("git",),
+    ),
     Check("tooling.validate", ".", (PY, "-B", "scripts/tests/test_validate.py")),
     Check("backend.lock", "apps/api", ("uv", "lock", "--check"), ("uv",)),
     Check("backend.ruff", "apps/api", _uv("ruff", "check"), ("uv",)),
