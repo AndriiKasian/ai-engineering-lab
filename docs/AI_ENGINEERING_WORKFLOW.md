@@ -1,6 +1,6 @@
 # AI Engineering Workflow
 
-Version 0.6 (draft, configuration B candidate) · Last updated 2026-12-20
+Version 0.8 (draft, configuration B candidate) · Last updated 2026-12-20
 
 An opt-in working agreement for Claude Code tasks. It applies only to a task that names this file explicitly ("Follow `docs/AI_ENGINEERING_WORKFLOW.md`"). It is not loaded at startup, it does not change the root [`CLAUDE.md`](../CLAUDE.md), and it does not replace the [block protocol](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol) or the [Definition of Done](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow).
 
@@ -54,6 +54,14 @@ To resume work, read selectively:
 
 Flag contradictions between these sources; do not resolve them silently. Never infer approval from an implementation, a passing check or a completed report. A worktree created from a historical base is not the current state of `main`; state the base in every report.
 
+**Handoff.** `python3 -B scripts/session-recovery.py` prints a compact handoff built from the sources above (stdout only; tests: `python3 -B scripts/tests/test_session_recovery.py`). For a session without a checkout, write it with `--output .local/SESSION_RECOVERY.md`, or `.local/SESSION_RECOVERY-<name>.md` for a later refresh; existing files are never replaced.
+- **Freshness.** The handoff carries an input fingerprint over HEAD, branch, index, working tree, the locally recorded upstream and the delta below. In a checkout, run `--check <fingerprint>` first: CURRENT means those inputs are unchanged, not that the handoff is complete or anything is approved; STALE means generate a new one. Without a checkout, it is a dated snapshot, never proof of the current state.
+- **Recover only what is missing.** Fields marked UNKNOWN or NEEDS CONFIRMATION, or a coverage line marked PARTIAL, name the source to read or the decision to ask the Owner for. Read only those sections.
+- **Repository state vs later decisions.** Owner or Architect decisions not yet in the canonical documents go in the optional, ignored `.local/SESSION_DELTA.md`; the handoff shows them separately under *Effective checkpoint*, attributed and labelled, next to the repository evidence. Without the file, recovery uses the repository only. The script reads the file and never edits it; it is not a second status document.
+  - **Schema.** An optional `# ` title, then one `## D-NNN` heading per entry (unique) with exactly these lines: `- Source:` (role), `- Date:` (YYYY-MM-DD), `- Affects:` (the item; `Next permitted action` sets the next action), `- Recorded state:` (`not recorded`, or `<docs path> § <heading>: "<quoted text>"` that the repository still contains), `- Decision:`, `- Reconcile when:`, and optionally `- Status: superseded`. Anything else, an unsafe file or a generated handoff makes generation and `--check` fail.
+  - **Labels.** An entry whose quoted state is still in the repository is *pending canonical reconciliation*; one whose quote is gone, or two active entries for one item, is NEEDS CONFIRMATION and authorises nothing. A stale entry never overrides a newer repository record. Entries grant no Git, execution or security permission.
+  - **Reconcile.** At the next approved checkpoint, record each entry in its canonical document, then delete the entry only with Owner approval.
+
 ## 4. Execution
 
 - **Scope.** Change only the allowed paths. No unrelated refactoring, speculative features or silent scope expansion. Ambiguous or missing requirements are reported, not guessed.
@@ -70,4 +78,4 @@ Flag contradictions between these sources; do not resolve them silently. Never i
 
 ## 5. Pending
 
-Not implemented; do not claim them: automatic freshness or reuse checks (the §2 CLI is opt-in and manual; agents are not forced to use it), verification of context recovery in a fresh session, a hosted CI run of the `validate.py` routing (configured, not yet executed), hook- or permission-based scope enforcement (the §4 scope check detects drift only when run), model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
+Not implemented; do not claim them: automatic freshness or reuse checks (the §2 CLI is opt-in and manual; agents are not forced to use it), verification of context recovery in a fresh Claude Code or ChatGPT session (the §3 handoff exists; recovery from it is untested), the session-recovery tests in the `tooling` profile and CI, a hosted CI run of the `validate.py` routing (configured, not yet executed), hook- or permission-based scope enforcement (the §4 scope check detects drift only when run), model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
