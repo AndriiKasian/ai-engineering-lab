@@ -1,6 +1,6 @@
 # AI Engineering Workflow
 
-Version 0.1 (draft, configuration B candidate) · Last updated 2026-12-20
+Version 0.3 (draft, configuration B candidate) · Last updated 2026-12-20
 
 An opt-in working agreement for Claude Code tasks. It applies only to a task that names this file explicitly ("Follow `docs/AI_ENGINEERING_WORKFLOW.md`"). It is not loaded at startup, it does not change the root [`CLAUDE.md`](../CLAUDE.md), and it does not replace the [block protocol](IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol) or the [Definition of Done](ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow).
 
@@ -20,13 +20,28 @@ Tools handle mechanical checks; AI handles semantic judgment. AI review is advis
 ## 2. Context
 
 - **Targeted reads.** Start from the context table in `CLAUDE.md`, the [Decision Index](adr/DECISION_INDEX.md) and section headings. Read the sections a task needs, not whole large documents. Universal architecture guides are not startup context.
-- **Reuse.** Reuse context already in the session when it is still fresh. Do not reread unchanged content.
-- **Freshness is checked deterministically.**
-  - Committed content: Git compares known revisions (`git diff --stat <known>..HEAD -- <paths>`).
-  - Dirty or untracked content: a SHA-256 of the bytes against a recorded hash.
-  - File metadata (size, modification time) is advisory only.
-- **Limits.** A matching hash proves the bytes are unchanged; it cannot restore context that was lost (for example after compaction). Reuse a trusted delta plus its dependencies; otherwise reload the relevant sections.
-- **Validation reuse.** Reuse an earlier check result only when its inputs, environment and gate policy are unchanged. Otherwise rerun it.
+- **Reuse.** Answer from context already in the session when its source is unchanged. Do not resend unchanged content. Check freshness only before relying on an earlier read, not before every tool call.
+- **Freshness.** An observation is bound to this checkout, this session and one path.
+  - Committed version: Git compares known revisions (`git diff --quiet <known> -- <path>`), and only after checking that the path has no index or working-tree change (`git status --porcelain -- <path>`).
+  - Dirty or untracked file: compare the SHA-256 of the exact bytes at the last trusted read with the current bytes. `git status`, `git diff HEAD`, size and modification time do not show a second edit to an already dirty file.
+  - A version counts as read only after its relevant content was read and its hash was the same before and after the read.
+  - Unknown (no record), changed, unstable, deleted or unreadable inputs are never treated as unchanged.
+- **Deltas.** For a changed input, load a trustworthy delta plus the content it depends on; otherwise reload the relevant sections. `git diff HEAD` is not a delta from an earlier dirty version.
+- **Context loss.** A matching hash proves the bytes are unchanged; it does not restore content that left the context (for example after compaction). Re-read only the sections still needed.
+- **Validation reuse.** Reuse an earlier check result only when its inputs, environment and gate policy are unchanged and the task does not require a fresh run.
+
+Commands (opt-in, manual, run from the repository root; `<task>` and `<session>` are short IDs such as `OPT-02A` and `s1`):
+
+```sh
+python3 -B scripts/context-state.py hash <path>                          # 1. before the read: prints the SHA-256 only
+python3 -B scripts/context-state.py record <task> <session> <path> <h1>  # 2. after the read: records only if the bytes still match h1
+python3 -B scripts/context-state.py check <task> <session> <path>        # 3. later: UNCHANGED 0, CHANGED 1, UNKNOWN 3, UNREADABLE 4
+```
+
+- Pass `h1` from step 1 literally; each command is a separate process. State lives in `.local/context/<task>/<session>.json` and holds only root-relative paths, digests and a checkout digest, never content. One writer per session.
+- **UNCHANGED** with the relevant content still in context: reuse it. **UNCHANGED** after context loss: re-read only the needed sections. **CHANGED**: use a trusted delta plus dependencies, or reload the relevant sections, then record again. **UNKNOWN** or **UNREADABLE**: never treat as unchanged.
+- Any other nonzero status (invalid input or unsafe path 2, corrupt state 5, changed during read 6, write failure 7) is an error, not a result. Paths with symlinks, traversal or absolute form are refused.
+- The CLI compares bytes only. It cannot know what the model still remembers and cannot prove that a read happened. Tests: `python3 -B scripts/tests/test_context_state.py`.
 
 ## 3. Recovery
 
@@ -50,4 +65,4 @@ Flag contradictions between these sources; do not resolve them silently. Never i
 
 ## 5. Pending
 
-Not implemented; do not claim them: automated freshness or reuse checks, a unified validation command, documentation link validation in CI, hook- or permission-based scope enforcement, model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
+Not implemented; do not claim them: automatic freshness or reuse checks (the §2 CLI is opt-in and manual; agents are not forced to use it), verification of context recovery in a fresh session, a unified validation command, documentation link validation in CI, hook- or permission-based scope enforcement, model routing for Claude Code tasks, and a benchmark evaluation of this workflow.
