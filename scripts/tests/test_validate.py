@@ -172,6 +172,7 @@ ADDED = {
         "tooling.check-scope",
         "tooling.session-recovery",
         "tooling.commit-reviewed",
+        "tooling.create-task",
         "tooling.validate",
     ],
 }
@@ -183,6 +184,7 @@ PROFILES = {
         "tooling.check-scope",
         "tooling.session-recovery",
         "tooling.commit-reviewed",
+        "tooling.create-task",
         "tooling.validate",
     ],
     "backend": [
@@ -323,6 +325,7 @@ class ValidateTest(unittest.TestCase):
         "scripts/tests/test_validate.py",
         "scripts/tests/test_session_recovery.py",
         "scripts/tests/test_commit_reviewed.py",
+        "scripts/tests/test_create_task.py",
     )
 
     def test_regression_every_tooling_suite_is_registered_exactly_once(self) -> None:
@@ -340,7 +343,11 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(sorted(full), sorted(self.REQUIRED_SUITES))
 
     def test_regression_a_failing_new_suite_fails_the_profile_and_ci_step(self) -> None:
-        for suite in ("tooling.session-recovery", "tooling.commit-reviewed"):
+        for suite in (
+            "tooling.session-recovery",
+            "tooling.commit-reviewed",
+            "tooling.create-task",
+        ):
             fake = Fake({suite: (1, "boom\n")})
             self.assertEqual(self.main(fake, "tooling"), 1, suite)
             out = fake.out.getvalue()
@@ -361,7 +368,7 @@ class ValidateTest(unittest.TestCase):
         out = fake.out.getvalue()
         self.assertIn("PASS tooling.context-state", out)
         self.assertIn("1 skipped", out)
-        self.assertIn("validate: PASS (pass 6, fail 0, error 0, not run 0)", out)
+        self.assertIn("validate: PASS (pass 7, fail 0, error 0, not run 0)", out)
 
     def test_failure_stops_lists_unrun_checks_and_never_passes(self) -> None:
         fake = Fake({"backend.ruff": (1, "ruff: error at x.py:1\n")})

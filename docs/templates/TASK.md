@@ -1,6 +1,7 @@
-# Task <ID> — <title>
+# <ID> — <title>
+Model: <simple | standard | complex>
 
-Follow `docs/AI_ENGINEERING_WORKFLOW.md`. All paths in this task resolve from the repository root, wherever the task file is stored (for example `.local/tasks/`). This task format requires an end marker: verify the last nonblank line is exactly "END OF TASK" before acting; stop if it is missing.
+Follow `docs/AI_ENGINEERING_WORKFLOW.md`. All paths in this task resolve from the repository root, wherever the task file is stored (for example `.local/tasks/`). This task format requires an end marker: verify the last nonblank line is exactly "END OF TASK" before acting; stop if it is missing. The `Model:` line (chosen by the author, never inferred) selects the route `/aiel-<model>`; save the task with `python3 -B scripts/create-task.py`, which checks this structure.
 
 ## Objective
 
