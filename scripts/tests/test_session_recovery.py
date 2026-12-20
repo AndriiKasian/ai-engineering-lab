@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -99,6 +100,69 @@ INDEX = """# Decision Index
 """
 
 
+LEARNING = """# Learning Roadmap
+
+## 1. Depth convention
+
+| Level | Name | Definition |
+|---|---|---|
+| **B** | Awareness | Explain. |
+| **P** | Practical | Implement. |
+| **D** | Design | Justify. |
+
+## 10. Learning progress checkpoint
+
+Actual progress, apart from the curriculum.
+
+| Field | Value |
+|---|---|
+| Recorded | 2030-01-01 |
+| Stage | Stage 9 — Synthetic Stage |
+| Block | Block 9.4 |
+| Covered | Synthetic basics |
+| Next topic | Synthetic Locking |
+| Depth | P (Practical) |
+| Resume | After synthetic work |
+| Pace | One topic at a time |
+"""
+
+
+BRIEF = """# Synthetic Product — Project Brief
+
+| Field | Value |
+|---|---|
+| Purpose | Describes the document |
+
+## 1. Overview and objectives
+
+Synthetic Product is a demo assistant for tests. It does other things too.
+
+## 2. Next section
+
+Other text.
+"""
+
+
+def delta_entry(
+    entry_id: str,
+    affects: str,
+    decision: str,
+    *,
+    status: str | None = None,
+    recorded: str = "not recorded",
+) -> str:
+    lines = [f"## {entry_id}", "- Source: Owner", "- Date: 2030-01-03"]
+    if status:
+        lines.append(f"- Status: {status}")
+    lines += [
+        f"- Affects: {affects}",
+        f"- Recorded state: {recorded}",
+        f"- Decision: {decision}",
+        "- Reconcile when: next checkpoint",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def plain_dirs(target: Path) -> None:
     current = REPO
     for part in target.relative_to(REPO).parts:
@@ -120,9 +184,11 @@ class SessionRecoveryTest(unittest.TestCase):
         self.write("docs/PROJECT_STATUS.md", STATUS)
         self.write("docs/AI_ENGINEERING_WORKFLOW.md", WORKFLOW)
         self.write("docs/adr/DECISION_INDEX.md", INDEX)
+        self.write("docs/LEARNING_ROADMAP.md", LEARNING)
+        self.write("docs/PROJECT_BRIEF.md", BRIEF)
         (self.root / ".local").mkdir()
         self.git("add", "-A")
-        self.git("commit", "-qm", "base")
+        self.git("commit", "-qm", "base commit subject")
 
     def tearDown(self) -> None:
         shutil.rmtree(self.root)
@@ -184,8 +250,7 @@ class SessionRecoveryTest(unittest.TestCase):
         self.assertEqual(self.tree(), before)
         head = self.git("rev-parse", "HEAD").strip()
         for expected in (
-            "- **Branch:** main",
-            f"- **HEAD:** {head}",
+            f"- **Branch/HEAD:** main @ {head} — latest commit: base commit subject",
             "staged 0, unstaged 0, untracked 0",
             "- **Dirty canonical inputs:** none",
             "- **Current stage:** Stage 9 — Synthetic Stage: in progress",
@@ -196,12 +261,18 @@ class SessionRecoveryTest(unittest.TestCase):
             "- **Not yet approved:** 9.4.2 (implemented 2030-01-02; awaiting review",
             "- **Next recorded action:** Review of Task 9.4.2.",
             "- **Condition on further work:** Task 9.4.3 starts only after approval.",
-            "DI-901 Synthetic decision → 0042-synthetic-decision.md",
+            "DI-901; records: 0042-synthetic-decision.md",
             "- **Track B:** Do not change the synthetic baseline.",
-            "- **Roles:** Owner: Synthetic approvals.; Architect: Synthetic review.",
+            "- **Roles:** Owner: Synthetic approvals. · Architect: Synthetic review.",
             "- **Blocking conditions:** Stop on synthetic conflicts.",
-            "- **Learning topic and depth:** UNKNOWN",
-            "PARTIAL — UNKNOWN: Upstream, Learning topic and depth, Verification commands",
+            "- **Product:** Synthetic Product — a demo assistant for tests _(Brief §1 overview)_",
+            "Brief=docs/PROJECT_BRIEF.md",
+            "- **Learning topic and depth:** Synthetic Locking, depth P (Practical)",
+            (
+                "- **Learning progress:** covered: Synthetic basics; "
+                "resume: After synthetic work; pace: One topic at a time"
+            ),
+            "PARTIAL — UNKNOWN: Upstream, Verification commands",
             "- **Later decisions:** none supplied (.local/SESSION_DELTA.md absent)",
             "- **Next permitted action:** Review of Task 9.4.2. _(repository)_",
         ):
@@ -245,7 +316,7 @@ class SessionRecoveryTest(unittest.TestCase):
         out = self.cli(root=clone / "r")[1]
         self.assertRegex(
             out,
-            r"origin/main at [0-9a-f]{12}: behind 0, ahead 1 \(local tracking ref",
+            r"origin/main@[0-9a-f]{12} behind 0, ahead 1 \(local tracking ref",
         )
 
     # --- missing, malformed and conflicting evidence ----------------------------
@@ -429,7 +500,7 @@ class SessionRecoveryTest(unittest.TestCase):
         out = self.handoff()
         for n in range(1, 9):
             self.assertIn(f"  - Synthetic blocker {n}.", out)
-        self.assertIn("PARTIAL: 2 more in docs/PROJECT_STATUS.md § Blockers", out)
+        self.assertIn("PARTIAL: 2 more in Status §Blockers", out)
         self.assertIn("lists cut: Recorded blockers", out)
         self.assertIn("ready? A second sentence matters.", out)
         self.assertIn("  - A second open question.", out)
@@ -444,7 +515,7 @@ class SessionRecoveryTest(unittest.TestCase):
         self.assertIn(
             "- **Next permitted action:** Review of the synthetic patch.", out
         )
-        self.assertIn("(grants no Git, execution or security permission)", out)
+        self.assertIn("(grants no permission)", out)
         self.assertIn("- **Last explicitly approved task:** 9.4.1", out)
         self.assertNotIn("SYNTH-DELTA-SECRET", out)
         self.assertEqual((self.root / ".local/SESSION_DELTA.md").read_bytes(), before)
@@ -509,7 +580,12 @@ class SessionRecoveryTest(unittest.TestCase):
         )
         self.write(".local/SESSION_DELTA.md", superseded)
         out = self.handoff()
-        self.assertIn("superseded (not effective)", out)
+        self.assertIn(
+            "Superseded, omitted here and kept unchanged in the delta file: D-002", out
+        )
+        self.assertNotIn(
+            "Review of the synthetic patch", out
+        )  # its text is not summarised
         self.assertIn("Review of Task 9.4.2. _(repository; no delta entry)_", out)
 
     # --- OPT-06A review: multiline lists, primary next action ----------------------
@@ -580,8 +656,412 @@ class SessionRecoveryTest(unittest.TestCase):
         )
         self.write(".local/SESSION_DELTA.md", other)
         out = self.handoff()
-        self.assertIn("not recorded in the repository; attributed decision only", out)
+        self.assertIn("attributed only", out)
         self.assertIn("- **Next permitted action:** Pause until confirmation.", out)
+
+    # --- OPT-12: learning checkpoint, compact handoff, size report ------------------------
+
+    def learning_with(self, old: str, new: str) -> None:
+        self.assertIn(old, LEARNING)
+        self.write("docs/LEARNING_ROADMAP.md", LEARNING.replace(old, new))
+
+    def test_learning_checkpoint_is_recovered_without_a_delta(self) -> None:
+        self.assertFalse((self.root / ".local/SESSION_DELTA.md").exists())
+        out = self.handoff()
+        self.assertIn(
+            "- **Learning topic and depth:** Synthetic Locking, depth P (Practical) "
+            "_(Learning §10. Learning progress checkpoint)_",
+            out,
+        )
+        self.assertIn("covered: Synthetic basics", out)
+        self.assertIn("Learning=docs/LEARNING_ROADMAP.md", out)
+        self.assertNotIn("Learning conflict", out)
+        self.assertNotIn(
+            "Learning topic and depth", out.split("**Coverage:**")[1].split("\n")[0]
+        )
+        self.assertIn("CURRENT = inputs unchanged, not completeness or approval", out)
+
+    def test_missing_or_conflicting_learning_records(self) -> None:
+        cases: dict[str, Callable[[], object]] = {
+            "no document": lambda: (self.root / "docs/LEARNING_ROADMAP.md").unlink(),
+            "no section": lambda: self.write(
+                "docs/LEARNING_ROADMAP.md", "# Learning\n"
+            ),
+            "no topic": lambda: self.learning_with(
+                "| Next topic | Synthetic Locking |\n", ""
+            ),
+            "no depth": lambda: self.learning_with("| Depth | P (Practical) |\n", ""),
+        }
+        for label, change in cases.items():
+            with self.subTest(label):
+                change()
+                out = self.handoff()
+                self.assertIn("- **Learning topic and depth:** UNKNOWN", out)
+                self.assertRegex(
+                    out, r"Coverage:\*\* PARTIAL — UNKNOWN: .*Learning topic and depth"
+                )
+                self.write("docs/LEARNING_ROADMAP.md", LEARNING)
+        for label, (old, new, message) in {
+            "invalid depth": (
+                "P (Practical)",
+                "Q (Odd)",
+                "Depth must start with B, P or D",
+            ),
+            "conflicting rows": (
+                "| Depth | P (Practical) |\n",
+                "| Depth | P (Practical) |\n| Depth | D (Design) |\n",
+                "conflicting Depth rows",
+            ),
+            "stale stage": (
+                "Stage 9 —",
+                "Stage 8 —",
+                "records Stage 8 but Project Status records Stage 9",
+            ),
+            "stale block": (
+                "| Block 9.4 |",
+                "| Block 9.3 |",
+                "records Block 9.3 but Project Status records Block 9.4",
+            ),
+        }.items():
+            with self.subTest(label):
+                self.learning_with(old, new)
+                out = self.handoff()
+                self.assertIn("- **Learning conflict:**", out)
+                self.assertIn(message, out)
+                self.assertIn("NEEDS CONFIRMATION", out)
+                self.assertRegex(
+                    out, r"Coverage:\*\* PARTIAL — UNKNOWN: .*Learning conflict"
+                )
+                self.assertIn(
+                    "Synthetic Locking", out
+                )  # the checkpoint is not overridden
+                self.write("docs/LEARNING_ROADMAP.md", LEARNING)
+
+    def test_learning_conflict_with_an_attributed_delta_entry(self) -> None:
+        topic = "Next learning step is Other Topic (D, Design)."
+        self.write(
+            ".local/SESSION_DELTA.md",
+            "# Session delta\n\n" + delta_entry("D-001", "Learning topic", topic),
+        )
+        out = self.handoff()
+        self.assertIn("D-001 (attributed) names a different topic or depth", out)
+        self.assertIn("depth P (Practical)", out)
+        agree = "Resume Synthetic Locking (P, Practical)."
+        self.write(
+            ".local/SESSION_DELTA.md",
+            "# Session delta\n\n" + delta_entry("D-001", "Learning topic", agree),
+        )
+        self.assertNotIn("Learning conflict", self.handoff())
+        retired = delta_entry("D-001", "Learning topic", topic, status="superseded")
+        self.write(".local/SESSION_DELTA.md", "# Session delta\n\n" + retired)
+        self.assertNotIn("Learning conflict", self.handoff())
+
+    def test_changing_the_learning_source_invalidates_older_handoffs(self) -> None:
+        old = self.fingerprint(self.handoff())
+        self.assertEqual(self.cli("--check", old)[0], 0)
+        self.learning_with("| Depth | P (Practical) |", "| Depth | D (Design) |")
+        self.assertEqual(self.cli("--check", old)[0], 1)
+        out = self.handoff()
+        self.assertIn("depth D (Design)", out)
+        self.assertIn("**Dirty canonical inputs:** docs/LEARNING_ROADMAP.md", out)
+        self.assertNotEqual(self.fingerprint(out), old)
+
+    def test_superseded_entries_are_excluded_and_the_delta_is_unchanged(self) -> None:
+        marker = "RETIRED-DECISION-TEXT"
+        delta = "# Session delta\n\n" + "\n".join(
+            [
+                delta_entry("D-001", "Old plan", marker, status="superseded"),
+                delta_entry(
+                    "D-002", "Working constraint", "Keep one root. No commit or push."
+                ),
+            ]
+        )
+        self.write(".local/SESSION_DELTA.md", delta)
+        before = (self.root / ".local/SESSION_DELTA.md").read_bytes()
+        out = self.handoff()
+        self.assertNotIn(marker, out)
+        self.assertIn(
+            "Superseded, omitted here and kept unchanged in the delta file: D-001", out
+        )
+        self.assertIn(
+            "**D-002** Working constraint — Keep one root. No commit or push. (grants no permission)",
+            out,
+        )
+        self.assertIn(
+            "Owner, 2030-01-03; attributed only", out
+        )  # source, date and state stay
+        self.assertEqual((self.root / ".local/SESSION_DELTA.md").read_bytes(), before)
+
+    def test_active_decisions_and_restrictions_are_preserved(self) -> None:
+        self.write(
+            ".local/SESSION_DELTA.md",
+            "# Session delta\n\n"
+            + delta_entry("D-001", "Working constraint", "Keep one root."),
+        )
+        out = self.handoff()
+        for expected in (
+            "**D-001** Working constraint — Keep one root.",
+            "- **Blocking conditions:** Stop on synthetic conflicts.",
+            "- **Track B:** Do not change the synthetic baseline.",
+            "- **Approvals:** never infer approval from code, tests, task IDs or commits",
+            "- **Not implemented (do not claim; qualifiers in the source):** Not implemented: synthetic automation.",
+            "--check ",
+            "- **Next permitted action:**",
+        ):
+            self.assertIn(expected, out)
+
+    def test_critical_information_beyond_the_soft_budget_is_kept_with_a_warning(
+        self,
+    ) -> None:
+        items = "\n".join(f"- Blocker {n} " + "detail " * 40 for n in range(1, 11))
+        questions = "\n\n".join(f"Question {n} " + "detail " * 40 for n in range(1, 11))
+        status = STATUS.replace("None recorded.", items).replace(
+            "None. Older questions were resolved.",
+            "\n".join(f"- Question {n} " + "detail " * 40 for n in range(1, 11)),
+        )
+        self.write("docs/PROJECT_STATUS.md", status)
+        self.assertNotIn(questions, "")
+        code, out, err = self.cli()
+        self.assertEqual(code, 0)
+        words = len(out.split())
+        self.assertGreater(words, 1000)
+        self.assertIn(f"WARNING: {words} words exceeds the soft budget of 1000", err)
+        for n in range(1, 9):
+            self.assertIn(f"Blocker {n} ", out)
+            self.assertIn(f"Question {n} ", out)
+        self.assertIn("PARTIAL: 2 more in Status §Blockers", out)
+        self.assertIn("PARTIAL: 2 more in Status §Open questions for review", out)
+        self.assertRegex(out, r"lists cut: .*Recorded blockers.*Open questions")
+
+    def load_fixture_module(self) -> object:
+        spec = importlib.util.spec_from_file_location(
+            "recovery_fixture", self.root / "scripts" / "session-recovery.py"
+        )
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_word_count_and_warning_threshold_are_exact(self) -> None:
+        module = self.load_fixture_module()
+        at_budget, over = "w " * 1000, "w " * 1001
+        note, warning = module.size_report(at_budget)  # type: ignore[attr-defined]
+        self.assertEqual(
+            (note, warning), ("1000 words (whitespace-separated, not tokens)", None)
+        )
+        note, warning = module.size_report(over)  # type: ignore[attr-defined]
+        self.assertTrue(note.startswith("1001 words"))
+        self.assertIn("1001 words exceeds the soft budget of 1000", warning)
+        self.assertEqual(module.size_report("")[0].split()[0], "0")  # type: ignore[attr-defined]
+        self.assertIn("never dropped", warning)
+
+    def test_reported_word_count_matches_the_written_file(self) -> None:
+        code, out, err = self.cli()
+        self.assertEqual(code, 0)
+        self.assertIn(
+            f"{len(out.split())} words (whitespace-separated, not tokens)", err
+        )
+        self.assertNotIn("WARNING", err)
+        code, written, _ = self.cli("--output", ".local/SESSION_RECOVERY.md")
+        self.assertEqual(code, 0)
+        text = (self.root / ".local/SESSION_RECOVERY.md").read_text()
+        self.assertIn(
+            f"({len(text.split())} words (whitespace-separated, not tokens))", written
+        )
+        self.assertEqual(text, out)
+
+    def test_latest_commit_subject_is_bounded_and_redacted(self) -> None:
+        subject = "fix: see /Users/someone/private token=SYNTH-SECRET-9 " + "long " * 40
+        self.git("commit", "-q", "--allow-empty", "-m", subject)
+        out = self.handoff()
+        self.assertIn("— latest commit: fix: see <path> [REDACTED]", out)
+        for marker in ("someone", "SYNTH-SECRET"):
+            self.assertNotIn(marker, out)
+        self.assertIn("[truncated; read the source]", out)
+
+    # --- OPT-12A: structured learning matching and product identity ---------------------
+
+    def learning_decision(self, decision: str, affects: str = "Learning topic") -> str:
+        self.write(
+            ".local/SESSION_DELTA.md",
+            "# Session delta\n\n" + delta_entry("D-001", affects, decision),
+        )
+        return self.handoff()
+
+    def test_regression_depth_markers_in_every_supported_format(self) -> None:
+        for decision in (
+            "Resume Synthetic Locking (P).",
+            "Resume Synthetic Locking (P, Practical).",
+            "Resume synthetic locking (P).",
+            "Next topic: Synthetic Locking (P)",
+            "Do the review before resuming Synthetic Locking (P, Practical). More text.",
+        ):
+            with self.subTest(decision):
+                self.assertNotIn("Learning conflict", self.learning_decision(decision))
+
+    def test_regression_explicit_conflicting_depths_are_detected(self) -> None:
+        cases = {
+            "Resume Synthetic Locking (D).": "states depth D for Synthetic Locking, but the checkpoint records P",
+            "Resume Synthetic Locking (B).": "states depth B for Synthetic Locking, but the checkpoint records P",
+            "Resume Synthetic Locking (D, Design).": "states depth D for Synthetic Locking",
+            "Switch to Other Topic (P).": "names a different topic or depth than the checkpoint",
+            "Learn Other Topic (D, Design).": "names a different topic or depth than the checkpoint",
+        }
+        for decision, message in cases.items():
+            with self.subTest(decision):
+                out = self.learning_decision(decision)
+                self.assertIn(f"D-001 (attributed) {message}", out)
+                self.assertIn("NEEDS CONFIRMATION", out)
+                self.assertIn("Synthetic Locking, depth P (Practical)", out)
+                self.assertRegex(
+                    out, r"Coverage:\*\* PARTIAL — UNKNOWN: .*Learning conflict"
+                )
+
+    def test_regression_ambiguous_learning_decisions_need_confirmation(self) -> None:
+        cases = {
+            "Switch from Synthetic Locking (P) to Other Topic (D).": "has several depth markers",
+            "Synthetic Locking was dropped; learn Other Topic (P).": "mentions the checkpoint topic but not as",
+            "(P) is the depth for Synthetic Locking.": "mentions the checkpoint topic but not as",
+            "Resume Synthetic Locking (P, Design).": "has a depth whose name does not match its letter",
+            "Keep the same learning pace.": "states no depth as",
+            "Depth is practical for Synthetic Locking.": "states no depth as",
+            "Later: Synthetic Locking (P, Practical)": "is not an accepted positive form",
+        }
+        for decision, message in cases.items():
+            with self.subTest(decision):
+                out = self.learning_decision(decision)
+                self.assertIn(f"D-001 (attributed) {message}", out)
+                self.assertIn("NEEDS CONFIRMATION", out)
+                self.assertRegex(
+                    out, r"Coverage:\*\* PARTIAL — UNKNOWN: .*Learning conflict"
+                )
+
+    def test_regression_inactive_or_unrelated_decisions_are_not_checked(self) -> None:
+        text = "# Session delta\n\n" + delta_entry(
+            "D-001", "Learning topic", "Keep the same pace.", status="superseded"
+        )
+        self.write(
+            ".local/SESSION_DELTA.md",
+            text + delta_entry("D-002", "Working constraint", "Keep one root."),
+        )
+        self.assertNotIn("Learning conflict", self.handoff())
+
+    def test_regression_existing_d005_style_decision_stays_consistent(self) -> None:
+        self.write(
+            "docs/LEARNING_ROADMAP.md",
+            LEARNING.replace("Synthetic Locking", "PostgreSQL Advisory Locks"),
+        )
+        decision = (
+            "Finish the agreed workflow process before resuming PostgreSQL Advisory Locks "
+            "(P, Practical). Admission and idempotency are already covered. Continue one "
+            "topic at a time. Task 3.8.3 (SSE, streaming and finalization) is a later "
+            "candidate only, not authorized."
+        )
+        out = self.learning_decision(decision, "Learning and Block 3.8 continuation")
+        self.assertNotIn("Learning conflict", out)
+        self.assertIn("PostgreSQL Advisory Locks, depth P (Practical)", out)
+        self.assertEqual(self.fingerprint(out), self.fingerprint(self.handoff()))
+
+    def test_regression_canonical_depth_name_must_match_its_letter(self) -> None:
+        self.learning_with("P (Practical)", "P (Design)")
+        out = self.handoff()
+        self.assertIn("the depth name does not match its letter", out)
+        self.assertIn("NEEDS CONFIRMATION", out)
+
+    def test_product_identity_comes_from_the_brief_not_the_code(self) -> None:
+        self.assertNotIn("AI Engineering Lab", SCRIPT.read_text())
+        self.assertIn(
+            "**Product:** Synthetic Product — a demo assistant for tests",
+            self.handoff(),
+        )
+        renamed = BRIEF.replace("Synthetic Product", "Other Name").replace(
+            "a demo assistant for tests", "a different thing"
+        )
+        self.write("docs/PROJECT_BRIEF.md", renamed)
+        self.assertIn("**Product:** Other Name — a different thing", self.handoff())
+
+    def test_changing_the_brief_invalidates_older_handoffs(self) -> None:
+        old = self.fingerprint(self.handoff())
+        self.assertEqual(self.cli("--check", old)[0], 0)
+        self.write(
+            "docs/PROJECT_BRIEF.md", BRIEF.replace("demo assistant", "demo helper")
+        )
+        self.assertEqual(self.cli("--check", old)[0], 1)
+        out = self.handoff()
+        self.assertIn("**Dirty canonical inputs:** docs/PROJECT_BRIEF.md", out)
+        self.assertIn("a demo helper for tests", out)
+
+    def test_missing_product_evidence_is_reported(self) -> None:
+        cases = {
+            "no brief": (None, "- **Product:** UNKNOWN", "Product"),
+            "no title": (
+                "## 1. Overview\n\nSomething is here.\n",
+                "- **Product:** UNKNOWN",
+                "Product",
+            ),
+            "no overview": (
+                "# Name Only — Brief\n",
+                "purpose UNKNOWN",
+                "Product purpose",
+            ),
+        }
+        for label, (content, line, unknown) in cases.items():
+            with self.subTest(label):
+                if content is None:
+                    (self.root / "docs/PROJECT_BRIEF.md").unlink()
+                else:
+                    self.write("docs/PROJECT_BRIEF.md", content)
+                out = self.handoff()
+                self.assertIn(line, out)
+                self.assertIn("NEEDS CONFIRMATION", out)
+                self.assertRegex(out, rf"Coverage:\*\* PARTIAL — UNKNOWN: .*{unknown}")
+                self.write("docs/PROJECT_BRIEF.md", BRIEF)
+
+    # --- OPT-12B: only accepted positive forms count as agreement ---------------------------
+
+    FALSE_AGREEMENTS = (
+        "Switch from Synthetic Locking (P) to Embeddings.",
+        "Replace Synthetic Locking (P) with Embeddings.",
+        "Resume Synthetic Locking (P) with Embeddings.",
+        "Resume Synthetic Locking (P) later, after Embeddings.",
+        "Do not resume Synthetic Locking (P).",
+        "Never resume Synthetic Locking (P)",
+        "Synthetic Locking (P) is dropped.",
+        "Synthetic Locking (P)",
+        "Pause Synthetic Locking (P, Practical) for now.",
+        "Skip Embeddings (for now) before resuming Synthetic Locking (P).",
+    )
+
+    def test_regression_prose_around_the_topic_is_not_agreement(self) -> None:
+        for decision in self.FALSE_AGREEMENTS:
+            with self.subTest(decision):
+                out = self.learning_decision(decision)
+                self.assertIn(
+                    "D-001 (attributed) is not an accepted positive form", out
+                )
+                self.assertIn("NEEDS CONFIRMATION", out)
+                self.assertRegex(
+                    out, r"Coverage:\*\* PARTIAL — UNKNOWN: .*Learning conflict"
+                )
+                self.assertIn("Synthetic Locking, depth P (Practical)", out)
+
+    def test_regression_only_the_closed_set_of_positive_forms_agrees(self) -> None:
+        accepted = (
+            "Resume Synthetic Locking (P).",
+            "resume synthetic locking (P, Practical)",
+            "Next topic: Synthetic Locking (P).",
+            "Finish the agreed workflow process before resuming Synthetic Locking (P, Practical).",
+            "Finish it before resuming Synthetic Locking (P). Admission is covered. One topic at a time.",
+        )
+        for decision in accepted:
+            with self.subTest(decision):
+                self.assertNotIn("Learning conflict", self.learning_decision(decision))
+
+    def test_regression_a_different_depth_is_still_an_explicit_conflict(self) -> None:
+        out = self.learning_decision("Switch from Synthetic Locking (D) to Embeddings.")
+        self.assertIn(
+            "states depth D for Synthetic Locking, but the checkpoint records P", out
+        )
 
 
 if __name__ == "__main__":

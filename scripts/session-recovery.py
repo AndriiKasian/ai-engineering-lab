@@ -44,7 +44,26 @@ STATUS = "docs/PROJECT_STATUS.md"
 WORKFLOW = "docs/AI_ENGINEERING_WORKFLOW.md"
 INDEX = "docs/adr/DECISION_INDEX.md"
 REPORT = "docs/templates/REPORT.md"
-SOURCES = (STATUS, WORKFLOW, "docs/IMPLEMENTATION_ROADMAP.md", INDEX, REPORT)
+LEARNING = "docs/LEARNING_ROADMAP.md"
+BRIEF = "docs/PROJECT_BRIEF.md"
+SOURCES = (
+    STATUS,
+    WORKFLOW,
+    "docs/IMPLEMENTATION_ROADMAP.md",
+    INDEX,
+    REPORT,
+    LEARNING,
+    BRIEF,
+)
+SOFT_BUDGET_WORDS = 1000
+_SHORT = {
+    STATUS: "Status",
+    WORKFLOW: "Workflow",
+    INDEX: "Index",
+    REPORT: "Report",
+    LEARNING: "Learning",
+    BRIEF: "Brief",
+}
 REQUIRED = (STATUS, WORKFLOW)
 DELTA = ".local/SESSION_DELTA.md"
 DELTA_KEYS = (
@@ -454,19 +473,18 @@ def statements(body: str | None) -> list[str] | None:
 def area(path: str) -> str:
     if _SECRET_NAME.search(path):
         return "(secret-bearing name)"
-    parts = path.split("/")
-    return (
-        "/".join(parts[:2])
-        if len(parts) > 2
-        else parts[0]
-        if len(parts) > 1
-        else "(root)"
-    )
+    return path.split("/")[0] if "/" in path else "(root)"
+
+
+def src(path: str, part: str = "") -> str:
+    """Short source label (the handoff header lists the paths)."""
+    return f"{_SHORT.get(path, path)} {part}".strip()
 
 
 def git_facts(out: Handoff) -> list[str]:
     head = git("rev-parse", "HEAD").decode().strip()
     branch = git("symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)).decode().strip()
+    subject = sanitize(git("log", "-1", "--format=%s").decode(), 100)
     name, revision = upstream()
     status = (
         git("status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -478,16 +496,17 @@ def git_facts(out: Handoff) -> list[str]:
     unstaged = sum(1 for e in entries if e[1] not in " ?")
     untracked = sum(1 for e in entries if e.startswith("??"))
     paths = [e[3:] for e in entries]
-    out.heading("Git (local working tree)")
-    out.fact("Branch", branch or "DETACHED", "git")
-    out.fact("HEAD", head, "git")
+    out.heading("Git (local)")
+    out.lines.append(
+        f"- **Branch/HEAD:** {branch or 'DETACHED'} @ {head} — latest commit: {subject}"
+    )
     if name and revision != "unavailable":
         behind, ahead = (
             git("rev-list", "--left-right", "--count", "@{u}...HEAD").decode().split()
         )
         out.fact(
             "Upstream",
-            f"{name} at {revision[:12]}: behind {behind}, ahead {ahead} "
+            f"{name}@{revision[:12]} behind {behind}, ahead {ahead} "
             "(local tracking ref, not a live remote check)",
             "git",
         )
@@ -495,33 +514,35 @@ def git_facts(out: Handoff) -> list[str]:
         out.fact(
             "Upstream", None, "git", "no upstream configured or not resolvable locally"
         )
+    areas = ", ".join(f"{g} {n}" for g, n in sorted(Counter(map(area, paths)).items()))
     out.fact(
         "Changes",
-        f"staged {staged}, unstaged {unstaged}, untracked {untracked}",
+        f"staged {staged}, unstaged {unstaged}, untracked {untracked}"
+        + (f"; areas: {areas}" if paths else ""),
         "git status",
+        limit=700,
     )
-    if paths:
-        groups = Counter(area(p) for p in paths)
-        out.fact(
-            "Changed paths by area",
-            ", ".join(f"{g} {n}" for g, n in sorted(groups.items())),
-            "git status",
-            limit=600,
-        )
     dirty = [s for s in SOURCES if s in paths]
     out.lines.append(
         f"- **Dirty canonical inputs:** {', '.join(dirty) if dirty else 'none'} "
-        "_(uncommitted text is working-tree content, not a recorded checkpoint)_"
+        "(uncommitted text is working-tree content, not a recorded checkpoint)"
     )
     return dirty
 
 
 @dataclass
 class Product:
+    stage: str = ""
     block: str = ""
     block_number: str = ""
     approved: str | None = None
     next_action: str | None = None
+    learning_line: str | None = None
+    block_source: str = ""
+
+
+def is_none(items: list[str]) -> bool:
+    return len(items) == 1 and re.match(r"None\b", items[0]) is not None
 
 
 def product_facts(out: Handoff, status: str, index: str | None) -> Product:
@@ -533,24 +554,27 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
     fields = table(checkpoint)
     if not fields:
         raise RecoveryError(INVALID, f"{STATUS}: checkpoint table not parseable")
-    source = f"{STATUS} § Current checkpoint"
+    source = src(STATUS, "§Current checkpoint")
     result = Product(block=fields.get("Current block", ""))
+    result.stage = fields.get("Current stage", "").split(" (")[0]
     out.heading("Product and development (repository evidence)")
-    out.fact("Current stage", fields.get("Current stage", "").split(" (")[0], source)
+    out.fact("Current stage", result.stage, source)
     out.fact("Current block", result.block.split(". ")[0], source)
     out.fact(
         "Last completed block",
         fields.get("Last completed block", "").split(" (")[0],
         source,
     )
-    out.fact("Blockers (checkpoint)", fields.get("Blockers"), source, limit=400)
+    cell = fields.get("Blockers")
+    if cell is None or cell.strip().lower() != "none":
+        out.fact("Blockers (checkpoint)", cell, source, limit=400)
     match = re.match(r"Block (\d+(?:\.\d+)?) — ", result.block)
     result.block_number = match.group(1) if match else ""
     heading = next(
         (
-            l
-            for l in status.splitlines()
-            if match and l.startswith(f"### Block {match.group(1)} — ")
+            line
+            for line in status.splitlines()
+            if match and line.startswith(f"### Block {match.group(1)} — ")
         ),
         None,
     )
@@ -566,7 +590,8 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
                     [t.strip() for t in task.group(3).split(";")],
                 )
             )
-    block_source = f"{STATUS} § Block {result.block_number or '?'} task headings"
+    block_source = src(STATUS, f"§Block {result.block_number or '?'} tasks")
+    result.block_source = block_source
     if tasks:
         out.lines.append(f"- **Current block tasks** _({block_source})_:")
         for task_id, title, tokens in tasks:
@@ -611,38 +636,29 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
     )  # same rule as primary_action
     sentences = re.split(r"(?<=\.) ", item.group(1)) if item else []
     result.next_action = sentences[0] if sentences else None
-    out.fact(
-        "Next recorded action",
-        result.next_action,
-        f"{STATUS} § Next implementation action",
-    )
+    next_source = src(STATUS, "§Next implementation action")
+    out.fact("Next recorded action", result.next_action, next_source)
     if len(sentences) > 1:
         out.fact(
-            "Condition on further work",
-            " ".join(sentences[1:]),
-            f"{STATUS} § Next implementation action",
-            limit=400,
+            "Condition on further work", " ".join(sentences[1:]), next_source, limit=400
         )
-    out.items(
-        "Recorded blockers",
-        statements(section(status, "### Blockers")) or [],
-        f"{STATUS} § Blockers",
-    )
-    out.items(
-        "Open questions",
-        statements(section(status, "### Open questions for review")) or [],
-        f"{STATUS} § Open questions for review",
-    )
+    blockers = statements(section(status, "### Blockers")) or []
+    questions = statements(section(status, "### Open questions for review")) or []
+    if is_none(blockers) and is_none(questions):
+        out.lines.append(
+            f"- **Blockers and open questions:** none recorded _({src(STATUS, '§Blockers, §Open questions')})_"
+        )
+    else:
+        out.items("Recorded blockers", blockers, src(STATUS, "§Blockers"))
+        out.items(
+            "Open questions", questions, src(STATUS, "§Open questions for review")
+        )
     learning = re.search(
         r"^\*\*Learning[^*]*\*\*\s*(.+)$", block_body or "", re.MULTILINE
     )
-    out.fact(
-        "Learning topic and depth",
-        learning.group(1) if learning else None,
-        block_source,
-        "no learning record in the current block section",
-    )
-    decisions = []
+    result.learning_line = learning.group(1) if learning else None
+    ids: list[str] = []
+    records: list[str] = []
     for line in (index or "").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if (
@@ -653,21 +669,251 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
                 rf"(?<![\d.]){re.escape(result.block_number)}(?![\d])", cells[5]
             )
         ):
+            ids.append(cells[0])
             record = re.search(r"\(([^)#]+\.md)", cells[3])
-            decisions.append(
-                (cells[0], sanitize(cells[1], 90), record.group(1) if record else "")
-            )
-    shown = [
-        f"{i} {title}" + (f" → {rec}" if rec else "") for i, title, rec in decisions[:6]
-    ]
-    if len(decisions) > 6:
-        shown.append(
-            "also: "
-            + ", ".join(i for i, _, _ in decisions[6:])
-            + " (titles in the index)"
-        )
-    out.items("Decisions of the current block", shown, f"{INDEX} (Block column)")
+            if record and record.group(1) not in records:
+                records.append(record.group(1))
+    out.items(
+        "Decision references",
+        [f"{', '.join(ids)}; records: {', '.join(records) or 'none linked'}"]
+        if ids
+        else [],
+        src(INDEX, "Block column; titles there"),
+    )
     return result
+
+
+@dataclass
+class Learning:
+    heading: str
+    values: dict[str, str] = field(default_factory=dict)
+    problems: list[str] = field(default_factory=list)
+
+
+_LEARNING_KEYS = ("Stage", "Block", "Covered", "Next topic", "Depth", "Resume", "Pace")
+_LEARNING_HEADING = re.compile(r"## (?:\d+\. )?Learning progress checkpoint")
+
+
+def read_learning(text: str | None) -> Learning | None:
+    """The canonical learning checkpoint, or None if the document or section is absent."""
+    heading = next(
+        (
+            line.strip()
+            for line in (text or "").splitlines()
+            if _LEARNING_HEADING.fullmatch(line.strip())
+        ),
+        None,
+    )
+    if text is None or heading is None:
+        return None
+    learning = Learning(heading=heading[3:])
+    for line in (section(text, heading) or "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) < 2 or cells[0] not in _LEARNING_KEYS:
+            continue
+        key, value = cells[0], "|".join(cells[1:]).strip()
+        if learning.values.setdefault(key, value) != value:
+            learning.problems.append(f"conflicting {key} rows")
+    depth = learning.values.get("Depth", "")
+    if depth and not re.match(r"[BPD]\b", depth):
+        learning.problems.append(
+            "Depth must start with B, P or D (Learning Roadmap §1)"
+        )
+    return learning
+
+
+_DEPTH_MARKER = re.compile(r"\(([BPD])(?:,\s*([A-Za-z]+))?\)")
+
+
+def depth_names(text: str | None) -> dict[str, str]:
+    """Letter -> name from the depth convention table of the Learning Roadmap, if present."""
+    heading = next(
+        (
+            line.strip()
+            for line in (text or "").splitlines()
+            if re.fullmatch(r"## (?:\d+\. )?Depth convention", line.strip())
+        ),
+        None,
+    )
+    names: dict[str, str] = {}
+    for line in (section(text or "", heading) or "").splitlines() if heading else []:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        letter = re.fullmatch(r"\*\*([BPD])\*\*", cells[0]) if len(cells) > 1 else None
+        if letter:
+            names[letter.group(1)] = cells[1]
+    return names
+
+
+# The only sentences accepted as agreement with the checkpoint. Each is anchored to the
+# whole sentence and built from the checkpoint topic and a depth marker; nothing else is
+# interpreted. Adding a form is a deliberate change here, not a wider pattern.
+_POSITIVE_FORMS = (
+    "Resume {topic} {depth}",
+    "Next topic: {topic} {depth}",
+    "{lead}before resuming {topic} {depth}",  # lead: any text without a depth marker
+)
+_ACCEPTED_FORMS = "`Resume <topic> (<depth>)`, `Next topic: <topic> (<depth>)` or `... before resuming <topic> (<depth>)`"
+
+
+def is_positive_statement(sentence: str, topic: str, marker: str) -> bool:
+    """True if the whole sentence is one of the accepted positive forms."""
+    return any(
+        re.fullmatch(
+            form.format(
+                topic=re.escape(topic), depth=re.escape(marker), lead=r"[^()]*?\b"
+            )
+            + r"\.?",
+            sentence.strip(),
+            re.IGNORECASE,
+        )
+        for form in _POSITIVE_FORMS
+    )
+
+
+def match_learning_entry(
+    entry: Entry, topic: str, depth: str, names: dict[str, str]
+) -> str | None:
+    """None only if an active learning decision positively restates the checkpoint.
+
+    Agreement needs exactly one depth marker, attached to the checkpoint topic, with the
+    checkpoint's depth, in a sentence that is one of the accepted positive forms. A
+    different depth or topic, several markers, a marker not attached to the topic, no
+    marker, or any other sentence shape is reported, never taken as agreement.
+    """
+    decision = entry.fields["Decision"]
+    markers = list(_DEPTH_MARKER.finditer(decision))
+    if not markers:
+        return "states no depth as `<topic> (<depth>)`, so it cannot be matched"
+    for marker in markers:
+        word, known = marker.group(2), names.get(marker.group(1))
+        if word and known and word.lower() != known.lower():
+            return "has a depth whose name does not match its letter"
+    if len(markers) != 1:
+        return "has several depth markers, so it cannot be matched"
+    marker = markers[0]
+    attached = re.search(
+        rf"(?<!\w){re.escape(topic)}$",
+        decision[: marker.start()].rstrip(),
+        re.IGNORECASE,
+    )
+    if attached:
+        if marker.group(1) != depth[0]:
+            return f"states depth {marker.group(1)} for {topic}, but the checkpoint records {depth[0]}"
+        sentence = next(
+            s for s in re.split(r"(?<=\.) ", decision) if marker.group(0) in s
+        )
+        if is_positive_statement(sentence, topic, marker.group(0)):
+            return None
+        return f"is not an accepted positive form ({_ACCEPTED_FORMS}), so it cannot be matched"
+    if topic.lower() in decision.lower():
+        return "mentions the checkpoint topic but not as `<topic> (<depth>)`, so it cannot be matched"
+    return "names a different topic or depth than the checkpoint"
+
+
+def learning_facts(
+    out: Handoff,
+    learning: Learning | None,
+    product: Product,
+    entries: list[Entry],
+    names: dict[str, str],
+) -> None:
+    if learning is None:
+        out.fact(
+            "Learning topic and depth",
+            product.learning_line,
+            product.block_source or src(STATUS),
+            f"no checkpoint in {src(LEARNING, '§Learning progress checkpoint')} "
+            "or in the current block section",
+        )
+        return
+    source = src(LEARNING, f"§{learning.heading}")
+    values = learning.values
+    topic, depth = values.get("Next topic"), values.get("Depth")
+    out.fact(
+        "Learning topic and depth",
+        f"{topic}, depth {depth}" if topic and depth else None,
+        source,
+        "next topic or depth missing in the checkpoint",
+    )
+    progress = [
+        f"{label}: {values[key]}"
+        for key, label in (
+            ("Covered", "covered"),
+            ("Resume", "resume"),
+            ("Pace", "pace"),
+        )
+        if key in values
+    ]
+    if progress:
+        out.lines.append(
+            f"- **Learning progress:** {sanitize('; '.join(progress), 300)}"
+        )
+    problems = list(learning.problems)
+    named = re.fullmatch(r"([BPD]) \(([^)]*)\)", depth or "")
+    if (
+        named
+        and names.get(named.group(1))
+        and names[named.group(1)].lower() != named.group(2).lower()
+    ):
+        problems.append(
+            "the depth name does not match its letter (Learning Roadmap §1)"
+        )
+    for key, number in (("Stage", product.stage), ("Block", product.block_number)):
+        recorded = re.search(rf"{key} (\d+(?:\.\d+)?)", values.get(key, ""))
+        current = re.search(
+            rf"{key} (\d+(?:\.\d+)?)", f"{key} {number}" if key == "Block" else number
+        )
+        if recorded and current and recorded.group(1) != current.group(1):
+            problems.append(
+                f"checkpoint records {key} {recorded.group(1)} but Project Status records "
+                f"{key} {current.group(1)} (stale checkpoint?)"
+            )
+    if topic and depth:
+        for entry in entries:
+            if (
+                entry.fields.get("Status", "active") == "active"
+                and "learning" in entry.fields["Affects"].lower()
+            ):
+                issue = match_learning_entry(entry, topic, depth, names)
+                if issue:
+                    problems.append(f"{entry.id} (attributed) {issue}")
+    if problems:
+        out.unknown.append("Learning conflict")
+        out.lines.append(
+            f"- **Learning conflict:** {'; '.join(problems)}; the canonical checkpoint is "
+            "not overridden; NEEDS CONFIRMATION"
+        )
+
+
+def product_identity(out: Handoff, text: str | None) -> None:
+    """Name from the Project Brief title, purpose from the first sentence of its overview."""
+    source = src(BRIEF, "§1 overview")
+    title = next(
+        (m for line in (text or "").splitlines() if (m := re.match(r"# (.+)", line))),
+        None,
+    )
+    name = re.split(r" — ", title.group(1))[0].strip() if title else None
+    first_h2 = re.search(r"^## .+$", text or "", re.MULTILINE)
+    body = section(text or "", first_h2.group(0)) if first_h2 else None
+    paragraphs = [p for p in re.split(r"\n\s*\n", (body or "").strip()) if p.strip()]
+    sentence = (
+        re.split(r"(?<=\.) ", re.sub(r"\s+", " ", paragraphs[0]).strip())[0]
+        if paragraphs
+        else None
+    )
+    purpose = None
+    if sentence and name:
+        purpose = re.sub(rf"^{re.escape(name)} (?:is|are) ", "", sentence).rstrip(".")
+    if not name:
+        out.fact("Product", None, source, f"no title found in {BRIEF}")
+    elif not purpose:
+        out.unknown.append("Product purpose")
+        out.lines.append(
+            f"- **Product:** {sanitize(name, 80)} — purpose UNKNOWN (no overview sentence in "
+            f"{BRIEF}); NEEDS CONFIRMATION"
+        )
+    else:
+        out.fact("Product", f"{name} — {purpose}", source, limit=240)
 
 
 def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
@@ -683,69 +929,95 @@ def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
         )
         return found.group(1) if found else None
 
-    out.heading("How to work (canonical text stays in its source)")
+    out.heading("How to work")
     rows = table(roles or "")
-    out.fact(
-        "Roles",
-        "; ".join(f"{k}: {v}" for k, v in rows.items() if k != "Role"),
-        f"{WORKFLOW} §1",
-        limit=700,
-    )
-    principle = re.search(r"^Tools handle .+$", roles or "", re.MULTILINE)
+    people = [
+        f"{k}: {sanitize(v, 90)}"
+        for k, v in rows.items()
+        if k in ("Owner", "Architect", "Claude Code")
+    ]
+    out.fact("Roles", " · ".join(people), src(WORKFLOW, "§1"), limit=420)
+    line = re.search(r"^Tools handle .+$", roles or "", re.MULTILINE)
+    kept = [
+        s
+        for n, s in enumerate(re.split(r"(?<=\.) ", line.group(0)) if line else [])
+        if n == 0 or s.startswith("AI review is advisory")
+    ]
+    principle = " ".join(kept)
     out.fact(
         "Deterministic checks first",
-        principle.group(0) if principle else None,
-        f"{WORKFLOW} §1",
+        principle or None,
+        src(WORKFLOW, "§1"),
         limit=300,
     )
-    for label in (
-        "Scope",
-        "Blocking conditions",
-        "In-scope failures",
-        "Git",
-        "Track B",
+    for label, limit in (
+        ("Scope", 200),
+        ("Blocking conditions", 420),
+        ("In-scope failures", 320),
+        ("Git", 160),
+        ("Track B", 300),
     ):
-        out.fact(label, bullet(label), f"{WORKFLOW} §4", limit=500)
+        text = bullet(label)
+        if label == "Track B" and text:
+            text = re.split(r"(?<=\.) ", text)[0]
+        out.fact(label, text, src(WORKFLOW, "§4"), limit=limit)
     out.fact(
         "Approvals",
-        "the Owner approves scope, exceptions, commits and pushes; never infer approval "
-        "from code, tests, task IDs or commits",
-        f"{WORKFLOW} §1, §3",
+        "never infer approval from code, tests, task IDs or commits",
+        src(WORKFLOW, "§1, §3"),
     )
     budget = re.search(r"^Budget: (.+?\.)", report or "", re.MULTILINE)
     out.fact(
         "Task and report templates",
-        "docs/templates/TASK.md, docs/templates/REPORT.md"
+        "docs/templates/TASK.md and REPORT.md"
         + (f"; report budget: {budget.group(1)}" if budget else ""),
-        REPORT,
+        src(REPORT),
     )
     commands = []
     if plain("scripts/validate.py"):
-        commands += [
-            "`python3 -B scripts/validate.py --plan <profile>` shows checks and runs nothing",
-            "`python3 -B scripts/validate.py <profile>` runs them (`--list` for profiles)",
-        ]
+        commands.append(
+            "`python3 -B scripts/validate.py <profile>` runs checks (`--plan` runs nothing, `--list`)"
+        )
     if plain("scripts/check-scope.py"):
         commands.append(
-            "`python3 -B scripts/check-scope.py snapshot <task> --allow <path>` before the first edit; "
-            "`verify <task>`, then `export <task>` before reporting; a snapshot belongs to its own "
-            "task and is never reused for another"
+            "`python3 -B scripts/check-scope.py snapshot <task> --allow <path>` before the first edit, "
+            "then `verify` and `export <task>` before reporting"
         )
     if plain("scripts/check-docs.py"):
         commands.append("`python3 -B scripts/check-docs.py` after Markdown changes")
     out.items("Verification commands", commands, "scripts/")
+    text = re.sub(r"^Not implemented; do not claim them:\s*", "", pending.strip())
+    while (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:
+        text = shorter  # qualifiers stay in the cited section
     out.fact(
-        "Not implemented (do not claim)", pending.strip(), f"{WORKFLOW} §5", limit=900
+        "Not implemented (do not claim; qualifiers in the source)",
+        text,
+        src(WORKFLOW, "§5"),
+        limit=900,
     )
+
+
+_STATE_LABELS = (
+    ("pending", "pending canonical reconciliation"),
+    ("not recorded", "attributed only"),
+)
+
+
+def state_label(entry: Entry) -> str:
+    for prefix, label in _STATE_LABELS:
+        if entry.state.startswith(prefix):
+            return label
+    return entry.state
+
+
+def annotation(entry: Entry) -> str:
+    f = entry.fields
+    source = re.sub(r"\s*\(supplied by [^)]*\)", "", sanitize(f["Source"], 60))
+    return f"{source}, {f['Date']}; {state_label(entry)}"
 
 
 def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
     out.heading("Effective checkpoint")
-    out.lines.append(
-        f"- **Repository records:** {sanitize(product.block.split('. ')[0], 120) or 'UNKNOWN'}; last approved "
-        f"task {product.approved or 'UNKNOWN'}; next action: {sanitize(product.next_action or 'UNKNOWN', 160)} "
-        f"_({STATUS})_"
-    )
     if not entries:
         out.lines.append(f"- **Later decisions:** none supplied ({DELTA} absent)")
         out.lines.append(
@@ -753,40 +1025,51 @@ def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
             " _(repository)_"
         )
         return
+    active = [e for e in entries if e.fields.get("Status", "active") == "active"]
+    retired = [e.id for e in entries if e not in active]
+    nexts = [
+        e
+        for e in active
+        if re.search(r"next (permitted )?action", e.fields["Affects"], re.IGNORECASE)
+    ]
+    chosen = nexts[0] if len(nexts) == 1 and effective(nexts[0]) else None
     out.lines.append(
         f"- **Later decisions** _({DELTA}; attributed, not repository evidence)_:"
     )
-    for entry in entries:
+    for entry in active:
+        if entry is chosen:
+            continue  # shown once, as the next permitted action
         f = entry.fields
+        note = " (grants no permission)" if _GRANTS.search(f["Decision"]) else ""
+        out.lines.append(
+            f"  - **{entry.id}** {sanitize(f['Affects'], 60)} — {sanitize(f['Decision'], 300)}{note} "
+            f"_({annotation(entry)})_"
+        )
+        if not effective(entry):
+            out.unknown.append(f"delta {entry.id}")
+    if retired:
+        out.lines.append(
+            f"  - Superseded, omitted here and kept unchanged in the delta file: {', '.join(retired)}"
+        )
+    if chosen is not None:
         note = (
-            " (grants no Git, execution or security permission)"
-            if _GRANTS.search(f["Decision"])
+            " (grants no permission)"
+            if _GRANTS.search(chosen.fields["Decision"])
             else ""
         )
-        out.lines.append(
-            f"  - **{entry.id}** {sanitize(f['Affects'], 80)} — {sanitize(f['Decision'], 400)}{note} "
-            f"_({sanitize(f['Source'], 60)}, {f['Date']}; {entry.state}; reconcile: {sanitize(f['Reconcile when'], 120)})_"
+        action = (
+            f"{sanitize(chosen.fields['Decision'], 300)}{note} "
+            f"_({chosen.id}: {annotation(chosen)})_"
         )
-        if not effective(entry) and not entry.state.startswith("superseded"):
-            out.unknown.append(f"delta {entry.id}")
-    nexts = [
-        e
-        for e in entries
-        if re.search(r"next (permitted )?action", e.fields["Affects"], re.IGNORECASE)
-        and e.fields.get("Status", "active") == "active"
-    ]
-    if nexts and all(effective(e) for e in nexts) and len(nexts) == 1:
-        e = nexts[0]
-        action = f"{sanitize(e.fields['Decision'], 300)} _({e.id}, {sanitize(e.fields['Source'], 60)}, {e.fields['Date']})_"
     elif nexts:
         action = "NEEDS CONFIRMATION — the delta's next-action entry is not consistent; ask the Owner"
     else:
         action = f"{sanitize(product.next_action or 'UNKNOWN — ask the Owner', 200)} _(repository; no delta entry)_"
     out.lines.append(f"- **Next permitted action:** {action}")
     out.lines.append(
-        "- Delta entries never grant Git, execution or security permissions; those come only "
-        "from the current task. Reconcile each entry into the canonical documents at the next "
-        "approved checkpoint and delete it only with Owner approval."
+        "- Delta entries never grant Git, execution or security permissions (only the current "
+        "task does). Reconcile each (trigger in the delta file) at the next approved checkpoint; "
+        "delete only with Owner approval."
     )
 
 
@@ -802,13 +1085,24 @@ def build() -> tuple[str, str]:
     assess(entries, texts)
     body = Handoff()
     product = product_facts(body, texts[STATUS] or "", texts[INDEX])
+    learning_facts(
+        body,
+        read_learning(texts[LEARNING]),
+        product,
+        entries,
+        depth_names(texts[LEARNING]),
+    )
+    identity = Handoff()
+    product_identity(identity, texts[BRIEF])
     git_part = Handoff()
     git_facts(git_part)
     rules = Handoff()
     workflow_facts(rules, texts[WORKFLOW] or "", texts[REPORT])
     top = Handoff()
     delta_section(top, entries, product)
-    unknown = top.unknown + git_part.unknown + body.unknown + rules.unknown
+    unknown = (
+        identity.unknown + top.unknown + git_part.unknown + body.unknown + rules.unknown
+    )
     partial = body.partial + rules.partial
     if unknown or partial:
         coverage = "PARTIAL — " + "; ".join(
@@ -821,18 +1115,20 @@ def build() -> tuple[str, str]:
         )
     else:
         coverage = "complete"
+    legend = ", ".join(f"{short}={path}" for path, short in _SHORT.items())
     lines = [
         "# Session recovery handoff",
         "",
         (
-            "Generated from repository evidence and the optional local delta. It is **not proof of "
-            "the current state**: in a checkout, run `python3 -B scripts/session-recovery.py --check "
-            f"{before[:16]}` first and regenerate if STALE (CURRENT means unchanged inputs, not "
-            "completeness or approval). Offline, treat it as a dated snapshot."
+            "Snapshot of repository evidence and the optional local delta, not proof of the current "
+            f"state. In a checkout run `python3 -B scripts/session-recovery.py --check {before[:16]}` "
+            "first; regenerate if STALE (CURRENT = inputs unchanged, not completeness or approval). "
+            f"Sources: {legend}."
         ),
         "",
         f"- **Input fingerprint:** `{before[:16]}`",
         f"- **Coverage:** {coverage}",
+        *identity.lines,
         *top.lines,
         *body.lines,
         *git_part.lines,
@@ -841,9 +1137,8 @@ def build() -> tuple[str, str]:
         "## Recovery",
         "",
         (
-            "- **New session:** read this handoff; in a checkout run the --check command, then read "
-            f"only the cited sections; follow {WORKFLOW} for every task; ask the Owner about every "
-            "UNKNOWN or NEEDS CONFIRMATION item before acting on it."
+            f"Read this handoff, then only the cited sections; follow {src(WORKFLOW)} for every "
+            "task; ask the Owner about every UNKNOWN or NEEDS CONFIRMATION item before acting."
         ),
     ]
     after = fingerprint()
@@ -885,6 +1180,19 @@ def publish(rel: str, text: str) -> None:
         temp.unlink(missing_ok=True)
 
 
+def size_report(text: str) -> tuple[str, str | None]:
+    """Whitespace-separated word count (not tokens) and an over-budget warning, if any."""
+    words = len(text.split())
+    note = f"{words} words (whitespace-separated, not tokens)"
+    warning = (
+        f"WARNING: {words} words exceeds the soft budget of {SOFT_BUDGET_WORDS}; "
+        "critical information is never dropped to fit"
+        if words > SOFT_BUDGET_WORDS
+        else None
+    )
+    return note, warning
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="session-recovery.py")
     group = parser.add_mutually_exclusive_group()
@@ -907,11 +1215,17 @@ def main(argv: Sequence[str]) -> int:
             )
             return OK if args.check == current else STALE
         text, _ = build()
+        note, warning = size_report(text)
         if args.output:
             publish(args.output, text)
-            print(f"WROTE {args.output}")
+            print(f"WROTE {args.output} ({note})")
+            if warning:
+                print(warning)
         else:
             sys.stdout.write(text)
+            print(note, file=sys.stderr)
+            if warning:
+                print(warning, file=sys.stderr)
         return OK
     except RecoveryError as error:
         print(f"error: {error}", file=sys.stderr)

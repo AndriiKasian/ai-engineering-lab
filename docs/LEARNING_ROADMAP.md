@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Purpose | Canonical, project-specific source for learning objectives, required depth, stage mapping and knowledge verification |
+| Purpose | Canonical, project-specific source for learning objectives, required depth, stage mapping and knowledge verification, and (§10) the current learning checkpoint |
 | Status | Approved (Stage 0, Block 0.1); model selection and routing competencies approved 2026-12-05; learning strategy and design emphases approved 2026-12-14 |
-| Version | 1.2 |
-| Last updated | 2026-12-14 |
+| Version | 1.3 |
+| Last updated | 2026-12-20 |
 | Baseline | Approved Learning Roadmap v1.1 (2026-12-01) and Project Brief v2.0 §11 (2026-12-01); Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -155,3 +155,18 @@ Learning objectives are complete when:
 - Every outcome in [§7](#7-practical-learning-outcomes) is demonstrated.
 - D-level areas can be explained and defended without AI assistance.
 - Results and limitations are reported honestly, without claims of mastery beyond the evidence.
+
+## 10. Learning progress checkpoint
+
+Actual progress, kept apart from the curriculum in §§1–9, which it does not change. The Owner approves every change to it. A topic counts as covered only with evidence, so nothing else is listed as covered. [Project Status](PROJECT_STATUS.md) is reconciled at its own checkpoint. The session recovery handoff reads this table ([Engineering workflow §3](AI_ENGINEERING_WORKFLOW.md#3-recovery)).
+
+| Field | Value |
+|---|---|
+| Recorded | 2026-12-20, Owner-approved facts supplied with task OPT-12 |
+| Stage | Stage 3 — LLM Engineering |
+| Block | Block 3.8 |
+| Covered | Admission and idempotency |
+| Next topic | PostgreSQL Advisory Locks |
+| Depth | P (Practical) |
+| Resume | After workflow optimization |
+| Pace | One topic at a time |
