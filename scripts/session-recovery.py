@@ -26,7 +26,9 @@ Exit status: 0 handoff produced (or --check: current), 1 --check: stale,
 """
 
 import argparse
+import ast
 import hashlib
+import importlib.util
 import os
 import re
 import secrets
@@ -55,7 +57,13 @@ SOURCES = (
     LEARNING,
     BRIEF,
 )
-SOFT_BUDGET_WORDS = 1000
+ARCHITECTURE = "docs/ARCHITECTURE.md"
+STANDARDS = "docs/ENGINEERING_STANDARDS.md"
+TASK_TEMPLATE = "docs/templates/TASK.md"
+ARCHITECT_SOURCES = (ARCHITECTURE, STANDARDS, TASK_TEMPLATE)
+TARGETS = ("claude", "architect")
+SOFT_BUDGETS = {"claude": 1000, "architect": 2000}
+CUT_MARK = "… [truncated; read the source]"
 _SHORT = {
     STATUS: "Status",
     WORKFLOW: "Workflow",
@@ -63,6 +71,9 @@ _SHORT = {
     REPORT: "Report",
     LEARNING: "Learning",
     BRIEF: "Brief",
+    ARCHITECTURE: "Architecture",
+    STANDARDS: "Standards",
+    TASK_TEMPLATE: "Template",
 }
 REQUIRED = (STATUS, WORKFLOW)
 DELTA = ".local/SESSION_DELTA.md"
@@ -156,7 +167,7 @@ def sanitize(text: str, limit: int = LIMIT) -> str:
     text = re.sub(r"\s+", " ", text).replace("**", "").strip()
     if len(text) <= limit:
         return text
-    return text[:limit].rstrip() + " … [truncated; read the source]"
+    return f"{text[:limit].rstrip()} {CUT_MARK}"
 
 
 def section(text: str, heading: str) -> str | None:
@@ -202,8 +213,36 @@ def delta_bytes() -> bytes:
     return b"present\0" + path.read_bytes()
 
 
-def fingerprint() -> str:
-    """Digest of every input: Git state, upstream, untracked files, sources and the delta."""
+# The only scripts the Architect handoff describes or hashes. Anything else in scripts/
+# (experimental, unrelated, ignored) is neither read nor allowed to inject content.
+APPROVED_TOOLS = (
+    "scripts/check-docs.py",
+    "scripts/check-scope.py",
+    "scripts/commit-reviewed.py",
+    "scripts/context-state.py",
+    "scripts/create-task.py",
+    "scripts/session-recovery.py",
+    "scripts/validate.py",
+)
+
+
+def visible_tools() -> list[str]:
+    """Approved tools that exist as plain files Git tracks or would track (not ignored)."""
+    listed = {
+        os.fsdecode(p)
+        for p in git(
+            "ls-files", "-co", "--exclude-standard", "-z", "--", "scripts"
+        ).split(b"\0")
+    }
+    return [rel for rel in APPROVED_TOOLS if rel in listed and plain(rel)]
+
+
+def fingerprint(target: str = "claude") -> str:
+    """Digest of every input: Git state, upstream, untracked files, sources and the delta.
+
+    The Architect target also covers its extra sources and the tool scripts, so a
+    change to any of them makes an older Architect handoff STALE (and only that one).
+    """
     sha = hashlib.sha256()
     name, revision = upstream()
     for part in (
@@ -222,8 +261,10 @@ def fingerprint() -> str:
         full = ROOT / rel
         if full.is_file() and not full.is_symlink():
             sha.update(hashlib.sha256(full.read_bytes()).digest())
-    for rel in SOURCES:
-        content = read(rel)
+    extra = (*ARCHITECT_SOURCES, *APPROVED_TOOLS) if target == "architect" else ()
+    approved = set(visible_tools()) if target == "architect" else set()
+    for rel in (*SOURCES, *extra):
+        content = read(rel) if rel not in APPROVED_TOOLS or rel in approved else None
         sha.update(
             rel.encode() + b"\0" + hashlib.sha256((content or "").encode()).digest()
         )
@@ -393,10 +434,19 @@ def effective(entry: Entry) -> bool:
 class Handoff:
     lines: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
-    partial: list[str] = field(default_factory=list)
+    partial: list[str] = field(default_factory=list)  # lists with items left out
+    cut: list[str] = field(default_factory=list)  # text shortened to its display limit
+    level: int = 2
 
     def heading(self, title: str) -> None:
-        self.lines += ["", f"## {title}", ""]
+        self.lines += ["", f"{'#' * self.level} {title}", ""]
+
+    def text(self, value: str, limit: int, label: str) -> str:
+        """Sanitised text; a cut is recorded so coverage cannot stay complete."""
+        shown = sanitize(value, limit)
+        if shown.endswith(CUT_MARK):
+            self.cut.append(label)
+        return shown
 
     def fact(
         self,
@@ -407,7 +457,8 @@ class Handoff:
         limit: int = LIMIT,
     ) -> None:
         if value:
-            self.lines.append(f"- **{label}:** {sanitize(value, limit)} _({source})_")
+            tag = f" _({source})_" if source else ""
+            self.lines.append(f"- **{label}:** {self.text(value, limit, label)}{tag}")
         else:
             self.unknown.append(label)
             reason = why or f"not found in {source}"
@@ -419,7 +470,7 @@ class Handoff:
             return
         shown = values[:LIST_LIMIT]
         self.lines.append(f"- **{label}** _({source})_:")
-        self.lines += [f"  - {sanitize(v, 300)}" for v in shown]
+        self.lines += [f"  - {self.text(v, 300, label)}" for v in shown]
         if len(values) > len(shown):
             self.partial.append(label)
             self.lines.append(
@@ -481,10 +532,12 @@ def src(path: str, part: str = "") -> str:
     return f"{_SHORT.get(path, path)} {part}".strip()
 
 
-def git_facts(out: Handoff) -> list[str]:
+def git_facts(
+    out: Handoff, sources: Sequence[str] = SOURCES, recent: int = 0
+) -> list[str]:
     head = git("rev-parse", "HEAD").decode().strip()
     branch = git("symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)).decode().strip()
-    subject = sanitize(git("log", "-1", "--format=%s").decode(), 100)
+    subject = out.text(git("log", "-1", "--format=%s").decode(), 160, "latest commit")
     name, revision = upstream()
     status = (
         git("status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -522,11 +575,17 @@ def git_facts(out: Handoff) -> list[str]:
         "git status",
         limit=700,
     )
-    dirty = [s for s in SOURCES if s in paths]
+    dirty = [s for s in sources if s in paths]
     out.lines.append(
         f"- **Dirty canonical inputs:** {', '.join(dirty) if dirty else 'none'} "
         "(uncommitted text is working-tree content, not a recorded checkpoint)"
     )
+    if recent:
+        subjects = git("log", "-n", str(recent), "--format=%s").decode().splitlines()
+        out.lines.append(
+            "- **Recent commits (latest first):** "
+            + " | ".join(out.text(s, 110, "recent commit") for s in subjects)
+        )
     return dirty
 
 
@@ -545,7 +604,9 @@ def is_none(items: list[str]) -> bool:
     return len(items) == 1 and re.match(r"None\b", items[0]) is not None
 
 
-def product_facts(out: Handoff, status: str, index: str | None) -> Product:
+def product_facts(
+    out: Handoff, status: str, index: str | None, *, compact: bool = False
+) -> Product:
     checkpoint = section(status, "## Current checkpoint")
     if checkpoint is None:
         raise RecoveryError(
@@ -596,7 +657,8 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
         out.lines.append(f"- **Current block tasks** _({block_source})_:")
         for task_id, title, tokens in tasks:
             out.lines.append(
-                f"  - Task {task_id} — {sanitize(title, 80)}: {sanitize('; '.join(tokens), 80)}"
+                f"  - Task {task_id} — {out.text(title, 120, f'Task {task_id}')}: "
+                f"{out.text('; '.join(tokens), 120, f'Task {task_id}')}"
             )
         conflicts = []
         for task_id, _, tokens in tasks:
@@ -621,13 +683,14 @@ def product_facts(out: Handoff, status: str, index: str | None) -> Product:
             block_source,
             "no task heading records 'approved'",
         )
-        out.fact(
-            "Not yet approved",
-            ", ".join(f"{t[0]} ({'; '.join(t[2])})" for t in pending)
-            or "none recorded",
-            block_source,
-            limit=400,
-        )
+        if not compact:  # the task list above already shows each status
+            out.fact(
+                "Not yet approved",
+                ", ".join(f"{t[0]} ({'; '.join(t[2])})" for t in pending)
+                or "none recorded",
+                block_source,
+                limit=400,
+            )
     else:
         out.fact("Current block tasks", None, block_source)
     nxt = section(status, "## Next implementation action")
@@ -846,7 +909,7 @@ def learning_facts(
     ]
     if progress:
         out.lines.append(
-            f"- **Learning progress:** {sanitize('; '.join(progress), 300)}"
+            f"- **Learning progress:** {out.text('; '.join(progress), 400, 'Learning progress')}"
         )
     problems = list(learning.problems)
     named = re.fullmatch(r"([BPD]) \(([^)]*)\)", depth or "")
@@ -916,7 +979,9 @@ def product_identity(out: Handoff, text: str | None) -> None:
         out.fact("Product", f"{name} — {purpose}", source, limit=240)
 
 
-def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
+def workflow_facts(
+    out: Handoff, workflow: str, report: str | None, *, architect: bool = False
+) -> None:
     roles = section(workflow, "## 1. Roles")
     execution = section(workflow, "## 4. Execution")
     pending = section(workflow, "## 5. Pending")
@@ -929,7 +994,7 @@ def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
         )
         return found.group(1) if found else None
 
-    out.heading("How to work")
+    out.heading("Workflow rules" if architect else "How to work")
     rows = table(roles or "")
     people = [
         f"{k}: {sanitize(v, 90)}"
@@ -973,19 +1038,20 @@ def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
         + (f"; report budget: {budget.group(1)}" if budget else ""),
         src(REPORT),
     )
-    commands = []
-    if plain("scripts/validate.py"):
-        commands.append(
-            "`python3 -B scripts/validate.py <profile>` runs checks (`--plan` runs nothing, `--list`)"
-        )
-    if plain("scripts/check-scope.py"):
-        commands.append(
-            "`python3 -B scripts/check-scope.py snapshot <task> --allow <path>` before the first edit, "
-            "then `verify` and `export <task>` before reporting"
-        )
-    if plain("scripts/check-docs.py"):
-        commands.append("`python3 -B scripts/check-docs.py` after Markdown changes")
-    out.items("Verification commands", commands, "scripts/")
+    if not architect:  # the Architect target lists every tool with usage instead
+        commands = []
+        if plain("scripts/validate.py"):
+            commands.append(
+                "`python3 -B scripts/validate.py <profile>` runs checks (`--plan` runs nothing, `--list`)"
+            )
+        if plain("scripts/check-scope.py"):
+            commands.append(
+                "`python3 -B scripts/check-scope.py snapshot <task> --allow <path>` before the first edit, "
+                "then `verify` and `export <task>` before reporting"
+            )
+        if plain("scripts/check-docs.py"):
+            commands.append("`python3 -B scripts/check-docs.py` after Markdown changes")
+        out.items("Verification commands", commands, "scripts/")
     text = re.sub(r"^Not implemented; do not claim them:\s*", "", pending.strip())
     while (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:
         text = shorter  # qualifiers stay in the cited section
@@ -995,6 +1061,362 @@ def workflow_facts(out: Handoff, workflow: str, report: str | None) -> None:
         src(WORKFLOW, "§5"),
         limit=900,
     )
+
+
+# --- Architect target: extraction helpers -------------------------------------------------
+
+
+def first_sentences(text: str | None, count: int) -> str | None:
+    return " ".join(re.split(r"(?<=\.) ", text.strip())[:count]) if text else None
+
+
+def labelled(body: str | None, label: str, indent: str = "") -> str | None:
+    """Text of the bullet `- **label.** ...` at exactly `indent`."""
+    found = re.search(
+        rf"^{indent}- \*\*{re.escape(label)}[.:]?\*\*\s*(.+)$",
+        body or "",
+        re.MULTILINE,
+    )
+    return found.group(1).strip() if found else None
+
+
+def bullet_block(body: str | None, label: str) -> str | None:
+    """A top-level bullet with its indented lines, up to the next top-level bullet."""
+    block: list[str] = []
+    for line in (body or "").splitlines():
+        if not block:
+            if re.match(rf"- \*\*{re.escape(label)}[.:]?\*\*", line):
+                block.append(line)
+        elif re.match(r"(- |#)", line):
+            break
+        else:
+            block.append(line)
+    return "\n".join(block) if block else None
+
+
+def bold_leads(items: list[str], *, every: bool = False) -> list[str]:
+    leads = []
+    for item in items:
+        found = (
+            re.findall(r"\*\*(.+?)\*\*", item)
+            if every
+            else re.findall(r"^\*\*(.+?)\*\*", item)
+        )
+        leads += [lead.rstrip(".:") for lead in found]
+    return leads
+
+
+def depth_definitions(text: str | None) -> list[str]:
+    """`B Awareness: ...` lines from the depth convention table, if present."""
+    heading = next(
+        (
+            line.strip()
+            for line in (text or "").splitlines()
+            if re.fullmatch(r"## (?:\d+\. )?Depth convention", line.strip())
+        ),
+        None,
+    )
+    rows = []
+    for line in (section(text or "", heading) or "").splitlines() if heading else []:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        letter = re.fullmatch(r"\*\*([BPD])\*\*", cells[0]) if len(cells) > 2 else None
+        if letter:
+            rows.append(f"{letter.group(1)} {cells[1]}: {cells[2]}")
+    return rows
+
+
+def tool_summary(rel: str) -> tuple[str | None, list[str]]:
+    """First docstring line and usage lines of a tool script (parsed, never executed)."""
+    try:
+        doc = ast.get_docstring(ast.parse(read(rel) or "")) or ""
+    except SyntaxError:
+        return None, []
+    lines = doc.splitlines()
+    usage: list[str] = []
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
+        index += 1
+        if raw.startswith("    python3 "):
+            command = re.split(r"\s{2,}", raw.strip())[0]
+            while command.endswith("\\") and index < len(lines):
+                command = command[:-1].rstrip() + " " + lines[index].strip()
+                index += 1
+            usage.append(re.split(r"\s{2,}", command)[0])
+    return (lines[0].strip() if lines else None), usage
+
+
+def tool_line(rel: str) -> tuple[str, str | None]:
+    summary, usage = tool_summary(rel)
+    if not summary or not usage:
+        return rel, None
+    prefix = usage[0].split(" ")[:3]
+    commands = [f"`{usage[0]}`"] + [
+        "`"
+        + (u[len(" ".join(prefix)) :].strip() if u.startswith(" ".join(prefix)) else u)
+        + "`"
+        for u in usage[1:3]
+    ]
+    return rel, f"{summary} — {' | '.join(commands)}"
+
+
+_TEMPLATE_HEADER = "# <ID> — <title>"
+_TEMPLATE_MODEL = "Model: <simple | standard | complex>"
+
+
+def template_check(
+    template: str | None, parser_available: bool
+) -> tuple[str | None, str | None]:
+    """(problem, description): why the task template cannot be trusted, or what it defines.
+
+    The template keeps placeholders in its header and model line. They are replaced by
+    valid sample values and the result is checked by create-task.py's own parser (six
+    sections in order, non-empty, header, `Model:` line, end marker, code fences), so the
+    task-format rules live in one place.
+    """
+    if template is None:
+        return f"{TASK_TEMPLATE} is missing or unreadable", None
+    lines = template.splitlines()
+    if not lines or lines[0] != _TEMPLATE_HEADER:
+        return f"line 1 of the template must be `{_TEMPLATE_HEADER}`", None
+    if lines.count(_TEMPLATE_MODEL) != 1:
+        return f"the template needs exactly one `{_TEMPLATE_MODEL}` line", None
+    if not parser_available:
+        return (
+            "scripts/create-task.py is unavailable, so the template cannot be validated",
+            None,
+        )
+    spec = importlib.util.spec_from_file_location(
+        "create_task_for_template", ROOT / "scripts" / "create-task.py"
+    )
+    if spec is None or spec.loader is None:
+        return (
+            "scripts/create-task.py cannot be loaded, so the template cannot be validated",
+            None,
+        )
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        sample = template.replace(_TEMPLATE_HEADER, "# TEMPLATE-CHECK — Template", 1)
+        sample = sample.replace(_TEMPLATE_MODEL, "Model: standard", 1)
+        module.parse(sample.encode())
+        sections = " → ".join(module.SECTIONS)  # validated: exactly these, in order
+        end = module.END
+    except getattr(module, "Stop", Exception) as problem:
+        return f"the template is not a complete task format: {problem}", None
+    except (OSError, SyntaxError, AttributeError, ImportError, TypeError, ValueError):
+        # a broken parser is reported, never trusted
+        return "scripts/create-task.py failed while validating the template", None
+    return None, (
+        f"line 1 `{_TEMPLATE_HEADER}`; `{_TEMPLATE_MODEL}`; sections in order: "
+        f"{sections}; last line `{end}`"
+    )
+
+
+def without_qualifiers(text: str | None) -> str | None:
+    """Text without parenthetical asides; they stay in the cited section."""
+    while text and (shorter := re.sub(r"\s*\([^()]*\)", "", text)) != text:
+        text = shorter
+    return text
+
+
+def context_reuse(out: Handoff, workflow: str) -> None:
+    """Context reuse rules, extracted from workflow §2 (never written in this script)."""
+    out.heading("Context reuse (Workflow §2)")
+    context = section(workflow, "## 2. Context") or ""
+    for label, count, name in (
+        ("Reuse", 3, "Reuse"),
+        ("Deltas", 2, "Deltas"),
+        ("Context loss", 2, "Context loss and hashes"),
+        ("Validation reuse", 1, "Validation reuse"),
+    ):
+        out.fact(
+            name,
+            without_qualifiers(first_sentences(labelled(context, label), count)),
+            "",
+            f"no `{label}` bullet in the workflow's context section",
+            limit=500,
+        )
+    block = bullet_block(context, "Freshness")
+    parts = (
+        [labelled(context, "Freshness") or ""]
+        + [
+            first_sentences(line.strip()[2:], 1) or ""
+            for line in (block or "").splitlines()
+            if line.startswith("  - ")
+        ]
+        if block
+        else []
+    )
+    out.fact(
+        "Freshness checks",
+        without_qualifiers(" ".join(p for p in parts if p)) or None,
+        "",
+        "no `Freshness` bullet in the workflow's context section",
+        limit=900,
+    )
+    cli = next(
+        (line for line in context.splitlines() if "compares bytes only" in line), None
+    )
+    out.fact(
+        "Hashes versus available context",
+        first_sentences(cli.strip()[2:], 2) if cli else None,
+        "",
+        "no statement of what the freshness CLI can and cannot know",
+        limit=400,
+    )
+
+
+def architect_stable(out: Handoff, texts: dict[str, str | None], workflow: str) -> None:
+    """Stable context: extracted from canonical documents and tool docstrings only."""
+    out.heading("Architecture and principles")
+    arch = texts[ARCHITECTURE]
+    drivers = bold_leads(
+        list_items(section(arch or "", "### 1.1 Architectural drivers") or "")
+    )
+    out.fact(
+        "Architecture drivers",
+        "; ".join(drivers) or None,
+        src(ARCHITECTURE, "§1.1"),
+        f"no drivers found in {ARCHITECTURE}",
+        limit=500,
+    )
+    constraints = bold_leads(
+        list_items(
+            section(arch or "", "### 1.4 Approved architectural constraints") or ""
+        ),
+        every=True,
+    )
+    out.fact(
+        "Approved architectural constraints (key terms; text in the source)",
+        "; ".join(constraints) or None,
+        src(ARCHITECTURE, "§1.4"),
+        f"no constraints found in {ARCHITECTURE}",
+        limit=700,
+    )
+    principles = bold_leads(
+        list_items(
+            section(texts[STANDARDS] or "", "## 1. General engineering principles")
+            or ""
+        )
+    )
+    out.fact(
+        "Engineering principles (names; text in the source)",
+        "; ".join(principles) or None,
+        src(STANDARDS, "§1"),
+        f"no principles found in {STANDARDS}",
+        limit=500,
+    )
+    out.heading("Roles and collaboration")
+    rules = list_items(section(workflow, "### Collaboration rules") or "")
+    out.fact(
+        "Collaboration rules",
+        " ".join(rules) or None,
+        src(WORKFLOW, "§1"),
+        "no collaboration rules in the workflow",
+        limit=700,
+    )
+    out.heading("Learning methodology")
+    learning = texts[LEARNING]
+    out.fact(
+        "Depth levels",
+        "; ".join(depth_definitions(learning)) or None,
+        src(LEARNING, "§1"),
+        f"no depth convention table in {LEARNING}",
+        limit=500,
+    )
+    strategy = section(learning or "", "## 5. Learning strategy and pace")
+    method = [
+        f"{label}: {first_sentences(labelled(strategy, label), 1)}"
+        for label in ("Priority", "Explanations", "Checkpoints")
+        if labelled(strategy, label)
+    ]
+    out.fact(
+        "Learning method",
+        " ".join(method) or None,
+        src(LEARNING, "§5"),
+        f"no learning strategy bullets in {LEARNING}",
+        limit=900,
+    )
+    execution = section(workflow, "## 4. Execution") or ""
+    out.heading("Task protocol and model routing (Workflow §4; task template)")
+    template = texts[TASK_TEMPLATE]
+    problem, described = template_check(
+        template, "scripts/create-task.py" in visible_tools()
+    )
+    out.fact(
+        "Task format",
+        described,
+        src(TASK_TEMPLATE),
+        f"template invalid: {problem}",
+        limit=600,
+    )
+    routing = bullet_block(execution, "Model routing (opt-in, manual)")
+    out.fact(
+        "Model selection",
+        first_sentences(labelled(execution, "Model routing (opt-in, manual)"), 1),
+        "",
+        "no model routing bullet in the workflow",
+        limit=600,
+    )
+    for label in ("Haiku", "Sonnet", "Opus", "Fable"):
+        out.fact(
+            f"Route {label}",
+            labelled(routing, label, "  "),
+            "",
+            f"no {label} route in the workflow",
+            limit=400,
+        )
+    for label, count, name in (
+        ("Entering a task", 2, "Task entry"),
+        ("Long pasted text", 2, "Long-paste limitation"),
+        ("Task delivery (opt-in)", 1, "Task delivery"),
+        ("No automatic routing", 1, "No automatic routing"),
+        ("Limits", 1, "Routing limits"),
+    ):
+        out.fact(
+            name,
+            first_sentences(labelled(routing, label, "  "), count),
+            "",
+            f"no `{label}` bullet in the workflow",
+            limit=600,
+        )
+    context_reuse(out, workflow)
+    out.heading("Validation, review and commit (Workflow §4)")
+    for label, count, name in (
+        ("Validation", 2, "Validation"),
+        ("Scope check (opt-in)", 2, "Scope check"),
+        ("Diff review", 1, "Diff review"),
+        ("Reviewed commit (opt-in)", 4, "Reviewed commit"),
+    ):
+        out.fact(
+            name,
+            first_sentences(labelled(execution, label), count),
+            "",
+            f"no `{label}` bullet in the workflow",
+            limit=700,
+        )
+    out.heading(
+        "Automation tools (implemented; opt-in, agents are not forced to use them)"
+    )
+    shown = set(visible_tools())
+    for rel in APPROVED_TOOLS:
+        name = rel.removeprefix("scripts/")
+        if rel not in shown:
+            out.fact(
+                name,
+                None,
+                "scripts/",
+                f"required tool {rel} is missing, unreadable or ignored by Git",
+            )
+            continue
+        out.fact(
+            name,
+            tool_line(rel)[1],
+            "docstring",
+            f"no summary and usage in {rel}",
+            limit=600,
+        )
 
 
 _STATE_LABELS = (
@@ -1010,9 +1432,14 @@ def state_label(entry: Entry) -> str:
     return entry.state
 
 
-def annotation(entry: Entry) -> str:
+FULL = 1000  # a delta field is at most 400 characters, so a decision is never cut here
+
+
+def annotation(out: Handoff, entry: Entry) -> str:
     f = entry.fields
-    source = re.sub(r"\s*\(supplied by [^)]*\)", "", sanitize(f["Source"], 60))
+    source = re.sub(
+        r"\s*\(supplied by [^)]*\)", "", out.text(f["Source"], FULL, entry.id)
+    )
     return f"{source}, {f['Date']}; {state_label(entry)}"
 
 
@@ -1021,7 +1448,7 @@ def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
     if not entries:
         out.lines.append(f"- **Later decisions:** none supplied ({DELTA} absent)")
         out.lines.append(
-            f"- **Next permitted action:** {sanitize(product.next_action or 'UNKNOWN — ask the Owner', 200)}"
+            f"- **Next permitted action:** {out.text(product.next_action or 'UNKNOWN — ask the Owner', FULL, 'Next permitted action')}"
             " _(repository)_"
         )
         return
@@ -1036,15 +1463,19 @@ def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
     out.lines.append(
         f"- **Later decisions** _({DELTA}; attributed, not repository evidence)_:"
     )
+    previous = ""
     for entry in active:
         if entry is chosen:
             continue  # shown once, as the next permitted action
         f = entry.fields
         note = " (grants no permission)" if _GRANTS.search(f["Decision"]) else ""
+        tag = annotation(out, entry)
         out.lines.append(
-            f"  - **{entry.id}** {sanitize(f['Affects'], 60)} — {sanitize(f['Decision'], 300)}{note} "
-            f"_({annotation(entry)})_"
+            f"  - **{entry.id}** {out.text(f['Affects'], FULL, entry.id)} — "
+            f"{out.text(f['Decision'], FULL, entry.id)}{note} "
+            f"_({'same source, date and state as above' if tag == previous else tag})_"
         )
+        previous = tag
         if not effective(entry):
             out.unknown.append(f"delta {entry.id}")
     if retired:
@@ -1058,13 +1489,13 @@ def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
             else ""
         )
         action = (
-            f"{sanitize(chosen.fields['Decision'], 300)}{note} "
-            f"_({chosen.id}: {annotation(chosen)})_"
+            f"{out.text(chosen.fields['Decision'], FULL, chosen.id)}{note} "
+            f"_({chosen.id}: {annotation(out, chosen)})_"
         )
     elif nexts:
         action = "NEEDS CONFIRMATION — the delta's next-action entry is not consistent; ask the Owner"
     else:
-        action = f"{sanitize(product.next_action or 'UNKNOWN — ask the Owner', 200)} _(repository; no delta entry)_"
+        action = f"{out.text(product.next_action or 'UNKNOWN — ask the Owner', FULL, 'Next permitted action')} _(repository; no delta entry)_"
     out.lines.append(f"- **Next permitted action:** {action}")
     out.lines.append(
         "- Delta entries never grant Git, execution or security permissions (only the current "
@@ -1073,9 +1504,28 @@ def delta_section(out: Handoff, entries: list[Entry], product: Product) -> None:
     )
 
 
-def build() -> tuple[str, str]:
-    before = fingerprint()
-    texts = {rel: read(rel) for rel in SOURCES}
+def coverage_of(parts: Sequence[Handoff]) -> str:
+    unknown = [x for part in parts for x in part.unknown]
+    partial = [x for part in parts for x in part.partial]
+    cut = [x for part in parts for x in part.cut]
+    if not (unknown or partial or cut):
+        return "complete"
+    return "PARTIAL — " + "; ".join(
+        x
+        for x in (
+            f"UNKNOWN: {', '.join(unknown)}" if unknown else "",
+            f"lists cut: {', '.join(partial)}" if partial else "",
+            f"text cut: {', '.join(dict.fromkeys(cut))}" if cut else "",
+        )
+        if x
+    )
+
+
+def build(target: str = "claude") -> tuple[str, str]:
+    architect = target == "architect"
+    before = fingerprint(target)
+    sources = (*SOURCES, *(ARCHITECT_SOURCES if architect else ()))
+    texts = {rel: read(rel) for rel in sources}
     missing = [rel for rel in REQUIRED if texts[rel] is None]
     if missing:
         raise RecoveryError(
@@ -1083,8 +1533,11 @@ def build() -> tuple[str, str]:
         )
     entries = read_delta()
     assess(entries, texts)
-    body = Handoff()
-    product = product_facts(body, texts[STATUS] or "", texts[INDEX])
+    level = 3 if architect else 2
+    body, identity, git_part, rules, top, stable = (
+        Handoff(level=level) for _ in range(6)
+    )
+    product = product_facts(body, texts[STATUS] or "", texts[INDEX], compact=architect)
     learning_facts(
         body,
         read_learning(texts[LEARNING]),
@@ -1092,56 +1545,79 @@ def build() -> tuple[str, str]:
         entries,
         depth_names(texts[LEARNING]),
     )
-    identity = Handoff()
     product_identity(identity, texts[BRIEF])
-    git_part = Handoff()
-    git_facts(git_part)
-    rules = Handoff()
-    workflow_facts(rules, texts[WORKFLOW] or "", texts[REPORT])
-    top = Handoff()
+    git_facts(git_part, sources, recent=5 if architect else 0)
+    workflow_facts(rules, texts[WORKFLOW] or "", texts[REPORT], architect=architect)
     delta_section(top, entries, product)
-    unknown = (
-        identity.unknown + top.unknown + git_part.unknown + body.unknown + rules.unknown
+    if architect:
+        architect_stable(stable, texts, texts[WORKFLOW] or "")
+    coverage = coverage_of([identity, top, git_part, body, rules, stable])
+    legend = ", ".join(
+        f"{short}={path}"
+        for path, short in _SHORT.items()
+        if architect or path in SOURCES
     )
-    partial = body.partial + rules.partial
-    if unknown or partial:
-        coverage = "PARTIAL — " + "; ".join(
-            x
-            for x in (
-                f"UNKNOWN: {', '.join(unknown)}" if unknown else "",
-                f"lists cut: {', '.join(partial)}" if partial else "",
-            )
-            if x
-        )
+    check = f"python3 -B scripts/session-recovery.py --check {before[:16]}" + (
+        " --target architect" if architect else ""
+    )
+    if not architect:
+        lines = [
+            "# Session recovery handoff",
+            "",
+            (
+                "Snapshot of repository evidence and the optional local delta, not proof of the current "
+                f"state. In a checkout run `{check}` "
+                "first; regenerate if STALE (CURRENT = inputs unchanged, not completeness or approval). "
+                f"Sources: {legend}."
+            ),
+            "",
+            f"- **Input fingerprint:** `{before[:16]}`",
+            f"- **Coverage:** {coverage}",
+            *identity.lines,
+            *top.lines,
+            *body.lines,
+            *git_part.lines,
+            *rules.lines,
+            "",
+            "## Recovery",
+            "",
+            (
+                f"Read this handoff, then only the cited sections; follow {src(WORKFLOW)} for every "
+                "task; ask the Owner about every UNKNOWN or NEEDS CONFIRMATION item before acting."
+            ),
+        ]
     else:
-        coverage = "complete"
-    legend = ", ".join(f"{short}={path}" for path, short in _SHORT.items())
-    lines = [
-        "# Session recovery handoff",
-        "",
-        (
-            "Snapshot of repository evidence and the optional local delta, not proof of the current "
-            f"state. In a checkout run `python3 -B scripts/session-recovery.py --check {before[:16]}` "
-            "first; regenerate if STALE (CURRENT = inputs unchanged, not completeness or approval). "
-            f"Sources: {legend}."
-        ),
-        "",
-        f"- **Input fingerprint:** `{before[:16]}`",
-        f"- **Coverage:** {coverage}",
-        *identity.lines,
-        *top.lines,
-        *body.lines,
-        *git_part.lines,
-        *rules.lines,
-        "",
-        "## Recovery",
-        "",
-        (
-            f"Read this handoff, then only the cited sections; follow {src(WORKFLOW)} for every "
-            "task; ask the Owner about every UNKNOWN or NEEDS CONFIRMATION item before acting."
-        ),
-    ]
-    after = fingerprint()
+        lines = [
+            "# Session recovery handoff — Architect (portable)",
+            "",
+            (
+                "Portable snapshot for an independent ChatGPT session without repository access: "
+                "stable context first, then dynamic context. It is not proof of the current state: in a "
+                f"checkout run `{check}` first and regenerate if STALE (CURRENT = inputs unchanged, not "
+                f"completeness or approval). Sources: {legend}."
+            ),
+            "",
+            f"- **Input fingerprint:** `{before[:16]}` (target architect)",
+            f"- **Coverage:** {coverage}",
+            "",
+            "## Stable context",
+            *identity.lines,
+            *stable.lines,
+            *rules.lines,
+            "",
+            "## Dynamic context",
+            *top.lines,
+            *body.lines,
+            *git_part.lines,
+            "",
+            "## Recovery",
+            "",
+            (
+                f"Read this handoff, then only the cited sections; follow {src(WORKFLOW)} for every "
+                "task; ask the Owner about every UNKNOWN or NEEDS CONFIRMATION item before acting."
+            ),
+        ]
+    after = fingerprint(target)
     if after != before:
         raise RecoveryError(
             CHANGED, "inputs changed during generation; nothing published"
@@ -1180,14 +1656,15 @@ def publish(rel: str, text: str) -> None:
         temp.unlink(missing_ok=True)
 
 
-def size_report(text: str) -> tuple[str, str | None]:
+def size_report(text: str, target: str = "claude") -> tuple[str, str | None]:
     """Whitespace-separated word count (not tokens) and an over-budget warning, if any."""
     words = len(text.split())
+    budget = SOFT_BUDGETS[target]
     note = f"{words} words (whitespace-separated, not tokens)"
     warning = (
-        f"WARNING: {words} words exceeds the soft budget of {SOFT_BUDGET_WORDS}; "
+        f"WARNING: {words} words exceeds the {target} soft budget of {budget}; "
         "critical information is never dropped to fit"
-        if words > SOFT_BUDGET_WORDS
+        if words > budget
         else None
     )
     return note, warning
@@ -1198,6 +1675,7 @@ def main(argv: Sequence[str]) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--output", metavar="PATH")
     group.add_argument("--check", metavar="FINGERPRINT")
+    parser.add_argument("--target", choices=TARGETS, default="claude")
     try:
         args = parser.parse_args(argv)
     except SystemExit as exit_:
@@ -1207,15 +1685,15 @@ def main(argv: Sequence[str]) -> int:
             if not re.fullmatch(r"[0-9a-f]{16}", args.check):
                 raise RecoveryError(INVALID, "fingerprint must be 16 hex characters")
             read_delta()  # an unsafe or malformed delta is an error, never CURRENT
-            current = fingerprint()[:16]
+            current = fingerprint(args.target)[:16]
             print(
                 "CURRENT (inputs unchanged)"
                 if args.check == current
-                else f"STALE (current {current})"
+                else f"STALE (current {current} for target {args.target})"
             )
             return OK if args.check == current else STALE
-        text, _ = build()
-        note, warning = size_report(text)
+        text, _ = build(args.target)
+        note, warning = size_report(text, args.target)
         if args.output:
             publish(args.output, text)
             print(f"WROTE {args.output} ({note})")
