@@ -114,6 +114,12 @@ CHECKS: tuple[Check, ...] = (
         (PY, "-B", "scripts/tests/test_create_task.py"),
         ("git",),
     ),
+    Check(
+        "tooling.run-task",
+        ".",
+        (PY, "-B", "scripts/tests/test_run_task.py"),
+        ("git",),
+    ),
     Check("tooling.validate", ".", (PY, "-B", "scripts/tests/test_validate.py")),
     Check("backend.lock", "apps/api", ("uv", "lock", "--check"), ("uv",)),
     Check("backend.ruff", "apps/api", _uv("ruff", "check"), ("uv",)),
