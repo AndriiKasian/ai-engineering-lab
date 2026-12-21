@@ -1,5 +1,6 @@
 /**
- * Type-level tests of the generated conversation contract (Task 3.8.1), checked
+ * Type-level tests of the generated conversation contract (Tasks 3.8.1 and
+ * 3.8.3: the run stream), checked
  * by `typecheck` (`tsc --noEmit`); nothing here runs. They import the package
  * through its public entry point, as a consumer would.
  */
@@ -67,3 +68,94 @@ export type MessageStatus = Expect<
 export type CreateHasNoBody = Expect<
   Equal<CreateConversation["requestBody"], never | undefined>
 >;
+
+// --- the run stream (Task 3.8.3) -------------------------------------------------
+
+type CreateRun = operations["create_run_api_v1_conversations__conversation_id__runs_post"];
+
+// The run path exposes exactly one method, with the approved request body.
+export type RunPathOperation = Expect<
+  Equal<NonNullable<paths["/api/v1/conversations/{conversation_id}/runs"]["post"]>, CreateRun>
+>;
+export type RunPathHasOnlyPost = Expect<
+  Equal<
+    | NonNullable<paths["/api/v1/conversations/{conversation_id}/runs"]["get"]>
+    | NonNullable<paths["/api/v1/conversations/{conversation_id}/runs"]["put"]>
+    | NonNullable<paths["/api/v1/conversations/{conversation_id}/runs"]["delete"]>,
+    never
+  >
+>;
+export type RunRequestBody = Expect<
+  Equal<
+    CreateRun["requestBody"]["content"]["application/json"],
+    Schemas["RunCreateRequest"]
+  >
+>;
+
+// The success response is a server-sent event stream, not JSON.
+export type RunStreamMediaType = Expect<
+  Equal<keyof CreateRun["responses"][200]["content"], "text/event-stream">
+>;
+// Its body is the named, typed event union (OpenAPI 3.1 has no itemSchema).
+export type RunStreamBody = Expect<
+  Equal<CreateRun["responses"][200]["content"]["text/event-stream"], Schemas["RunEventUnion"]>
+>;
+
+// Every refusal before the stream starts is a chat error envelope.
+export type RunNotFoundBody = Expect<
+  Equal<JsonResponse<CreateRun, 404>, Schemas["ChatErrorResponse"]>
+>;
+export type RunConflictBody = Expect<
+  Equal<JsonResponse<CreateRun, 409>, Schemas["ChatErrorResponse"]>
+>;
+export type RunTooLargeBody = Expect<
+  Equal<JsonResponse<CreateRun, 413>, Schemas["ChatErrorResponse"]>
+>;
+export type RunInvalidBody = Expect<
+  Equal<JsonResponse<CreateRun, 422>, Schemas["ChatErrorResponse"]>
+>;
+export type RunRateLimitedBody = Expect<
+  Equal<JsonResponse<CreateRun, 429>, Schemas["ChatErrorResponse"]>
+>;
+
+// The event union is closed and discriminated by `type`.
+type RunEvent = Schemas["RunEventUnion"];
+export type RunEventTypes = Expect<
+  Equal<
+    RunEvent["type"],
+    | "run.started"
+    | "message.delta"
+    | "usage.updated"
+    | "run.completed"
+    | "run.cancelled"
+    | "run.failed"
+  >
+>;
+export type TerminalEventTypes = Expect<
+  Equal<
+    Extract<RunEvent, { type: "run.completed" | "run.cancelled" | "run.failed" }>["type"],
+    "run.completed" | "run.cancelled" | "run.failed"
+  >
+>;
+// Every event carries the run, its order and a time.
+export type EnvelopeFields = Expect<
+  Equal<
+    Pick<RunEvent, "run_id" | "sequence" | "timestamp">,
+    { run_id: string; sequence: number; timestamp: string }
+  >
+>;
+// Deltas are text; their usage is marked provisional.
+export type DeltaData = Expect<
+  Equal<Extract<RunEvent, { type: "message.delta" }>["data"], { text: string }>
+>;
+export type UsageIsProvisional = Expect<
+  Equal<Extract<RunEvent, { type: "usage.updated" }>["data"]["provisional"], true>
+>;
+// A cancelled run names why; partial text is an optional persisted message.
+export type CancelCodes = Expect<
+  Equal<
+    Extract<RunEvent, { type: "run.cancelled" }>["data"]["code"],
+    "cancel_requested" | "client_disconnected"
+  >
+>;
+export type FinalMessageRole = Expect<Equal<Schemas["FinalMessage"]["role"], "assistant">>;

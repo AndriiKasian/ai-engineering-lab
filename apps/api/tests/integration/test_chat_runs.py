@@ -1,27 +1,37 @@
-"""Run admission on a real PostgreSQL (Block 3.8, Task 3.8.2).
+"""Run admission, streaming and finalization on a real PostgreSQL (Block 3.8).
 
-``ChatRunAdmission`` runs as the runtime role ``aiel_app`` with a real
-``ChatExecutor`` (scripted adapters; no request leaves the process). The run
-route is registered with streaming in Task 3.8.3, so these tests call the use
-case directly; database guarantees (locks, uniqueness, rollback) are real.
+Task 3.8.2: ``ChatRunAdmission`` runs as the runtime role ``aiel_app`` with a
+real ``ChatExecutor`` (scripted adapters; no request leaves the process); these
+tests call the use case directly, and the database guarantees (locks,
+uniqueness, rollback) are real.
+
+Task 3.8.3 (the second half of this module): the real application, with its
+lifespan, serves ``POST /conversations/{id}/runs`` to a hand-driven ASGI
+connection, so disconnects and blocked sends behave as the ASGI contract
+defines them. Providers are scripted; the database is the disposable instance.
 """
 
 import asyncio
 import dataclasses
+import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
+import httpx
 import pytest
 from alembic.config import Config
+from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app.config import Settings
 from app.infrastructure.database import Database, create_database
 from app.infrastructure.database.migrations import create_migration_engine
+from app.infrastructure.database.session import DATABASE_STATE_ATTRIBUTE
 from app.infrastructure.llm import (
     AttemptFinished,
     AttemptOutcome,
@@ -36,18 +46,38 @@ from app.infrastructure.llm import (
     TokenUsage,
     UsageBasis,
 )
+from app.infrastructure.llm.contracts import ProviderAccepted, TextDelta, UsageObserved
+from app.infrastructure.telemetry import record_llm_usage
+from app.main_api import create_app
 from app.modules.conversations import ChatExecutor, ExecutionFinished, ExecutionPolicy
 from app.modules.conversations.infrastructure.conversations import Owner
+from app.modules.conversations.infrastructure.runs import claim_attempt_for_run
 from app.modules.conversations.prompts import CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT
 from app.modules.conversations.runs import (
+    AdmittedRun,
     ChatRunAdmission,
     RunAdmissionRefusedError,
     RunLimits,
     RunSubmission,
     request_fingerprint,
 )
-from app.modules.identity import BudgetLimits, DemoPrincipal, PrivatePrincipal
+from app.modules.identity import (
+    BudgetExceededError,
+    BudgetLimits,
+    DemoPrincipal,
+    PrivatePrincipal,
+)
+from tests.support.identity import (
+    AUTH_SETTINGS,
+    KeySetServer,
+    key_set,
+    public_jwk,
+    serving,
+    sign,
+    valid_claims,
+)
 from tests.support.llm import enabled_registry
+from tests.support.uvicorn_runner import serve_in_process
 
 LUNA = "openai:gpt-6-luna"
 HAIKU = "anthropic:claude-haiku-5-5"
@@ -295,7 +325,7 @@ async def _refusal(coroutine: Any) -> RunAdmissionRefusedError:
     return refused.value
 
 
-# --- successful admission ------------------------------------------------------------
+# --- successful admission -----------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -356,7 +386,7 @@ async def test_admission_persists_run_message_attempt_quota_and_reservation_toge
     assert admitted.request.instructions == CHAT_SYSTEM_PROMPT
 
 
-# --- idempotency ----------------------------------------------------------------------
+# --- idempotency --------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -417,7 +447,7 @@ async def test_concurrent_submissions_with_one_key_admit_one_run(
     assert _counts(migrator_url) == ONE_RUN
 
 
-# --- concurrency limits --------------------------------------------------------------
+# --- concurrency limits -------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -461,7 +491,7 @@ async def test_owner_active_run_limits_span_conversations(
     assert _counts(migrator_url)["runs"] == 3
 
 
-# --- context assembly and consistency -------------------------------------------------
+# --- context assembly and consistency -----------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -541,7 +571,7 @@ async def test_a_message_added_after_the_snapshot_refuses_admission(
     assert counts == {**NOTHING, "runs": 1, "messages": 2}
 
 
-# --- atomicity and refusals -----------------------------------------------------------
+# --- atomicity and refusals ---------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -652,7 +682,7 @@ async def test_other_owners_conversations_cannot_receive_runs(
     assert _counts(migrator_url) == NOTHING
 
 
-# --- attempts of a run ----------------------------------------------------------------
+# --- attempts of a run --------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -687,3 +717,1549 @@ async def test_retry_attempts_belong_to_the_run_and_share_its_routing(
     assert {a[1:] for a in attempts} == {
         (admitted.run_id, LUNA, "manual", LUNA, "manual_selection")
     }
+
+
+# =====================================================================================
+# Task 3.8.3: the run route, SSE streaming and atomic finalization
+# =====================================================================================
+
+CONVERSATIONS = "/api/v1/conversations"
+DEMO_SESSIONS = "/api/v1/auth/demo-sessions"
+KEY_SET = key_set(public_jwk("key-1"))
+BUDGETS: dict[str, Any] = {
+    "llm_budget_project_global_micro_usd": 10**9,
+    "llm_budget_private_user_micro_usd": 10**9,
+    "llm_budget_demo_global_micro_usd": 10**9,
+    "llm_budget_demo_session_micro_usd": 10**9,
+}
+# Short provider timeouts; the order rules of Settings still hold.
+QUICK: dict[str, Any] = {
+    "llm_demo_run_deadline_seconds": 4,
+    "llm_demo_first_delta_seconds": 2,
+    "llm_idle_timeout_seconds": 2,
+    "llm_connect_timeout_seconds": 1,
+}
+SHORT_DEADLINE: dict[str, Any] = {
+    "llm_demo_run_deadline_seconds": 2,
+    "llm_demo_first_delta_seconds": 2,
+    "llm_idle_timeout_seconds": 2,
+    "llm_connect_timeout_seconds": 1,
+}
+TERMINAL = ("run.completed", "run.cancelled", "run.failed")
+
+
+def _answer(text: str = "answer") -> AttemptOutcome:
+    return dataclasses.replace(_completed(), text=text)
+
+
+def _failed(
+    code: ProviderErrorCode = ProviderErrorCode.PROVIDER_ERROR,
+) -> AttemptOutcome:
+    return AttemptOutcome(
+        status=OutcomeStatus.FAILED,
+        execution=ExecutionEvidence.POSSIBLY_EXECUTED,
+        usage_basis=UsageBasis.MISSING,
+        usage=None,
+        error_code=code,
+    )
+
+
+class Script:
+    """A scripted provider: events, pauses, a pending read or a flood."""
+
+    def __init__(self, provider: Provider, *steps: Any) -> None:
+        self._provider = provider
+        self._steps = steps
+        self.calls = 0
+        self.closed = 0
+        self.probe: Callable[[], int] = lambda: 0
+        self.probes: list[int] = []
+
+    @property
+    def provider(self) -> Provider:
+        return self._provider
+
+    async def stream(self, grant: Any, entry: Any, request: Any) -> AsyncIterator[Any]:
+        self.calls += 1
+        try:
+            for step in self._steps:
+                if step == "probe":
+                    self.probes.append(self.probe())
+                elif step == "hang":
+                    await asyncio.sleep(3_600)
+                elif step == "flood":
+                    while True:
+                        yield TextDelta("x" * 64)
+                        await asyncio.sleep(0)
+                elif isinstance(step, float):
+                    await asyncio.sleep(step)
+                else:
+                    yield step
+        finally:
+            self.closed += 1
+
+
+@dataclasses.dataclass
+class _App:
+    application: FastAPI
+    client: httpx.AsyncClient
+    openai: Script
+    url: SecretStr
+
+    @property
+    def database(self) -> Database:
+        database: Database = getattr(self.application.state, DATABASE_STATE_ATTRIBUTE)
+        return database
+
+    def checked_out(self) -> int:
+        return int(self.database.engine.pool.checkedout())  # type: ignore[attr-defined]
+
+
+@asynccontextmanager
+async def _serve(
+    app_url: SecretStr,
+    *steps: Any,
+    adapters: dict[Provider, Any] | None = None,
+    **settings: Any,
+) -> AsyncIterator[_App]:
+    openai = Script(Provider.OPENAI, *steps)
+    configured = Settings(
+        environment="test",
+        database_url=app_url,
+        **AUTH_SETTINGS,
+        **{**BUDGETS, **settings},
+    )
+    server = KeySetServer(serving(KEY_SET))
+    application = create_app(
+        configured,
+        key_set_transport=server.transport(),
+        llm_adapters=adapters if adapters is not None else {Provider.OPENAI: openai},
+        model_registry=enabled_registry(),
+    )
+    async with application.router.lifespan_context(application):
+        transport = httpx.ASGITransport(app=application, raise_app_exceptions=False)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            app = _App(application, client, openai, app_url)
+            openai.probe = app.checked_out
+            yield app
+
+
+async def _demo_headers(app: _App) -> dict[str, str]:
+    created = await app.client.post(DEMO_SESSIONS)
+    assert created.status_code == 201
+    return {"Authorization": f"Demo {created.json()['token']}"}
+
+
+async def _new_conversation(app: _App, headers: dict[str, str]) -> uuid.UUID:
+    created = await app.client.post(CONVERSATIONS, headers=headers)
+    assert created.status_code == 201
+    return uuid.UUID(created.json()["id"])
+
+
+def _payload(
+    message: str = "hello", key: uuid.UUID | None = None, **changes: Any
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "client_request_id": str(key or uuid.uuid4()),
+        "message": message,
+        "selection": {"mode": "manual", "model_key": LUNA},
+    }
+    body.update(changes)
+    return body
+
+
+class Connection:
+    """A hand-driven ASGI HTTP connection: the body, then disconnect or silence."""
+
+    def __init__(
+        self,
+        body: dict[str, Any],
+        headers: dict[str, str],
+        *,
+        gone_after_body: bool = False,
+        block_bodies: bool = False,
+        block_start: bool = False,
+    ) -> None:
+        self.body = json.dumps(body).encode()
+        self.headers = headers
+        self.messages: list[dict[str, Any]] = []
+        self.on_body: Callable[[bytes], None] | None = None
+        self._calls = 0
+        self._gone = asyncio.Event()
+        self._block_bodies = block_bodies
+        self._block_start = block_start
+        self.release = asyncio.Event()
+        if gone_after_body:
+            self._gone.set()
+
+    def disconnect(self) -> None:
+        self._gone.set()
+
+    async def receive(self) -> dict[str, Any]:
+        self._calls += 1
+        if self._calls == 1:
+            return {"type": "http.request", "body": self.body, "more_body": False}
+        await self._gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(self, message: dict[str, Any]) -> None:
+        body = message.get("body", b"")
+        if message["type"] == "http.response.start" and self._block_start:
+            await self.release.wait()
+        if message["type"] == "http.response.body" and body and self._block_bodies:
+            await self.release.wait()
+        self.messages.append(message)
+        if body and self.on_body is not None:
+            self.on_body(body)
+
+    @property
+    def status(self) -> int:
+        start = next(m for m in self.messages if m["type"] == "http.response.start")
+        return int(start["status"])
+
+    @property
+    def complete(self) -> bool:
+        return any(
+            m["type"] == "http.response.body" and not m.get("more_body", False)
+            for m in self.messages
+        )
+
+    @property
+    def events(self) -> list[dict[str, Any]]:
+        parsed = []
+        for message in self.messages:
+            body = message.get("body", b"")
+            if message["type"] == "http.response.body" and body:
+                head, _, data = body.decode().partition("\ndata: ")
+                parsed.append(
+                    {"event": head.removeprefix("event: "), **json.loads(data)}
+                )
+        return parsed
+
+    @property
+    def terminal_events(self) -> list[str]:
+        return [e["event"] for e in self.events if e["event"] in TERMINAL]
+
+
+async def _call(
+    app: _App, conversation: uuid.UUID, connection: Connection, limit: float = 20.0
+) -> None:
+    path = f"{CONVERSATIONS}/{conversation}/runs"
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(connection.body)).encode()),
+            *((k.lower().encode(), v.encode()) for k, v in connection.headers.items()),
+        ],
+        "client": ("127.0.0.1", 50_000),
+        "server": ("testserver", 80),
+        "state": {},
+    }
+    async with asyncio.timeout(limit):
+        await app.application(scope, connection.receive, connection.send)  # type: ignore[arg-type]
+
+
+def _run_id(connection: Connection) -> uuid.UUID:
+    return uuid.UUID(connection.events[0]["run_id"])
+
+
+def _run_row(url: SecretStr, run_id: uuid.UUID) -> tuple[Any, ...]:
+    (row,) = _query(
+        url,
+        "SELECT status, terminal_code, finished_at IS NOT NULL, "
+        "heartbeat_at IS NOT NULL FROM aiel.chat_runs WHERE id = :id",
+        id=run_id,
+    )
+    return row
+
+
+def _messages(url: SecretStr, run_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    return _query(
+        url,
+        "SELECT role, status, position, content FROM aiel.chat_messages "
+        "WHERE run_id = :id ORDER BY position",
+        id=run_id,
+    )
+
+
+def _attempt_states(url: SecretStr, run_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    return _query(
+        url,
+        "SELECT attempt_number, state, outcome, error_code FROM aiel.chat_attempts "
+        "WHERE run_id = :id ORDER BY attempt_number",
+        id=run_id,
+    )
+
+
+def _reservations(url: SecretStr, run_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    return _query(
+        url,
+        "SELECT r.state, r.basis FROM aiel.budget_reservations r "
+        "JOIN aiel.chat_attempts a ON a.id = r.attempt_id WHERE a.run_id = :id "
+        "ORDER BY a.attempt_number",
+        id=run_id,
+    )
+
+
+def _usage_sources(url: SecretStr, run_id: uuid.UUID) -> list[str]:
+    return [
+        row[0]
+        for row in _query(
+            url,
+            "SELECT source FROM aiel.llm_usage_records WHERE run_id = :id "
+            "ORDER BY recorded_at",
+            id=run_id,
+        )
+    ]
+
+
+def _leaked() -> list[asyncio.Task[Any]]:
+    return [
+        task
+        for task in asyncio.all_tasks()
+        if task is not asyncio.current_task()
+        and not task.done()
+        and task.get_name().startswith("chat-run-")
+    ]
+
+
+# --- success ------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_run_streams_and_commits_everything_before_its_terminal_event(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    usage = TokenUsage(
+        input_tokens=10,
+        cached_input_tokens=0,
+        cache_write_tokens=0,
+        cache_write_extended_tokens=0,
+        output_tokens=2,
+        reasoning_tokens=0,
+    )
+    async with _serve(
+        app_url,
+        ProviderAccepted("req-1"),
+        TextDelta("Hello "),
+        "probe",  # no database connection is held while the provider executes
+        TextDelta("world"),
+        UsageObserved(usage),
+        AttemptFinished(_answer("Hello world")),
+    ) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload("hi"), headers)
+        at_terminal: list[dict[str, Any]] = []
+
+        def on_body(body: bytes) -> None:
+            if body.startswith(b"event: run.completed"):
+                run = uuid.UUID(connection.events[0]["run_id"])
+                at_terminal.append(
+                    {
+                        "run": _run_row(migrator_url, run),
+                        "messages": _messages(migrator_url, run),
+                        "attempts": _attempt_states(migrator_url, run),
+                        "reservations": _reservations(migrator_url, run),
+                        "usage": _usage_sources(migrator_url, run),
+                    }
+                )
+
+        connection.on_body = on_body
+        await _call(app, conversation, connection)
+
+        assert connection.status == 200
+        started = connection.messages[0]
+        assert (b"content-type", b"text/event-stream; charset=utf-8") in started[
+            "headers"
+        ]
+        events = connection.events
+        assert [e["event"] for e in events] == [
+            "run.started",
+            "message.delta",
+            "message.delta",
+            "usage.updated",
+            "run.completed",
+        ]
+        assert [e["sequence"] for e in events] == [1, 2, 3, 4, 5]
+        assert events[0]["data"]["model_key"] == LUNA
+        assert connection.terminal_events == ["run.completed"]
+        run_id = _run_id(connection)
+        completed = events[-1]["data"]
+        assert completed["message"]["content"] == "Hello world"
+        assert completed["message"]["position"] == 2
+        assert completed["usage"]["output_tokens"] == 5
+
+        # Everything was committed before the terminal event was sent.
+        (committed,) = at_terminal
+        assert committed["run"] == ("completed", None, True, True)
+        assert committed["messages"] == [
+            ("user", "complete", 1, "hi"),
+            ("assistant", "complete", 2, "Hello world"),
+        ]
+        assert committed["attempts"] == [(1, "finished", "completed", None)]
+        assert committed["reservations"] == [("settled", "provider_reported")]
+        assert committed["usage"] == ["finalization"]
+
+        # No connection was held during the provider's execution or afterwards.
+        assert app.openai.probes == [0]
+        assert app.checked_out() == 0
+        assert app.openai.calls == 1
+        assert app.openai.closed == 1
+        assert not _leaked()
+
+        # The persisted state is the record: the conversation shows it.
+        detail = await app.client.get(
+            f"{CONVERSATIONS}/{conversation}", headers=headers
+        )
+        assert [m["content"] for m in detail.json()["messages"]] == [
+            "hi",
+            "Hello world",
+        ]
+        assert detail.json()["runs"][0]["status"] == "completed"
+        assert str(run_id) == detail.json()["runs"][0]["id"]
+    assert _counts(migrator_url) == {
+        "runs": 1,
+        "messages": 2,
+        "attempts": 1,
+        "quota": 1,
+        "reservations": 1,
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_private_user_runs_through_the_same_route(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer("private"))) as app:
+        headers = {"Authorization": f"Bearer {sign(valid_claims(sub='auth0|runner'))}"}
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        assert connection.terminal_events == ["run.completed"]
+        assert _run_row(migrator_url, _run_id(connection))[0] == "completed"
+
+
+# --- provider failure ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_provider_failure_persists_a_failed_run_with_its_partial_text(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, TextDelta("par"), AttemptFinished(_failed())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        assert [e["event"] for e in connection.events] == [
+            "run.started",
+            "message.delta",
+            "run.failed",
+        ]
+        failed = connection.events[-1]["data"]
+        assert failed["code"] == "provider_error"
+        assert failed["message"]["status"] == "incomplete"
+        run_id = _run_id(connection)
+        assert _run_row(migrator_url, run_id)[:3] == ("failed", "provider_error", True)
+        assert _messages(migrator_url, run_id) == [
+            ("user", "complete", 1, "hello"),
+            ("assistant", "incomplete", 2, "par"),
+        ]
+        # A possibly executed attempt is never released (D7, I9).
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_error")
+        ]
+        # The partial message is not context for the next run.
+        retry = Connection(_payload("again"), headers)
+        await _call(app, conversation, retry)
+        assert retry.terminal_events != []
+
+
+@pytest.mark.asyncio
+async def test_a_retry_keeps_one_run_and_closes_it_once(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer("second try"))
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _run_id(connection)
+        assert scripted.calls == 2
+        assert connection.terminal_events == ["run.completed"]
+        assert _run_row(migrator_url, run_id)[:2] == ("completed", None)
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_connection_failed"),
+            (2, "finished", "completed", None),
+        ]
+        # The first attempt never reached the provider: released; the second
+        # is settled at the reported usage. One run, one quota unit.
+        assert _reservations(migrator_url, run_id) == [
+            ("released", None),
+            ("settled", "provider_reported"),
+        ]
+        assert _messages(migrator_url, run_id)[-1] == (
+            "assistant",
+            "complete",
+            2,
+            "second try",
+        )
+    assert _counts(migrator_url)["runs"] == 1
+    assert _counts(migrator_url)["quota"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_silent_provider_times_out_as_a_failed_run(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        assert connection.terminal_events == ["run.failed"]
+        assert connection.events[-1]["data"]["code"] == "provider_timeout"
+        run_id = _run_id(connection)
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "provider_timeout")
+        assert app.openai.closed == 1
+        assert app.checked_out() == 0
+        assert not _leaked()
+
+
+# --- disconnects, deadlines and cleanup ---------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_disconnect_before_the_first_iteration_closes_the_run_without_a_request(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers, gone_after_body=True)
+        await _call(app, conversation, connection)
+
+        assert app.openai.calls == 0  # the provider was never contacted
+        assert connection.events == []
+        (run_id,) = [
+            r[0] for r in _query(migrator_url, "SELECT id FROM aiel.chat_runs")
+        ]
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "cancelled",
+            "client_disconnected",
+            True,
+        )
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        # Established non-execution: the reservation is released.
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "cancelled", None)
+        ]
+        assert app.checked_out() == 0
+        assert not _leaked()
+        # The conversation is free again: a new run is admitted.
+        again = Connection(_payload("next"), headers)
+        await _call(app, conversation, again)
+        assert again.status == 200
+
+
+@pytest.mark.asyncio
+async def test_a_disconnect_during_a_pending_provider_read_cancels_the_run(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, TextDelta("part"), "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.5)
+        assert app.openai.calls == 1
+        assert app.openai.closed == 0
+        connection.disconnect()
+        await task
+
+        assert app.openai.closed == 1  # the provider stream was closed
+        assert connection.terminal_events == []  # nobody is listening
+        run_id = _run_id(connection)
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "cancelled",
+            "client_disconnected",
+            True,
+        )
+        assert _messages(migrator_url, run_id)[-1] == (
+            "assistant",
+            "incomplete",
+            2,
+            "part",
+        )
+        # Possibly executed: settled as estimated, never released.
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        assert app.checked_out() == 0
+        assert not _leaked()
+
+
+@pytest.mark.asyncio
+async def test_blocked_sends_cannot_postpone_the_deadline_or_the_cleanup(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    """The client never reads. The provider is flooding; the bounded queue fills
+    and the provider is no longer read; the deadline still ends the run."""
+    async with _serve(app_url, "flood", **SHORT_DEADLINE) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers, block_bodies=True)
+        started = asyncio.get_running_loop().time()
+        await _call(app, conversation, connection, limit=30.0)
+        elapsed = asyncio.get_running_loop().time() - started
+
+        assert connection.events == []  # the stalled client received nothing
+        (run_id,) = [
+            r[0] for r in _query(migrator_url, "SELECT id FROM aiel.chat_runs")
+        ]
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "failed",
+            "deadline_exceeded",
+            True,
+        )
+        assert _attempt_states(migrator_url, run_id)[0][1] == "finished"
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+        assert app.openai.closed == 1
+        assert app.checked_out() == 0
+        assert not _leaked()
+        # Deadline (2 s) + slack (1 s) + delivery grace (5 s), not the client's pace.
+        assert elapsed < 12.0
+        assert elapsed >= 2.0
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_cancel_request_is_detected_and_announced_after_its_commit(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, TextDelta("part"), "hang", **SHORT_DEADLINE) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        committed: list[tuple[Any, ...]] = []
+
+        def on_body(body: bytes) -> None:
+            if body.startswith(b"event: run.cancelled"):
+                committed.append(_run_row(migrator_url, _run_id(connection)))
+
+        connection.on_body = on_body
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.5)
+        _execute(migrator_url, "UPDATE aiel.chat_runs SET cancel_requested_at = now()")
+        await task
+
+        assert connection.terminal_events == ["run.cancelled"]
+        assert connection.events[-1]["data"]["code"] == "cancel_requested"
+        assert committed == [("cancelled", "cancel_requested", True, True)]
+        assert app.openai.closed == 1
+
+
+# --- finalization -------------------------------------------------------------------
+
+
+def _failing_usage(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[int]:
+    """Make the usage record fail ``failures`` times, inside transaction 2."""
+    real = record_llm_usage
+    calls: list[int] = []
+
+    async def flaky(session: Any, record: Any) -> Any:
+        calls.append(1)
+        if len(calls) <= failures:
+            raise OperationalError("INSERT", {}, Exception("connection lost"))
+        return await real(session, record)
+
+    monkeypatch.setattr("app.modules.conversations.execution.record_llm_usage", flaky)
+    return calls
+
+
+@pytest.mark.asyncio
+async def test_a_failed_finalization_rolls_back_whole_and_is_retried_once(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _failing_usage(monkeypatch, 1)
+    async with _serve(app_url, AttemptFinished(_answer("final"))) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _run_id(connection)
+        assert len(calls) == 2
+        # The first transaction wrote the run, message and attempt before it
+        # failed; none of it survived, so the retry could write them once.
+        assert connection.terminal_events == ["run.completed"]
+        assert _run_row(migrator_url, run_id)[:2] == ("completed", None)
+        assert _messages(migrator_url, run_id) == [
+            ("user", "complete", 1, "hello"),
+            ("assistant", "complete", 2, "final"),
+        ]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+        assert _reservations(migrator_url, run_id) == [("settled", "provider_reported")]
+
+
+@pytest.mark.asyncio
+async def test_a_finalization_that_fails_twice_leaves_the_run_for_recovery(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _failing_usage(monkeypatch, 2)
+    async with _serve(
+        app_url, TextDelta("part"), AttemptFinished(_answer("final"))
+    ) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _run_id(connection)
+        assert len(calls) == 2
+        assert connection.terminal_events == []  # no terminal event, ever
+        assert connection.complete  # the stream is closed
+        # Nothing of transaction 2 persisted: the run is still streaming.
+        assert _run_row(migrator_url, run_id)[:3] == ("streaming", None, False)
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        assert _attempt_states(migrator_url, run_id) == [(1, "executing", None, None)]
+        assert _usage_sources(migrator_url, run_id) == []
+        assert _reservations(migrator_url, run_id) == [("reserved", None)]
+        assert app.checked_out() == 0
+        assert not _leaked()
+
+
+@pytest.mark.asyncio
+async def test_a_second_finalization_settles_and_records_nothing_twice(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+    original = ChatExecutor._finalize_once
+
+    async def spy(self: ChatExecutor, *args: Any) -> None:
+        seen.append((self, *args))
+        await original(self, *args)
+
+    monkeypatch.setattr(ChatExecutor, "_finalize_once", spy)
+    async with _serve(app_url, AttemptFinished(_answer("once"))) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        run_id = _run_id(connection)
+        before = (
+            _run_row(migrator_url, run_id),
+            _messages(migrator_url, run_id),
+            _attempt_states(migrator_url, run_id),
+            _reservations(migrator_url, run_id),
+            _usage_sources(migrator_url, run_id),
+            _counts(migrator_url),
+        )
+        windows = _query(
+            migrator_url, "SELECT scope, settled_micro_usd FROM aiel.budget_windows"
+        )
+
+        # A late finalizer for the same attempt (a replay, or recovery's rival).
+        (call,) = seen
+        await original(*call)
+
+        assert before == (
+            _run_row(migrator_url, run_id),
+            _messages(migrator_url, run_id),
+            _attempt_states(migrator_url, run_id),
+            _reservations(migrator_url, run_id),
+            _usage_sources(migrator_url, run_id),
+            _counts(migrator_url),
+        )
+        assert windows == _query(
+            migrator_url, "SELECT scope, settled_micro_usd FROM aiel.budget_windows"
+        )
+        binding = call[4]  # the binding of the first finalization
+        assert binding.finalized is not None
+        assert not binding.finalized.won
+
+
+# --- refusals before the stream -----------------------------------------------------
+
+
+def _json_refusal(response: httpx.Response, status: int, code: str) -> dict[str, Any]:
+    assert response.status_code == status
+    assert response.headers["content-type"].startswith("application/json")
+    body: dict[str, Any] = response.json()
+    error: dict[str, Any] = body["error"]
+    assert error["code"] == code
+    return error
+
+
+@pytest.mark.asyncio
+async def test_ownership_and_unknown_conversations_are_refused_before_any_stream(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        owner = await _demo_headers(app)
+        other = await _demo_headers(app)
+        conversation = await _new_conversation(app, owner)
+
+        for headers, target in ((other, conversation), (owner, uuid.uuid4())):
+            response = await app.client.post(
+                f"{CONVERSATIONS}/{target}/runs", json=_payload(), headers=headers
+            )
+            _json_refusal(response, 404, "conversation_not_found")
+        unauthenticated = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs", json=_payload()
+        )
+        assert unauthenticated.status_code == 401
+        assert app.openai.calls == 0
+    assert _counts(migrator_url) == NOTHING
+
+
+@pytest.mark.asyncio
+async def test_idempotency_and_concurrency_are_decided_before_the_stream(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer()), **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        key = uuid.uuid4()
+        first = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs",
+            json=_payload("hello", key),
+            headers=headers,
+        )
+        assert first.status_code == 200
+        assert first.headers["content-type"].startswith("text/event-stream")
+        run_id = uuid.UUID(first.text.split('"run_id":"')[1].split('"')[0])
+        assert first.text.count("event: run.completed") == 1
+        after_first = _counts(migrator_url)
+
+        same = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs",
+            json=_payload("hello", key),
+            headers=headers,
+        )
+        error = _json_refusal(same, 409, "run_exists")
+        assert error["run_id"] == str(run_id)
+        different = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs",
+            json=_payload("something else", key),
+            headers=headers,
+        )
+        _json_refusal(different, 422, "idempotency_key_reused")
+
+        assert app.openai.calls == 1  # no second provider call
+        assert _counts(migrator_url) == after_first  # nothing was written
+        assert len(_usage_sources(migrator_url, run_id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_second_run_in_the_same_conversation_is_refused_while_one_streams(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        first = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, first))
+        await asyncio.sleep(0.4)
+        second = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs", json=_payload(), headers=headers
+        )
+        _json_refusal(second, 409, "run_in_progress")
+        first.disconnect()
+        await task
+        assert app.openai.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_provider_availability_and_budget_are_refused_before_the_stream(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    unconfigured = {Provider.ANTHROPIC: Script(Provider.ANTHROPIC)}
+    async with _serve(app_url, adapters=unconfigured) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        response = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs", json=_payload(), headers=headers
+        )
+        _json_refusal(response, 503, "provider_not_configured")
+    assert _counts(migrator_url) == NOTHING
+
+    async with _serve(
+        app_url,
+        AttemptFinished(_answer()),
+        llm_budget_demo_session_micro_usd=1,
+    ) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        response = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs", json=_payload(), headers=headers
+        )
+        error = _json_refusal(response, 429, "budget_exceeded")
+        assert error.get("retry_after") is not None
+        assert "retry-after" in response.headers
+        assert app.openai.calls == 0
+    assert _counts(migrator_url)["runs"] == 0
+
+
+@pytest.mark.asyncio
+async def test_actual_http_validation_and_body_limits_refuse_before_any_write(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    echo = "echo-probe-3.8.3"
+    async with _serve(
+        app_url, AttemptFinished(_answer()), chat_max_request_bytes=4096
+    ) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        url = f"{CONVERSATIONS}/{conversation}/runs"
+
+        # R9: nothing a server decides is accepted, at any nesting level.
+        for body in (
+            _payload(decision={"model_key": echo}),
+            _payload(selection={"mode": "manual", "model_key": LUNA, "x": echo}),
+            _payload(
+                selection={
+                    "mode": "automatic",
+                    "policy": "rule.cost_first",
+                    "routing": {"reason": echo},
+                }
+            ),
+            _payload(owner=echo),
+            _payload(selection={"mode": echo}),
+        ):
+            response = await app.client.post(url, json=body, headers=headers)
+            _json_refusal(response, 422, "invalid_request")
+            assert echo not in response.text
+
+        # A declared length above the limit is refused before the body is read.
+        declared = await app.client.post(
+            url, content=b'{"message": "' + b"a" * 5000 + b'"}', headers=headers
+        )
+        _json_refusal(declared, 413, "request_too_large")
+
+        # Chunked: no length is declared; counting stops the read at the limit.
+        async def chunked() -> AsyncIterator[bytes]:
+            yield b'{"message": "'
+            for _ in range(20):
+                yield b"a" * 1024
+
+        chunked_response = await app.client.post(
+            url,
+            content=chunked(),
+            headers={**headers, "Content-Type": "application/json"},
+        )
+        _json_refusal(chunked_response, 413, "request_too_large")
+
+        # The per-kind message limit follows (demo: 2,048 bytes).
+        too_long = await app.client.post(
+            url, json=_payload("m" * 3000), headers=headers
+        )
+        _json_refusal(too_long, 413, "message_too_large")
+        assert app.openai.calls == 0
+    assert _counts(migrator_url) == NOTHING
+
+
+# --- a real Uvicorn server: real sockets, real chunked bodies, real backpressure ------
+
+
+@asynccontextmanager
+async def _real_server(
+    app_url: SecretStr, *steps: Any, **settings: Any
+) -> AsyncIterator[tuple[int, Script, dict[str, str], uuid.UUID]]:
+    """The application behind Uvicorn, with a demo session and a conversation."""
+    openai = Script(Provider.OPENAI, *steps)
+    configured = Settings(
+        environment="test",
+        database_url=app_url,
+        **AUTH_SETTINGS,
+        **{**BUDGETS, **settings},
+    )
+    application = create_app(
+        configured,
+        key_set_transport=KeySetServer(serving(KEY_SET)).transport(),
+        llm_adapters={Provider.OPENAI: openai},
+        model_registry=enabled_registry(),
+    )
+    async with serve_in_process(application) as port:
+        base = f"http://127.0.0.1:{port}"
+        async with httpx.AsyncClient(base_url=base) as client:
+            created = await client.post(DEMO_SESSIONS)
+            headers = {"Authorization": f"Demo {created.json()['token']}"}
+            conversation = await client.post(CONVERSATIONS, headers=headers)
+            conversation_id = uuid.UUID(conversation.json()["id"])
+        yield port, openai, headers, conversation_id
+
+
+async def _raw_request(
+    port: int, conversation: uuid.UUID, headers: dict[str, str], body: dict[str, Any]
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Send a run request over a real socket; the caller decides how to read."""
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    payload = json.dumps(body).encode()
+    head = (
+        f"POST {CONVERSATIONS}/{conversation}/runs HTTP/1.1\r\n"
+        f"Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n"
+        f"Content-Length: {len(payload)}\r\n"
+        + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+        + "\r\n"
+    )
+    writer.write(head.encode() + payload)
+    await writer.drain()
+    return reader, writer
+
+
+async def _until(condition: Callable[[], bool], seconds: float) -> bool:
+    async with asyncio.timeout(seconds):
+        while not condition():  # noqa: ASYNC110 - polls the database
+            await asyncio.sleep(0.05)
+    return True
+
+
+@pytest.mark.asyncio
+async def test_real_http_streams_chunked_limits_and_refusals(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _real_server(
+        app_url,
+        TextDelta("real "),
+        AttemptFinished(_answer("real answer")),
+        chat_max_request_bytes=4096,
+    ) as (port, openai, headers, conversation):
+        url = f"http://127.0.0.1:{port}{CONVERSATIONS}/{conversation}/runs"
+        async with httpx.AsyncClient() as client:
+            # A real chunked request (no Content-Length) over the limit.
+            async def chunked() -> AsyncIterator[bytes]:
+                yield b'{"message": "'
+                for _ in range(16):
+                    yield b"a" * 1024
+
+            refused = await client.post(
+                url,
+                content=chunked(),
+                headers={**headers, "Content-Type": "application/json"},
+            )
+            _json_refusal(refused, 413, "request_too_large")
+            # R9 over real HTTP: a server-decided field is refused, nothing echoed.
+            extra = await client.post(
+                url,
+                json=_payload(routing={"model_key": "echo-probe-real"}),
+                headers=headers,
+            )
+            _json_refusal(extra, 422, "invalid_request")
+            assert "echo-probe-real" not in extra.text
+            assert _counts(migrator_url) == NOTHING
+
+            # A valid request streams real server-sent events.
+            async with client.stream(
+                "POST", url, json=_payload(), headers=headers
+            ) as response:
+                assert response.status_code == 200
+                assert response.headers["content-type"].startswith("text/event-stream")
+                assert response.headers["cache-control"] == "no-store"
+                lines = [line async for line in response.aiter_lines()]
+        kinds = [
+            line.removeprefix("event: ") for line in lines if line.startswith("event:")
+        ]
+        assert kinds == ["run.started", "message.delta", "run.completed"]
+        assert openai.calls == 1
+    assert _counts(migrator_url)["messages"] == 2
+
+
+@pytest.mark.asyncio
+async def test_real_socket_backpressure_cannot_postpone_the_deadline(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    """The client sends a request and never reads: the kernel's buffers fill and
+    ``send`` blocks. The run is still ended at its deadline, persisted, cleaned up."""
+    async with _real_server(app_url, "flood", **SHORT_DEADLINE) as (
+        port,
+        openai,
+        headers,
+        conversation,
+    ):
+        _, writer = await _raw_request(port, conversation, headers, _payload())
+        try:
+            await _until(
+                lambda: bool(_query(migrator_url, "SELECT 1 FROM aiel.chat_runs")), 5
+            )
+            started = asyncio.get_running_loop().time()
+            await _until(
+                lambda: (
+                    _query(migrator_url, "SELECT status FROM aiel.chat_runs")[0][0]
+                    == "failed"
+                ),
+                20,
+            )
+            elapsed = asyncio.get_running_loop().time() - started
+        finally:
+            writer.close()
+        (run,) = _query(
+            migrator_url,
+            "SELECT id, terminal_code FROM aiel.chat_runs",
+        )
+        assert run[1] == "deadline_exceeded"
+        assert elapsed < 12.0
+        assert _reservations(migrator_url, run[0]) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        await _until(lambda: openai.closed == 1, 5)
+
+
+@pytest.mark.asyncio
+async def test_a_real_client_disconnect_cancels_the_run_and_closes_the_provider(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _real_server(app_url, TextDelta("part"), "hang", **QUICK) as (
+        port,
+        openai,
+        headers,
+        conversation,
+    ):
+        reader, writer = await _raw_request(port, conversation, headers, _payload())
+        seen = b""
+        async with asyncio.timeout(10):
+            while b"message.delta" not in seen:
+                seen += await reader.read(4096)
+        assert b"HTTP/1.1 200" in seen
+        assert openai.closed == 0  # the provider read is pending
+        writer.close()
+        await writer.wait_closed()
+
+        await _until(
+            lambda: (
+                _query(migrator_url, "SELECT status FROM aiel.chat_runs")[0][0]
+                == "cancelled"
+            ),
+            10,
+        )
+        (run,) = _query(migrator_url, "SELECT id, terminal_code FROM aiel.chat_runs")
+        assert run[1] == "client_disconnected"
+        await _until(lambda: openai.closed == 1, 5)
+        assert _messages(migrator_url, run[0])[-1] == (
+            "assistant",
+            "incomplete",
+            2,
+            "part",
+        )
+
+
+# =====================================================================================
+# Task 3.8.3 fix: cancellation, claim and retry lifecycle, supervision
+# =====================================================================================
+
+
+def _after_admission(
+    monkeypatch: pytest.MonkeyPatch, action: Callable[[AdmittedRun], None]
+) -> None:
+    """Run ``action`` between admission and execution (a race, made deterministic)."""
+    original = ChatRunAdmission.admit
+
+    async def wrapped(self: ChatRunAdmission, *args: Any, **kwargs: Any) -> AdmittedRun:
+        admitted = await original(self, *args, **kwargs)
+        action(admitted)
+        return admitted
+
+    monkeypatch.setattr(ChatRunAdmission, "admit", wrapped)
+
+
+def _all_attempts(url: SecretStr, run_id: uuid.UUID) -> list[tuple[Any, ...]]:
+    return _attempt_states(url, run_id)
+
+
+def _only_run(url: SecretStr) -> uuid.UUID:
+    (row,) = _query(url, "SELECT id FROM aiel.chat_runs")
+    return uuid.UUID(str(row[0]))
+
+
+@pytest.mark.asyncio
+async def test_an_attempt_expired_before_the_claim_closes_run_and_releases_it(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _after_admission(
+        monkeypatch,
+        lambda run: _execute(
+            migrator_url,
+            "UPDATE aiel.chat_attempts SET deadline_at = created_at + "
+            "interval '1 millisecond' WHERE run_id = :run",
+            run=run.run_id,
+        ),
+    )
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        assert app.openai.calls == 0  # nothing was sent
+        # Terminal at once: no stale recovery is needed for an ordinary expiry.
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "failed",
+            "deadline_exceeded",
+            True,
+        )
+        assert connection.terminal_events == ["run.failed"]
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "cancelled", None)
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        assert app.checked_out() == 0
+        assert not _leaked()
+
+
+@pytest.mark.asyncio
+async def test_a_claim_for_a_terminal_run_is_refused_and_settles_once(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _after_admission(
+        monkeypatch,
+        lambda run: _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET status = 'failed', terminal_code = "
+            "'interrupted', finished_at = now() WHERE id = :run",
+            run=run.run_id,
+        ),
+    )
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        assert app.openai.calls == 0  # a terminal run is never executed
+        # The other writer's outcome stands; nothing is announced or rewritten.
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert connection.terminal_events == []
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        # The never-claimed attempt is closed and released exactly once.
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "cancelled", None)
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+
+
+@pytest.mark.asyncio
+async def test_the_claim_rejects_another_runs_attempt_and_a_terminal_run(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await h.runs.admit(principal, conversation, _submission())
+        factory = h.database.session_factory
+
+        async def claim(run_id: uuid.UUID) -> Any:
+            async with factory() as session, session.begin():
+                return await claim_attempt_for_run(
+                    session, run_id, admitted.attempt.attempt_id
+                )
+
+        assert await claim(uuid.uuid4()) is None  # mismatched run
+        assert _attempt_states(migrator_url, admitted.run_id) == [
+            (1, "authorized", None, None)
+        ]
+        _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET status = 'cancelled', terminal_code = "
+            "'cancel_requested', finished_at = now()",
+        )
+        assert await claim(admitted.run_id) is None  # terminal run
+        assert _attempt_states(migrator_url, admitted.run_id) == [
+            (1, "authorized", None, None)
+        ]
+
+
+@pytest.mark.asyncio
+async def test_a_cancellation_during_the_claim_is_resolved_from_durable_state(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real = claim_attempt_for_run
+    committed: list[int] = []
+
+    async def slow(*args: Any, **kwargs: Any) -> Any:
+        claimed = await real(*args, **kwargs)
+        committed.append(1)
+        await asyncio.sleep(1.0)  # the client leaves while the claim is open
+        return claimed
+
+    monkeypatch.setattr(
+        "app.modules.conversations.execution.claim_attempt_for_run", slow
+    )
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.4)
+        connection.disconnect()
+        await task
+
+        run_id = _only_run(migrator_url)
+        assert committed == [1]
+        assert app.openai.calls == 0  # claimed, but never sent
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "cancelled",
+            "client_disconnected",
+            True,
+        )
+        # The claim committed; the attempt is finalized as not sent: released,
+        # accounted once, never settled as executed.
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "cancelled", None)
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+        assert not _leaked()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_claim_whose_commit_is_unknown_is_closed_from_durable_state(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real = claim_attempt_for_run
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        await real(*args, **kwargs)
+        raise OperationalError("UPDATE", {}, Exception("connection lost"))
+
+    monkeypatch.setattr(
+        "app.modules.conversations.execution.claim_attempt_for_run", broken
+    )
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        assert app.openai.calls == 0
+        # The failed transaction rolled back: still authorized, so closed unclaimed.
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert connection.terminal_events == ["run.failed"]
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "cancelled", None)
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+
+
+def _retry_writes(
+    monkeypatch: pytest.MonkeyPatch,
+    behave: Callable[[Callable[[], Any]], Any],
+) -> None:
+    """Intercept only the retry's attempt write (``consume_quota=False``)."""
+    original = ChatExecutor._write_attempt
+
+    async def wrapped(
+        self: ChatExecutor, principal: Any, attempt: Any, **kw: Any
+    ) -> None:
+        if kw.get("consume_quota", True):
+            await original(self, principal, attempt, **kw)
+            return
+        await behave(lambda: original(self, principal, attempt, **kw))
+
+    monkeypatch.setattr(ChatExecutor, "_write_attempt", wrapped)
+
+
+@pytest.mark.asyncio
+async def test_a_retry_that_cannot_be_admitted_terminalizes_the_run_once(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def refuse(write: Callable[[], Any]) -> None:
+        raise BudgetExceededError(
+            cast(Any, None), cast(Any, ("demo_session", uuid.uuid4())), 5
+        )
+
+    _retry_writes(monkeypatch, refuse)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        assert scripted.calls == 1
+        assert _run_row(migrator_url, run_id)[:3] == ("failed", "budget_exceeded", True)
+        assert connection.terminal_events == ["run.failed"]
+        # The first attempt was settled by its own transaction, once.
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_connection_failed")
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert _usage_sources(migrator_url, run_id) == ["finalization"]
+
+
+@pytest.mark.asyncio
+async def test_a_retry_write_with_an_unknown_commit_is_closed_from_durable_state(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def commit_then_fail(write: Callable[[], Any]) -> None:
+        await write()  # the retry's attempt and reservation are committed
+        raise OperationalError("COMMIT", {}, Exception("connection lost"))
+
+    _retry_writes(monkeypatch, commit_then_fail)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        assert scripted.calls == 1  # the second attempt was never sent
+        assert _run_row(migrator_url, run_id)[:2] == (
+            "failed",
+            "provider_connection_failed",
+        )
+        assert connection.terminal_events == ["run.failed"]
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_connection_failed"),
+            (2, "finished", "cancelled", None),
+        ]
+        assert _reservations(migrator_url, run_id) == [
+            ("released", None),
+            ("released", None),
+        ]
+        assert _usage_sources(migrator_url, run_id) == ["finalization", "finalization"]
+
+
+@pytest.mark.asyncio
+async def test_a_cancellation_between_attempts_closes_the_run_and_the_new_attempt(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def write_then_linger(write: Callable[[], Any]) -> None:
+        await write()
+        await asyncio.sleep(1.0)  # the client leaves while the retry is admitted
+
+    _retry_writes(monkeypatch, write_then_linger)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.4)
+        connection.disconnect()
+        await task
+
+        run_id = _only_run(migrator_url)
+        assert scripted.calls == 1
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "cancelled",
+            "client_disconnected",
+            True,
+        )
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_connection_failed"),
+            (2, "finished", "cancelled", None),
+        ]
+        assert _reservations(migrator_url, run_id) == [
+            ("released", None),
+            ("released", None),
+        ]
+        assert not _leaked()
+
+
+@pytest.mark.asyncio
+async def test_a_single_huge_delta_keeps_the_partial_message_bounded(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(
+        app_url, TextDelta("é" * 300_000), AttemptFinished(_failed())
+    ) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _only_run(migrator_url)
+        (message,) = [m for m in _messages(migrator_url, run_id) if m[0] == "assistant"]
+        assert message[1] == "incomplete"
+        assert len(message[3]) == 65_536  # the characters kept: below the byte limit
+        assert len(message[3].encode()) <= 262_144
+        # The stream delivered the whole text in bounded deltas.
+        deltas = [e for e in connection.events if e["event"] == "message.delta"]
+        assert max(len(d["data"]["text"]) for d in deltas) <= 4_096
+
+
+@pytest.mark.asyncio
+async def test_blocked_response_headers_cannot_postpone_the_deadline(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **SHORT_DEADLINE) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers, block_start=True)
+        started = asyncio.get_running_loop().time()
+        await _call(app, conversation, connection, limit=30.0)
+        elapsed = asyncio.get_running_loop().time() - started
+
+        run_id = _only_run(migrator_url)
+        assert connection.messages == []  # the client never accepted the headers
+        assert _run_row(migrator_url, run_id)[:3] == (
+            "failed",
+            "deadline_exceeded",
+            True,
+        )
+        assert app.openai.closed == 1
+        assert elapsed < 12.0
+        assert app.checked_out() == 0
+        assert not _leaked()

@@ -1,5 +1,6 @@
 """Run the database error fixture application in a real Uvicorn process."""
 
+import asyncio
 import os
 import re
 import shutil
@@ -7,11 +8,14 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+import uvicorn
+from fastapi import FastAPI
 
 import app as app_package
 
@@ -95,3 +99,36 @@ def serve_database_error_app(
             process.kill()
             process.communicate()
     return UvicornRun(responses, "".join(output), process.returncode)
+
+
+@asynccontextmanager
+async def serve_in_process(application: FastAPI) -> AsyncIterator[int]:
+    """Serve ``application`` on a loopback port with a real Uvicorn server.
+
+    The server runs in the test's event loop, so the application's lifespan, its
+    ASGI ``receive`` and ``send`` and the kernel's socket buffers are the real
+    ones; the test reaches it with real sockets. Yields the port; on exit the
+    server is stopped and its lifespan shut down. Nothing leaves the machine.
+    """
+    config = uvicorn.Config(
+        application,
+        host="127.0.0.1",
+        port=0,
+        log_level="critical",
+        access_log=False,
+        lifespan="on",
+    )
+    server = uvicorn.Server(config)
+    task = asyncio.create_task(server.serve(), name="test-uvicorn")
+    try:
+        async with asyncio.timeout(30):
+            while not server.started:
+                if task.done():
+                    task.result()
+                await asyncio.sleep(0.01)
+        sockets = server.servers[0].sockets
+        yield int(sockets[0].getsockname()[1])
+    finally:
+        server.should_exit = True
+        async with asyncio.timeout(30):
+            await task

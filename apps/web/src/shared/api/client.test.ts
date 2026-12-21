@@ -233,7 +233,9 @@ describe("compile-time contract", () => {
       | "/api/v1/conversations/{conversation_id}"
     >();
     expectTypeOf<ClientPathsWithMethod<ApiClient, "post">>().toEqualTypeOf<
-      "/api/v1/auth/demo-sessions" | "/api/v1/conversations"
+      | "/api/v1/auth/demo-sessions"
+      | "/api/v1/conversations"
+      | "/api/v1/conversations/{conversation_id}/runs"
     >();
 
     // Never called: these lines exist for the type checker only.

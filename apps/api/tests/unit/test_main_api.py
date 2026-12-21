@@ -1,5 +1,6 @@
 """Tests for the API composition root."""
 
+import asyncio
 import os
 import re
 import shutil
@@ -8,17 +9,27 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, ClassVar
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 import app as app_package
+from app import main_api
 from app.config import Settings
+from app.infrastructure.llm.anthropic_adapter import (
+    AmbientConfigurationError,
+    AnthropicAdapter,
+)
+from app.infrastructure.llm.gateway import LLMGateway
+from app.infrastructure.llm.openai_adapter import OpenAIAdapter, open_openai_adapter
+from app.infrastructure.llm.registry import Provider
 from app.main_api import create_app
-from tests.support.identity import AUTH_ENVIRONMENT
+from tests.support.identity import AUTH_ENVIRONMENT, AUTH_SETTINGS
 
 SOURCE_PACKAGE = Path(app_package.__file__).resolve().parent
 DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
@@ -358,3 +369,237 @@ def test_uvicorn_starts_and_stops_while_the_database_is_unavailable(
     assert "Application shutdown complete" in log
     assert "Traceback" not in log
     assert SYNTHETIC_MARKER not in log
+
+
+# --- production provider composition (Task 3.8.3 fix) ---------
+
+OPENAI_KEY = SecretStr("synthetic-openai-key-0123456789")
+ANTHROPIC_KEY = SecretStr("synthetic-anthropic-key-0123456789")
+
+
+def _composed(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "environment": "test",
+        "database_url": SecretStr(
+            "postgresql+psycopg://aiel_app:synthetic@127.0.0.1:1/aiel"
+        ),
+        **AUTH_SETTINGS,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+class _RecordingGateway(LLMGateway):
+    built: ClassVar[list[dict[Provider, Any]]] = []
+
+    def __init__(self, registry: Any, adapters: Any, **kwargs: Any) -> None:
+        _RecordingGateway.built.append(dict(adapters))
+        super().__init__(registry, adapters, **kwargs)
+
+
+@pytest.fixture
+def gateways(monkeypatch: pytest.MonkeyPatch) -> list[dict[Provider, Any]]:
+    _RecordingGateway.built = []
+    monkeypatch.setattr(main_api, "LLMGateway", _RecordingGateway)
+    return _RecordingGateway.built
+
+
+def _forbid_clients(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a provider client was constructed")
+
+    for module in ("openai_adapter", "anthropic_adapter"):
+        name = f"app.infrastructure.llm.{module}.create_{module.split('_')[0]}_client"
+        monkeypatch.setattr(name, forbidden)
+
+
+@pytest.mark.asyncio
+async def test_configured_keys_build_adapters_that_are_closed_on_shutdown(
+    gateways: list[dict[Provider, Any]],
+) -> None:
+    application = create_app(
+        _composed(openai_api_key=OPENAI_KEY, anthropic_api_key=ANTHROPIC_KEY)
+    )
+
+    async with application.router.lifespan_context(application):
+        (adapters,) = gateways
+        assert isinstance(adapters[Provider.OPENAI], OpenAIAdapter)
+        assert isinstance(adapters[Provider.ANTHROPIC], AnthropicAdapter)
+        clients = [a._client for a in adapters.values()]
+        assert not any(client.is_closed() for client in clients)  # still serving
+
+    assert all(client.is_closed() for client in clients)
+
+
+@pytest.mark.asyncio
+async def test_only_the_configured_provider_gets_a_client(
+    monkeypatch: pytest.MonkeyPatch, gateways: list[dict[Provider, Any]]
+) -> None:
+    monkeypatch.setattr(
+        "app.infrastructure.llm.anthropic_adapter.create_anthropic_client",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no key, no client")),
+    )
+    application = create_app(_composed(openai_api_key=OPENAI_KEY))
+
+    async with application.router.lifespan_context(application):
+        assert set(gateways[0]) == {Provider.OPENAI}
+
+
+@pytest.mark.asyncio
+async def test_missing_keys_construct_no_client(
+    monkeypatch: pytest.MonkeyPatch, gateways: list[dict[Provider, Any]]
+) -> None:
+    _forbid_clients(monkeypatch)
+    application = create_app(_composed())
+
+    async with application.router.lifespan_context(application):
+        assert gateways == [{}]
+
+
+class _InjectedOpenAI:
+    provider = Provider.OPENAI
+
+    def stream(self, grant: Any, entry: Any, request: Any) -> Any:
+        raise AssertionError("never called")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mapping", [{}, {Provider.OPENAI: _InjectedOpenAI()}])
+async def test_an_injected_mapping_replaces_the_keys_and_builds_no_client(
+    monkeypatch: pytest.MonkeyPatch,
+    gateways: list[dict[Provider, Any]],
+    mapping: dict[Provider, Any],
+) -> None:
+    _forbid_clients(monkeypatch)
+    application = create_app(
+        _composed(openai_api_key=OPENAI_KEY, anthropic_api_key=ANTHROPIC_KEY),
+        llm_adapters=mapping,
+    )
+
+    async with application.router.lifespan_context(application):
+        assert gateways == [mapping]  # exactly what was injected, even if empty
+
+
+@pytest.mark.asyncio
+async def test_a_partial_startup_failure_closes_the_clients_already_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[OpenAIAdapter | None] = []
+    real = open_openai_adapter
+
+    def spy(*args: Any, **kwargs: Any) -> OpenAIAdapter | None:
+        adapter = real(*args, **kwargs)
+        built.append(adapter)
+        return adapter
+
+    monkeypatch.setattr("app.main_api.open_openai_adapter", spy)
+    # The Anthropic factory refuses an ambient header setting, after OpenAI's
+    # client exists: startup fails half-built.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "x: y")
+    application = create_app(
+        _composed(openai_api_key=OPENAI_KEY, anthropic_api_key=ANTHROPIC_KEY)
+    )
+
+    with pytest.raises(AmbientConfigurationError):
+        async with application.router.lifespan_context(application):
+            pytest.fail("startup must fail")  # pragma: no cover
+
+    (adapter,) = built
+    assert adapter is not None
+    assert adapter._client.is_closed()
+    assert not hasattr(application.state, "chat_runtime")
+
+
+@pytest.mark.asyncio
+async def test_startup_sends_no_provider_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a provider request was sent")
+
+    monkeypatch.setattr("httpx2.AsyncClient.send", forbidden)
+    monkeypatch.setattr("httpx2.AsyncClient.request", forbidden)
+    application = create_app(
+        _composed(openai_api_key=OPENAI_KEY, anthropic_api_key=ANTHROPIC_KEY)
+    )
+
+    async with application.router.lifespan_context(application):
+        await asyncio.sleep(0)  # nothing is scheduled that could send
+
+
+# --- SDK isolation stays enforced (Import Linter) ------------
+
+
+def _lint_imports(
+    tmp_path: Path, edit: Callable[[Path], None] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run Import Linter on a copy of ``app`` that ``edit`` may break."""
+    shutil.copytree(
+        SOURCE_PACKAGE,
+        tmp_path / "app",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    shutil.copy(SOURCE_PACKAGE.parent / "pyproject.toml", tmp_path / "pyproject.toml")
+    if edit is not None:
+        edit(tmp_path)
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from importlinter.cli import lint_imports_command; lint_imports_command()",
+        ],
+        cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def _append(relative: str, line: str) -> Callable[[Path], None]:
+    def edit(root: Path) -> None:
+        target = root / relative
+        target.write_text(target.read_text() + f"\n{line}\n")
+
+    return edit
+
+
+def test_the_unmodified_tree_keeps_every_contract(tmp_path: Path) -> None:
+    result = _lint_imports(tmp_path)
+
+    assert result.returncode == 0, result.stdout
+    assert "Contracts: 10 kept, 0 broken." in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("relative", "line"),
+    [
+        # A direct SDK import in the composition root itself.
+        ("app/main_api.py", "import openai"),
+        ("app/main_api.py", "import anthropic"),
+        # Indirect paths other than the two exempt edges.
+        ("app/main_api.py", "from app.infrastructure.llm import MODEL_REGISTRY"),
+        ("app/openapi_export.py", "import anthropic"),
+        (
+            "app/modules/conversations/api.py",
+            "from app.infrastructure.llm.openai_adapter import OpenAIAdapter",
+        ),
+        ("app/api/__init__.py", "import openai"),
+        ("app/infrastructure/llm/gateway.py", "import anthropic"),
+        (
+            "app/infrastructure/llm/router.py",
+            "from app.infrastructure.llm.anthropic_adapter import AnthropicAdapter",
+        ),
+    ],
+)
+def test_sdk_imports_outside_the_adapters_stay_forbidden(
+    tmp_path: Path, relative: str, line: str
+) -> None:
+    result = _lint_imports(tmp_path, _append(relative, line))
+
+    assert result.returncode != 0, result.stdout
+    assert "Provider SDKs and their HTTP stack are used only by provider" in (
+        result.stdout
+    )
+    assert "BROKEN" in result.stdout

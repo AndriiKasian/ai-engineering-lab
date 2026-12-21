@@ -639,3 +639,42 @@ async def _gateway_stream(handler: Handler) -> AsyncIterator[GatewayEvent]:
     registry = enabled_registry()
     gateway = LLMGateway(registry, {Provider.OPENAI: adapter}, clock=clock)
     return gateway.stream(grant(registry, "openai:gpt-6-luna"), request())
+
+
+# --- lifecycle factory (Task 3.8.3 fix) -----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_lifecycle_factory_builds_nothing_without_a_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import AsyncExitStack
+
+    from app.infrastructure.llm import openai_adapter as module
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a client was constructed without a key")
+
+    monkeypatch.setattr(module, "create_openai_client", forbidden)
+    async with AsyncExitStack() as stack:
+        assert (
+            module.open_openai_adapter(None, stack, connect_timeout_seconds=1.0) is None
+        )
+
+
+@pytest.mark.asyncio
+async def test_the_lifecycle_factory_owns_and_closes_its_client() -> None:
+    from contextlib import AsyncExitStack
+
+    from app.infrastructure.llm.openai_adapter import OpenAIAdapter, open_openai_adapter
+
+    stack = AsyncExitStack()
+    adapter = open_openai_adapter(
+        SecretStr("synthetic-key-0123456789abcdef"), stack, connect_timeout_seconds=1.0
+    )
+
+    assert isinstance(adapter, OpenAIAdapter)
+    client = adapter._client
+    assert not client.is_closed()
+    await stack.aclose()  # shutdown, or a later startup failure
+    assert client.is_closed()

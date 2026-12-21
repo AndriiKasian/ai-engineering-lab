@@ -31,6 +31,7 @@ or returned: only safe codes, HTTP status, error type, request IDs and
 import logging
 import os
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 from dataclasses import replace
 from typing import Any, Final, cast
 
@@ -413,6 +414,27 @@ class _StreamState:
             )
             return self.outcome(status, stop_reason=stop_reason, final=True)
         return ProviderActivity()
+
+
+def open_anthropic_adapter(
+    api_key: SecretStr | None,
+    stack: AsyncExitStack,
+    *,
+    connect_timeout_seconds: float,
+) -> "AnthropicAdapter | None":
+    """The adapter for a configured key, whose client ``stack`` closes (lifecycle).
+
+    Without a key nothing is constructed and ``None`` is returned. The client is
+    registered on ``stack`` the moment it exists, so the caller's ``stack`` closes
+    it on shutdown and on a later startup failure. No request is sent here.
+    """
+    if api_key is None:
+        return None
+    client = create_anthropic_client(
+        api_key, connect_timeout_seconds=connect_timeout_seconds
+    )
+    stack.push_async_callback(client.close)
+    return AnthropicAdapter(client)
 
 
 class AnthropicAdapter:

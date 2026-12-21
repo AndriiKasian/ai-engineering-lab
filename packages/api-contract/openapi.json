@@ -1,6 +1,32 @@
 {
   "components": {
     "schemas": {
+      "AutomaticSelectionIn": {
+        "additionalProperties": false,
+        "description": "Let the server's router choose under a named policy.",
+        "properties": {
+          "mode": {
+            "const": "automatic",
+            "title": "Mode",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [
+              "rule.cost_first",
+              "rule.balanced",
+              "budget.aware"
+            ],
+            "title": "Policy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "policy"
+        ],
+        "title": "AutomaticSelectionIn",
+        "type": "object"
+      },
       "ChatError": {
         "additionalProperties": false,
         "description": "One chat API error: a stable code and a fixed, safe message.",
@@ -222,6 +248,83 @@
         "title": "DemoSessionResponse",
         "type": "object"
       },
+      "FinalMessage": {
+        "additionalProperties": false,
+        "description": "The persisted assistant message.",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "role": {
+            "const": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "status",
+          "position",
+          "content",
+          "created_at"
+        ],
+        "title": "FinalMessage",
+        "type": "object"
+      },
+      "FinalUsage": {
+        "additionalProperties": false,
+        "description": "Usage of the final attempt as the provider reported it.",
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "cached_input_tokens",
+          "output_tokens",
+          "reasoning_tokens"
+        ],
+        "title": "FinalUsage",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "description": "Response body of ``GET /health``.",
@@ -236,6 +339,82 @@
           "status"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "ManualSelectionIn": {
+        "additionalProperties": false,
+        "description": "Run exactly this model, or be refused (never another model).",
+        "properties": {
+          "mode": {
+            "const": "manual",
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_key": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Model Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "model_key"
+        ],
+        "title": "ManualSelectionIn",
+        "type": "object"
+      },
+      "MessageDeltaData": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "MessageDeltaData",
+        "type": "object"
+      },
+      "MessageDeltaEvent": {
+        "additionalProperties": false,
+        "description": "Provisional text; only the persisted message is the record.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MessageDeltaData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "message.delta",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "MessageDeltaEvent",
         "type": "object"
       },
       "MessageView": {
@@ -291,6 +470,388 @@
           "created_at"
         ],
         "title": "MessageView",
+        "type": "object"
+      },
+      "RunCancelledData": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "cancel_requested",
+              "client_disconnected"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalMessage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Partial text received so far, persisted as `incomplete`."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RunCancelledData",
+        "type": "object"
+      },
+      "RunCancelledEvent": {
+        "additionalProperties": false,
+        "description": "Terminal: the run was cancelled; emitted after its commit.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunCancelledData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "run.cancelled",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "RunCancelledEvent",
+        "type": "object"
+      },
+      "RunCompletedData": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/FinalMessage"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "usage"
+        ],
+        "title": "RunCompletedData",
+        "type": "object"
+      },
+      "RunCompletedEvent": {
+        "additionalProperties": false,
+        "description": "Terminal: the run completed; emitted after its commit.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunCompletedData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "run.completed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "RunCompletedEvent",
+        "type": "object"
+      },
+      "RunCreateRequest": {
+        "additionalProperties": false,
+        "description": "A run submission. R9: no routing decision, snapshot, reason, estimate,\nversion, owner or other server data is accepted (unknown fields are refused\nat every level).",
+        "properties": {
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "message": {
+            "description": "The user message; its UTF-8 size is limited per principal kind.",
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "selection": {
+            "discriminator": {
+              "mapping": {
+                "automatic": "#/components/schemas/AutomaticSelectionIn",
+                "manual": "#/components/schemas/ManualSelectionIn"
+              },
+              "propertyName": "mode"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ManualSelectionIn"
+              },
+              {
+                "$ref": "#/components/schemas/AutomaticSelectionIn"
+              }
+            ],
+            "title": "Selection"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "message",
+          "selection"
+        ],
+        "title": "RunCreateRequest",
+        "type": "object"
+      },
+      "RunDecision": {
+        "additionalProperties": false,
+        "description": "How the model was chosen (never budget or routing internals).",
+        "properties": {
+          "mode": {
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requested_model_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Model Key"
+          }
+        },
+        "required": [
+          "mode",
+          "requested_model_key",
+          "policy",
+          "reason"
+        ],
+        "title": "RunDecision",
+        "type": "object"
+      },
+      "RunEventUnion": {
+        "description": "Any event of a run stream: the JSON `data` of each server-sent event, its\n`event` name being the envelope's `type`.",
+        "discriminator": {
+          "mapping": {
+            "message.delta": "#/components/schemas/MessageDeltaEvent",
+            "run.cancelled": "#/components/schemas/RunCancelledEvent",
+            "run.completed": "#/components/schemas/RunCompletedEvent",
+            "run.failed": "#/components/schemas/RunFailedEvent",
+            "run.started": "#/components/schemas/RunStartedEvent",
+            "usage.updated": "#/components/schemas/UsageUpdatedEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunStartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MessageDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/UsageUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunCompletedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunCancelledEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunFailedEvent"
+          }
+        ],
+        "title": "RunEventUnion"
+      },
+      "RunFailedData": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A safe, stable failure code.",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalMessage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Partial text received so far, persisted as `incomplete`."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RunFailedData",
+        "type": "object"
+      },
+      "RunFailedEvent": {
+        "additionalProperties": false,
+        "description": "Terminal: the run failed; emitted after its commit.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunFailedData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "run.failed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "RunFailedEvent",
+        "type": "object"
+      },
+      "RunStartedData": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/RunDecision"
+          },
+          "model_key": {
+            "description": "The model that actually runs.",
+            "title": "Model Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_key",
+          "decision"
+        ],
+        "title": "RunStartedData",
+        "type": "object"
+      },
+      "RunStartedEvent": {
+        "additionalProperties": false,
+        "description": "First event of every stream.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunStartedData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "run.started",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "RunStartedEvent",
         "type": "object"
       },
       "RunSummary": {
@@ -407,6 +968,71 @@
           "finished_at"
         ],
         "title": "RunSummary",
+        "type": "object"
+      },
+      "UsageUpdatedData": {
+        "additionalProperties": false,
+        "properties": {
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "provisional": {
+            "const": true,
+            "description": "Usage seen so far; final figures come with the terminal event.",
+            "title": "Provisional",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "provisional"
+        ],
+        "title": "UsageUpdatedData",
+        "type": "object"
+      },
+      "UsageUpdatedEvent": {
+        "additionalProperties": false,
+        "description": "Optional cumulative usage observed mid-stream (provisional).",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageUpdatedData"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sequence": {
+            "description": "Starts at 1 and increases by 1 within a stream.",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "type": {
+            "const": "usage.updated",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "sequence",
+          "timestamp",
+          "type",
+          "data"
+        ],
+        "title": "UsageUpdatedEvent",
         "type": "object"
       }
     },
@@ -780,6 +1406,126 @@
           }
         ],
         "summary": "Get Own Conversation",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/runs": {
+      "post": {
+        "description": "Submit a message and stream the run's events.\n\nAdmission (ownership, idempotency, quotas, budget, routing, provider\navailability; transaction 1) completes before the response starts, so every\nrefusal is a JSON error with its own status. After that the response is\n``text/event-stream`` and owns the run until it is terminal.",
+        "operationId": "create_run_api_v1_conversations__conversation_id__runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEventUnion"
+                }
+              }
+            },
+            "description": "A stream of server-sent events: `run.started`, zero or more `message.delta` and `usage.updated` (provisional), then at most one of `run.completed`, `run.cancelled` or `run.failed`, each emitted only after its state is committed. Each server-sent event has `event` = the envelope's `type` and `data` = its JSON (`RunEventUnion`). Delivery is best effort: the persisted run is authoritative."
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "No such conversation for the caller."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "`run_exists` (with `run_id`), `run_in_progress`, `run_limit_reached` or `conversation_changed`."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "`message_too_large` or `request_too_large`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "`invalid_request` (field locations only), `idempotency_key_reused` or a routing refusal."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "`quota_exceeded` or `budget_exceeded`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the exceeded window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is unavailable, or `provider_not_configured`."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Create Run",
         "tags": [
           "conversations"
         ]

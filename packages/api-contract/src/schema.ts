@@ -88,6 +88,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversation_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Run
+         * @description Submit a message and stream the run's events.
+         *
+         *     Admission (ownership, idempotency, quotas, budget, routing, provider
+         *     availability; transaction 1) completes before the response starts, so every
+         *     refusal is a JSON error with its own status. After that the response is
+         *     ``text/event-stream`` and owns the run until it is terminal.
+         */
+        post: operations["create_run_api_v1_conversations__conversation_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -132,6 +157,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AutomaticSelectionIn
+         * @description Let the server's router choose under a named policy.
+         */
+        AutomaticSelectionIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "automatic";
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "rule.cost_first" | "rule.balanced" | "budget.aware";
+        };
         /**
          * ChatError
          * @description One chat API error: a stable code and a fixed, safe message.
@@ -242,6 +283,50 @@ export interface components {
             expires_at: string;
         };
         /**
+         * FinalMessage
+         * @description The persisted assistant message.
+         */
+        FinalMessage: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Position */
+            position: number;
+            /**
+             * Role
+             * @constant
+             */
+            role: "assistant";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "incomplete";
+        };
+        /**
+         * FinalUsage
+         * @description Usage of the final attempt as the provider reported it.
+         */
+        FinalUsage: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+        };
+        /**
          * HealthResponse
          * @description Response body of ``GET /health``.
          */
@@ -251,6 +336,51 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * ManualSelectionIn
+         * @description Run exactly this model, or be refused (never another model).
+         */
+        ManualSelectionIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "manual";
+            /** Model Key */
+            model_key: string;
+        };
+        /** MessageDeltaData */
+        MessageDeltaData: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * MessageDeltaEvent
+         * @description Provisional text; only the persisted message is the record.
+         */
+        MessageDeltaEvent: {
+            data: components["schemas"]["MessageDeltaData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "message.delta";
         };
         /** MessageView */
         MessageView: {
@@ -283,6 +413,191 @@ export interface components {
              * @enum {string}
              */
             status: "complete" | "incomplete";
+        };
+        /** RunCancelledData */
+        RunCancelledData: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "cancel_requested" | "client_disconnected";
+            /** @description Partial text received so far, persisted as `incomplete`. */
+            message: components["schemas"]["FinalMessage"] | null;
+        };
+        /**
+         * RunCancelledEvent
+         * @description Terminal: the run was cancelled; emitted after its commit.
+         */
+        RunCancelledEvent: {
+            data: components["schemas"]["RunCancelledData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.cancelled";
+        };
+        /** RunCompletedData */
+        RunCompletedData: {
+            message: components["schemas"]["FinalMessage"];
+            usage: components["schemas"]["FinalUsage"] | null;
+        };
+        /**
+         * RunCompletedEvent
+         * @description Terminal: the run completed; emitted after its commit.
+         */
+        RunCompletedEvent: {
+            data: components["schemas"]["RunCompletedData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.completed";
+        };
+        /**
+         * RunCreateRequest
+         * @description A run submission. R9: no routing decision, snapshot, reason, estimate,
+         *     version, owner or other server data is accepted (unknown fields are refused
+         *     at every level).
+         */
+        RunCreateRequest: {
+            /**
+             * Client Request Id
+             * Format: uuid
+             */
+            client_request_id: string;
+            /**
+             * Message
+             * @description The user message; its UTF-8 size is limited per principal kind.
+             */
+            message: string;
+            /** Selection */
+            selection: components["schemas"]["ManualSelectionIn"] | components["schemas"]["AutomaticSelectionIn"];
+        };
+        /**
+         * RunDecision
+         * @description How the model was chosen (never budget or routing internals).
+         */
+        RunDecision: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "manual" | "automatic";
+            /** Policy */
+            policy: string | null;
+            /** Reason */
+            reason: string;
+            /** Requested Model Key */
+            requested_model_key: string | null;
+        };
+        /**
+         * RunEventUnion
+         * @description Any event of a run stream: the JSON `data` of each server-sent event, its
+         *     `event` name being the envelope's `type`.
+         */
+        RunEventUnion: components["schemas"]["RunStartedEvent"] | components["schemas"]["MessageDeltaEvent"] | components["schemas"]["UsageUpdatedEvent"] | components["schemas"]["RunCompletedEvent"] | components["schemas"]["RunCancelledEvent"] | components["schemas"]["RunFailedEvent"];
+        /** RunFailedData */
+        RunFailedData: {
+            /**
+             * Code
+             * @description A safe, stable failure code.
+             */
+            code: string;
+            /** @description Partial text received so far, persisted as `incomplete`. */
+            message: components["schemas"]["FinalMessage"] | null;
+        };
+        /**
+         * RunFailedEvent
+         * @description Terminal: the run failed; emitted after its commit.
+         */
+        RunFailedEvent: {
+            data: components["schemas"]["RunFailedData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.failed";
+        };
+        /** RunStartedData */
+        RunStartedData: {
+            decision: components["schemas"]["RunDecision"];
+            /**
+             * Model Key
+             * @description The model that actually runs.
+             */
+            model_key: string;
+        };
+        /**
+         * RunStartedEvent
+         * @description First event of every stream.
+         */
+        RunStartedEvent: {
+            data: components["schemas"]["RunStartedData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "run.started";
         };
         /**
          * RunSummary
@@ -321,6 +636,46 @@ export interface components {
             status: "admitted" | "streaming" | "completed" | "cancelled" | "failed";
             /** Terminal Code */
             terminal_code: string | null;
+        };
+        /** UsageUpdatedData */
+        UsageUpdatedData: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Provisional
+             * @description Usage seen so far; final figures come with the terminal event.
+             * @constant
+             */
+            provisional: true;
+        };
+        /**
+         * UsageUpdatedEvent
+         * @description Optional cumulative usage observed mid-stream (provisional).
+         */
+        UsageUpdatedEvent: {
+            data: components["schemas"]["UsageUpdatedData"];
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sequence
+             * @description Starts at 1 and increases by 1 within a stream.
+             */
+            sequence: number;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "usage.updated";
         };
     };
     responses: never;
@@ -586,6 +941,100 @@ export interface operations {
                 content?: never;
             };
             /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_run_api_v1_conversations__conversation_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description A stream of server-sent events: `run.started`, zero or more `message.delta` and `usage.updated` (provisional), then at most one of `run.completed`, `run.cancelled` or `run.failed`, each emitted only after its state is committed. Each server-sent event has `event` = the envelope's `type` and `data` = its JSON (`RunEventUnion`). Delivery is best effort: the persisted run is authoritative. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["RunEventUnion"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation for the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description `run_exists` (with `run_id`), `run_in_progress`, `run_limit_reached` or `conversation_changed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description `message_too_large` or `request_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description `invalid_request` (field locations only), `idempotency_key_reused` or a routing refusal. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description `quota_exceeded` or `budget_exceeded`. */
+            429: {
+                headers: {
+                    /** @description Whole seconds until the exceeded window ends. */
+                    "Retry-After": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is unavailable, or `provider_not_configured`. */
             503: {
                 headers: {
                     [name: string]: unknown;

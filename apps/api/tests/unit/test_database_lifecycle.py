@@ -4,6 +4,7 @@ No database is needed: the engine connects lazily and these tests never execute 
 statement. The configured URL points at a loopback port nothing listens on.
 """
 
+import asyncio
 import socket
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
@@ -27,11 +28,12 @@ from app.infrastructure.database import (
     get_database,
 )
 from app.main_api import create_app
+from app.modules.conversations import CHAT_RUNTIME_STATE_ATTRIBUTE, ChatRuntime
 from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 
-# Every API path (Tasks 1.2.3, 2.3.3, Block 2.5 and Task 3.8.1).
+# Every API path (Tasks 1.2.3, 2.3.3, Block 2.5 and Tasks 3.8.1, 3.8.3).
 API_PATHS = {
     "/health",
     "/api/v1/me",
@@ -39,6 +41,7 @@ API_PATHS = {
     "/api/v1/auth/demo-sessions/current",
     "/api/v1/conversations",
     "/api/v1/conversations/{conversation_id}",
+    "/api/v1/conversations/{conversation_id}/runs",
 }
 
 
@@ -157,6 +160,28 @@ async def test_lifespan_creates_and_disposes_the_database(
 
     assert disposed == [database]
     assert _state_database(application) is None
+
+
+@pytest.mark.asyncio
+async def test_lifespan_owns_the_chat_runtime_and_starts_no_background_work() -> None:
+    application = create_app(_settings())
+    before = set(asyncio.all_tasks())
+
+    async with _lifespan(application):
+        runtime = getattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None)
+        assert isinstance(runtime, ChatRuntime)
+        # Startup connects to nothing and starts no task (D14: no background
+        # platform); executions live and die inside the requests that start them.
+        database = _state_database(application)
+        assert database is not None
+        assert _pool(database).checkedout() == 0
+        assert _pool(database).checkedin() == 0
+        assert set(asyncio.all_tasks()) - before == set()
+
+    assert getattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None) is None
+    async with _lifespan(application):
+        again = getattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE)
+        assert again is not runtime  # a restart builds a new one
 
 
 @pytest.mark.asyncio

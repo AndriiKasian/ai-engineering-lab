@@ -28,6 +28,7 @@ safe codes, HTTP status, request IDs and ``Retry-After``.
 
 import logging
 from collections.abc import AsyncIterator, Iterable
+from contextlib import AsyncExitStack
 from dataclasses import replace
 from typing import Any, Final, cast
 
@@ -363,6 +364,27 @@ class _StreamState:
                 error_code=_error_code_for(getattr(event, "code", None), None),
             )
         return None
+
+
+def open_openai_adapter(
+    api_key: SecretStr | None,
+    stack: AsyncExitStack,
+    *,
+    connect_timeout_seconds: float,
+) -> "OpenAIAdapter | None":
+    """The adapter for a configured key, whose client ``stack`` closes (lifecycle).
+
+    Without a key nothing is constructed and ``None`` is returned. The client is
+    registered on ``stack`` the moment it exists, so the caller's ``stack`` closes
+    it on shutdown and on a later startup failure. No request is sent here.
+    """
+    if api_key is None:
+        return None
+    client = create_openai_client(
+        api_key, connect_timeout_seconds=connect_timeout_seconds
+    )
+    stack.push_async_callback(client.close)
+    return OpenAIAdapter(client)
 
 
 class OpenAIAdapter:

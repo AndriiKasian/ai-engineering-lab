@@ -3,9 +3,9 @@
 Task 3.8.1 serves the conversation endpoints. Task 3.8.2 adds the run request
 contract (``RunCreateRequest``; R9: a client sends only a key, the message and
 a selection), the request-body limit for chat paths (``ChatRequestBodyLimit``,
-before JSON parsing) and the mapping of admission refusals to HTTP; the run
-route itself is registered with streaming in Task 3.8.3, so no endpoint admits
-a run that nothing executes.
+before JSON parsing) and the mapping of admission refusals to HTTP. Task 3.8.3
+registers the run route: admission completes before any response header, then
+the run's events stream as ``text/event-stream`` (``streaming.py``).
 
 - ``POST /api/v1/conversations``: create a conversation (``201``). Creation
   consumes one unit of the caller's conversation quota (Identity's quota
@@ -15,6 +15,8 @@ a run that nothing executes.
 - ``GET /api/v1/conversations/{id}``: one conversation with a bounded page of
   its messages (``limit`` 1-100, ``before`` a message position) and summaries of
   the runs those messages belong to.
+- ``POST /api/v1/conversations/{id}/runs``: submit a message and stream the run
+  (ADR-0009 D14). Every refusal is a normal JSON error before the stream starts.
 
 Private users and demo visitors use the same paths (``CurrentChatPrincipal``).
 Every lookup is scoped to the server-side principal; another owner's
@@ -62,6 +64,11 @@ from app.modules.conversations.runs import (
     RunAdmissionRefusedError,
     RunSubmission,
 )
+from app.modules.conversations.streaming import (
+    ChatRuntime,
+    RunEventResponse,
+    RunEventUnion,
+)
 from app.modules.identity import (
     CurrentChatPrincipal,
     DemoPrincipal,
@@ -76,6 +83,7 @@ from app.modules.identity import (
     record_quota_rejection,
 )
 
+CHAT_RUNTIME_STATE_ATTRIBUTE: Final = "chat_runtime"
 API_PREFIX: Final = "/api/v1"
 CHAT_PATH_PREFIXES: Final = (f"{API_PREFIX}/conversations", f"{API_PREFIX}/chat/")
 CONVERSATION_QUOTA_ACTION: Final = "conversation_create"
@@ -581,6 +589,84 @@ async def get_own_conversation(
     )
 
 
+RUN_PATH: Final = f"{API_PREFIX}/conversations/{{conversation_id}}/runs"
+
+
+def publish_run_event_schema(application: FastAPI) -> None:
+    """Publish the run events as ``text/event-stream`` in OpenAPI 3.1.
+
+    FastAPI describes a non-JSON response as a string body, which would contradict
+    the typed events. ``itemSchema`` is an OpenAPI 3.2 construct and this document
+    is 3.1, so the media type carries the named union ``RunEventUnion`` (the
+    JSON of one event, discriminated by ``type``) as its schema: each server-sent
+    event's ``event`` is the envelope's ``type`` and its ``data`` is that JSON.
+    The event models stay ordinary components, so generated clients type them.
+    """
+    build = application.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = build()
+        content = schema["paths"][RUN_PATH]["post"]["responses"]["200"]["content"]
+        content.clear()
+        content["text/event-stream"] = {
+            "schema": {"$ref": "#/components/schemas/RunEventUnion"}
+        }
+        return schema
+
+    application.openapi = openapi  # type: ignore[method-assign]
+
+
+def get_chat_runtime(request: Request) -> ChatRuntime:
+    """The running application's chat services (set by the lifespan)."""
+    runtime = getattr(request.app.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None)
+    if not isinstance(runtime, ChatRuntime):
+        raise RuntimeError(
+            "the chat runtime is not available; the lifespan is not running"
+        )
+    return runtime
+
+
+def _json_error(description: str, **headers: str) -> dict[str, Any]:
+    """An error response of the run route, whose default media type is SSE."""
+    doc: dict[str, Any] = {
+        "description": description,
+        "content": {
+            "application/json": {
+                "schema": {"$ref": "#/components/schemas/ChatErrorResponse"}
+            }
+        },
+    }
+    if headers:
+        doc["headers"] = {
+            name: {"description": text, "required": True, "schema": {"type": "string"}}
+            for name, text in headers.items()
+        }
+    return doc
+
+
+async def create_run(
+    request: Request,
+    conversation_id: uuid.UUID,
+    body: RunCreateRequest,
+    principal: CurrentChatPrincipal,
+) -> RunEventResponse:
+    """Submit a message and stream the run's events.
+
+    Admission (ownership, idempotency, quotas, budget, routing, provider
+    availability; transaction 1) completes before the response starts, so every
+    refusal is a JSON error with its own status. After that the response is
+    ``text/event-stream`` and owns the run until it is terminal.
+    """
+    runtime = get_chat_runtime(request)
+    try:
+        admitted = await runtime.admission.admit(
+            principal, conversation_id, body.to_submission()
+        )
+    except RunAdmissionRefusedError as refused:
+        raise refusal_error(refused) from None
+    return runtime.streamer.response(principal, admitted)
+
+
 def conversation_quota_policies(
     *,
     private_per_hour: int,
@@ -645,6 +731,48 @@ def create_conversations_router(
         responses={
             **_AUTH_RESPONSES,
             404: _error_doc("No such conversation for the caller."),
+        },
+    )
+    router.add_api_route(
+        "/conversations/{conversation_id}/runs",
+        create_run,
+        methods=["POST"],
+        status_code=status.HTTP_200_OK,
+        response_class=RunEventResponse,
+        responses={
+            200: {
+                "model": RunEventUnion,
+                "description": (
+                    "A stream of server-sent events: `run.started`, zero or more "
+                    "`message.delta` and `usage.updated` (provisional), then at "
+                    "most one of `run.completed`, `run.cancelled` or `run.failed`, "
+                    "each emitted only after its state is committed. Each server-"
+                    "sent event has `event` = the envelope's `type` and `data` = "
+                    "its JSON (`RunEventUnion`). Delivery is best effort: the "
+                    "persisted run is authoritative."
+                ),
+            },
+            401: _AUTH_RESPONSES[401],
+            404: _json_error("No such conversation for the caller."),
+            409: _json_error(
+                "`run_exists` (with `run_id`), `run_in_progress`, "
+                "`run_limit_reached` or `conversation_changed`."
+            ),
+            413: _json_error("`message_too_large` or `request_too_large`."),
+            422: _json_error(
+                "`invalid_request` (field locations only), "
+                "`idempotency_key_reused` or a routing refusal."
+            ),
+            429: _json_error(
+                "`quota_exceeded` or `budget_exceeded`.",
+                **{"Retry-After": "Whole seconds until the exceeded window ends."},
+            ),
+            500: _AUTH_RESPONSES[500],
+            503: {
+                "description": (
+                    "Authentication is unavailable, or `provider_not_configured`."
+                )
+            },
         },
     )
     return router

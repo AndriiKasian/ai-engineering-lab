@@ -42,6 +42,15 @@ Lifecycle of one logical run:
 Cancellation or closing the event stream finalizes the attempt in a shielded
 step as possibly executed, with any observed usage as partial: closing the
 provider stream is never taken as proof that execution or billing stopped.
+
+Run binding (Block 3.8, Task 3.8.3): when ``execute`` is given a ``RunBinding``,
+the last attempt's transaction 2 also carries the run: the conditional terminal
+transition (``completed``, ``cancelled`` or ``failed``) and the assistant
+message (``complete``, or ``incomplete`` partial text), committed together with
+the attempt, the usage record and the settlement. The run's terminal state is
+persisted before anything is emitted; a finalization that loses the
+conditional transition still settles idempotently but writes no message. The
+claim moves the run to ``streaming`` in its own transaction.
 ``recover_stale`` releases never-claimed attempts past their deadline (no
 provider request can have been made) and settles claimed attempts abandoned
 past their deadline plus a grace period as estimated, at the full reservation.
@@ -53,7 +62,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final, TypeGuard
+from typing import Final, Literal, TypeGuard
 
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -114,7 +123,18 @@ from app.modules.conversations.infrastructure.attempts import (
     insert_attempt,
     recover_executing,
 )
-from app.modules.conversations.infrastructure.models import MAX_ATTEMPTS_PER_RUN
+from app.modules.conversations.infrastructure.models import (
+    MAX_ATTEMPTS_PER_RUN,
+    MAX_MESSAGE_BYTES,
+)
+from app.modules.conversations.infrastructure.runs import (
+    attempt_state,
+    claim_attempt_for_run,
+    finish_run,
+    finish_unclaimed,
+    insert_assistant_message,
+    mark_streaming,
+)
 from app.modules.identity import (
     BudgetExceededError,
     BudgetLimits,
@@ -278,6 +298,129 @@ class ExecutionFinished:
 
 
 ExecutionEvent = ProviderAccepted | TextDelta | UsageObserved | ExecutionFinished
+
+RunStatus = Literal["completed", "cancelled", "failed"]
+# Longest partial text kept, in characters: four UTF-8 bytes each stay within a
+# stored message's byte limit.
+MAX_PARTIAL_CHARACTERS: Final = MAX_MESSAGE_BYTES // 4
+
+
+@dataclass(frozen=True, slots=True)
+class RunAbort:
+    """Why the stream layer stops a run; set before it cancels the execution."""
+
+    status: Literal["cancelled", "failed"]
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class StoredMessage:
+    """The persisted assistant message of a run."""
+
+    id: uuid.UUID
+    position: int
+    status: Literal["complete", "incomplete"]
+    content: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FinalizedRun:
+    """The committed terminal state of a run (what the stream may announce)."""
+
+    status: RunStatus
+    terminal_code: str | None
+    message: StoredMessage | None
+    usage: TokenUsage | None
+    # False: another writer (recovery) had already made the run terminal; this
+    # finalizer only settled idempotently and wrote no message.
+    won: bool
+
+
+class RunBinding:
+    """Ties one execution to its chat run (Block 3.8).
+
+    ``abort`` is set by the stream layer before it cancels the execution;
+    ``finalized`` is set by the executor after the finalization commits;
+    ``pending`` is the finalization in flight, which the stream layer awaits so
+    that nothing outlives the request.
+    """
+
+    __slots__ = (
+        "abort",
+        "assistant_position",
+        "conversation_id",
+        "finalized",
+        "pending",
+        "run_id",
+    )
+
+    def __init__(
+        self,
+        run_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        assistant_position: int,
+    ) -> None:
+        self.run_id = run_id
+        self.conversation_id = conversation_id
+        self.assistant_position = assistant_position
+        self.abort: RunAbort | None = None
+        self.finalized: FinalizedRun | None = None
+        self.pending: asyncio.Future[None] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Terminal:
+    status: RunStatus
+    code: str | None
+    text: str
+    message_status: Literal["complete", "incomplete"]
+
+
+def _bounded(text: str) -> str:
+    encoded = text.encode()
+    if len(encoded) <= MAX_MESSAGE_BYTES:
+        return text
+    return encoded[:MAX_MESSAGE_BYTES].decode(errors="ignore")
+
+
+def run_terminal(
+    outcome: AttemptOutcome,
+    label: str,
+    partial: str,
+    abort: RunAbort | None,
+    refusal_code: str | None = None,
+) -> _Terminal:
+    """The run's terminal state for an attempt's end (pure; ADR-0009 D14).
+
+    A completed outcome wins over a concurrent abort: the conditional
+    transition decides races, and the provider's complete answer is the record.
+    Cancelled and failed runs keep the partial text, labelled ``incomplete``.
+    """
+    partial = _bounded(partial)
+    if label == "refused":
+        return _Terminal("failed", refusal_code or "gateway_refused", "", "incomplete")
+    if label in ("cancelled", "interrupted"):
+        if abort is not None:
+            return _Terminal(abort.status, abort.code, partial, "incomplete")
+        if label == "cancelled":
+            return _Terminal("cancelled", "client_disconnected", partial, "incomplete")
+        return _Terminal("failed", "interrupted", partial, "incomplete")
+    if outcome.status is OutcomeStatus.COMPLETED:
+        text = outcome.text
+        if outcome.refusal is not None:
+            return _Terminal("failed", "model_refused", partial, "incomplete")
+        if not text:
+            return _Terminal("failed", "empty_response", "", "incomplete")
+        if len(text.encode()) > MAX_MESSAGE_BYTES:
+            return _Terminal("failed", "output_too_large", partial, "incomplete")
+        return _Terminal("completed", None, text, "complete")
+    code = (
+        outcome.error_code.value
+        if outcome.error_code is not None
+        else "incomplete_output"
+    )
+    return _Terminal("failed", code, partial, "incomplete")
 
 
 @dataclass(frozen=True, slots=True)
@@ -684,17 +827,221 @@ class ChatExecutor:
         await self._write_attempt(principal, attempt, consume_quota=False)
         return attempt
 
+    async def _admit_retry_bound(
+        self,
+        principal: Principal,
+        previous: AdmittedAttempt,
+        request: LLMRequest,
+        binding: RunBinding,
+        failure_code: str,
+    ) -> AdmittedAttempt | None:
+        """Admit the next attempt of a bound run, or close the run.
+
+        A retry that cannot be admitted (refused, over budget, a database
+        failure) or that is cancelled mid-write ends the run ``failed`` (the
+        refusal's code, else the previous attempt's) or ``cancelled``, from the
+        already persisted state: the previous attempt was settled by its own
+        transaction and is not settled again. None means the run is closed.
+        """
+        try:
+            attempt = self._plan(
+                principal,
+                previous.routing,
+                request,
+                run_id=previous.run_id,
+                attempt_number=previous.attempt_number + 1,
+                deadline_at=previous.deadline_at,
+            )
+        except AdmissionRefusedError as refused:
+            await self._close_unadmitted(binding, refused.code)
+            return None
+        write = asyncio.ensure_future(
+            self._write_attempt(principal, attempt, consume_quota=False)
+        )
+        try:
+            await asyncio.shield(write)
+        except BudgetExceededError:
+            await self._close_unadmitted(binding, "budget_exceeded")
+            return None
+        except QuotaExceededError:
+            await self._close_unadmitted(binding, "quota_exceeded")
+            return None
+        except asyncio.CancelledError:
+            await asyncio.wait({write})
+            if not write.cancelled():
+                write.exception()
+            await self._resolve_unsent(attempt, request, binding, None, uncertain=True)
+            raise
+        except DBAPIError:
+            # The commit may or may not have happened: the durable state decides.
+            await self._resolve_unsent(
+                attempt,
+                request,
+                binding,
+                RunAbort("failed", failure_code),
+                uncertain=True,
+            )
+            return None
+        return attempt
+
+    async def _close_unadmitted(self, binding: RunBinding, code: str) -> None:
+        if binding.abort is None:
+            binding.abort = RunAbort("failed", code)
+        await self._finish_run_only(binding)
+
     # --- execution ------------------------------------------------------------
 
-    async def _claim(self, attempt: AdmittedAttempt) -> datetime:
+    async def _claim(
+        self, attempt: AdmittedAttempt, binding: RunBinding | None = None
+    ) -> datetime:
         async with self._sessions() as session, session.begin():
-            claimed_at = await claim_attempt(session, attempt.attempt_id)
+            if binding is None:
+                claimed_at = await claim_attempt(session, attempt.attempt_id)
+            else:
+                # The run row is locked first and must still be active; the
+                # attempt must be the run's own (lock order of transaction 2).
+                claimed_at = await claim_attempt_for_run(
+                    session, binding.run_id, attempt.attempt_id
+                )
+                if claimed_at is not None:
+                    # The run starts streaming with its first claim (D14).
+                    await mark_streaming(session, binding.run_id)
         if claimed_at is None:
             raise AttemptNotClaimableError("attempt is not claimable")
         return claimed_at
 
+    async def _claim_guarded(
+        self, attempt: AdmittedAttempt, request: LLMRequest, binding: RunBinding
+    ) -> datetime:
+        """Claim so that nothing is left open if the claim does not complete.
+
+        The claim runs as its own task, shielded: a cancellation, or a database
+        error whose commit is unknown, leaves its outcome to the durable state,
+        which ``_resolve_unsent`` reads. A claim that is refused (past its
+        deadline, a terminal run) closes the never-claimed attempt and the run.
+        """
+        claim = asyncio.ensure_future(self._claim(attempt, binding))
+        try:
+            return await asyncio.shield(claim)
+        except AttemptNotClaimableError:
+            await self._resolve_unsent(
+                attempt,
+                request,
+                binding,
+                RunAbort("failed", "deadline_exceeded"),
+                uncertain=False,
+            )
+            raise
+        except BaseException as interruption:
+            # Cancelled or failed: the claim may have committed. It is never
+            # sent from here, so the durable state decides what to close.
+            await asyncio.wait({claim})
+            if not claim.cancelled():
+                claim.exception()  # retrieved: reported through the resolution
+            cancelled = isinstance(interruption, asyncio.CancelledError)
+            await self._resolve_unsent(
+                attempt,
+                request,
+                binding,
+                None if cancelled else RunAbort("failed", "interrupted"),
+                uncertain=True,
+            )
+            raise
+
+    async def _resolve_unsent(
+        self,
+        attempt: AdmittedAttempt,
+        request: LLMRequest,
+        binding: RunBinding,
+        abort: RunAbort | None,
+        *,
+        uncertain: bool,
+    ) -> None:
+        """Close a run whose attempt never reached the provider, from durable state.
+
+        ``authorized``: never claimed, so no request can have been made; closed
+        at any time, also past its deadline, and its reservation is released.
+        ``executing``: only this process claims, and it did not send; when the
+        claim's outcome was ``uncertain`` it is finalized as not sent (a claim
+        that is not ours is left alone). ``finished``: settled elsewhere; only
+        the run is closed. No row: the write was rolled back; only the run is
+        closed. Every transition is conditional, so nothing is settled twice.
+        """
+        if abort is not None and binding.abort is None:
+            binding.abort = abort
+        state = await self._attempt_state(attempt.attempt_id)
+        if state in (None, "finished"):
+            await self._finish_run_only(binding)
+        elif state == "authorized" or uncertain:
+            grant = self._grant(attempt, request, self._clock())
+            await self._finalize(
+                attempt,
+                grant,
+                _not_sent(),
+                "cancelled",
+                binding=binding,
+                unclaimed=state == "authorized",
+            )
+
+    async def _attempt_state(self, attempt_id: uuid.UUID) -> str | None:
+        async with self._sessions() as session:
+            return await attempt_state(session, attempt_id)
+
+    async def _finish_run_only(self, binding: RunBinding) -> None:
+        """Make the run terminal from already persisted attempt state.
+
+        No attempt, usage or settlement is written: the attempts were finalized
+        by their own transactions (or never existed).
+        """
+        terminal = run_terminal(_not_sent(), "cancelled", "", binding.abort)
+        task: asyncio.Future[None] = asyncio.ensure_future(
+            _retry_once(lambda: self._close_run(binding, terminal))
+        )
+        binding.pending = task
+        await asyncio.shield(task)
+
+    async def _close_run(self, binding: RunBinding, terminal: _Terminal) -> None:
+        async with self._sessions() as session, session.begin():
+            won = await finish_run(
+                session,
+                binding.run_id,
+                status=terminal.status,
+                terminal_code=terminal.code,
+            )
+        binding.finalized = FinalizedRun(
+            status=terminal.status,
+            terminal_code=terminal.code,
+            message=None,
+            usage=None,
+            won=won,
+        )
+
+    async def abandon(
+        self,
+        principal: Principal,
+        attempt: AdmittedAttempt,
+        request: LLMRequest,
+        binding: RunBinding,
+    ) -> None:
+        """Close a run whose execution never began, without a provider request.
+
+        For a stream that ends before its first iteration (the client is gone,
+        or the task is cancelled before the generator starts). No claim is
+        needed and none is attempted: the durable state decides (see
+        ``_resolve_unsent``), the reservation is released and the run is
+        persisted ``cancelled`` (``binding.abort`` or ``client_disconnected``).
+        """
+        if _kind(principal) != (attempt.principal_kind, attempt.principal_id):
+            raise AdmissionRefusedError("principal_mismatch")
+        await self._resolve_unsent(attempt, request, binding, None, uncertain=False)
+
     async def execute(
-        self, principal: Principal, attempt: AdmittedAttempt, request: LLMRequest
+        self,
+        principal: Principal,
+        attempt: AdmittedAttempt,
+        request: LLMRequest,
+        *,
+        binding: RunBinding | None = None,
     ) -> AsyncGenerator[ExecutionEvent]:
         """Claim and execute ``attempt``, retrying only established non-execution.
 
@@ -703,21 +1050,37 @@ class ChatExecutor:
         grant is refused (``GatewayRefusalError``; the claimed attempt is
         released) or the consumer cancels or closes the stream (finalized as
         possibly executed, then re-raised).
+
+        With a ``binding`` the final attempt's transaction 2 also persists the
+        run's terminal state and assistant message (see the module docs); the
+        caller reads ``binding.finalized`` after the commit.
         """
         if _kind(principal) != (attempt.principal_kind, attempt.principal_id):
             raise AdmissionRefusedError("principal_mismatch")
         current = attempt
         while True:
-            claimed_at = await self._claim(current)
+            if binding is None:
+                claimed_at = await self._claim(current)
+            else:
+                claimed_at = await self._claim_guarded(current, request, binding)
             grant = self._grant(current, request, claimed_at)
             try:
                 stream = self._gateway.stream(grant, request)
-            except GatewayRefusalError:
-                await self._finalize(current, grant, _not_sent(), "refused")
+            except GatewayRefusalError as refusal:
+                await self._finalize(
+                    current,
+                    grant,
+                    _not_sent(),
+                    "refused",
+                    binding=binding,
+                    refusal_code=refusal.code.value,
+                )
                 raise
             outcome: AttemptOutcome | None = None
             observed: TokenUsage | None = None
             delivered = False
+            partial: list[str] = []
+            partial_size = 0
             try:
                 async with aclosing(stream) as events:
                     async for event in events:
@@ -728,6 +1091,11 @@ class ChatExecutor:
                             observed = event.usage
                         elif isinstance(event, TextDelta):
                             delivered = True
+                            # Bounded even when one delta exceeds what is left.
+                            room = MAX_PARTIAL_CHARACTERS - partial_size
+                            if room > 0:
+                                partial.append(event.text[:room])
+                                partial_size += min(len(event.text), room)
                         yield event
             except BaseException as interruption:
                 label = (
@@ -735,24 +1103,57 @@ class ChatExecutor:
                     if isinstance(interruption, asyncio.CancelledError | GeneratorExit)
                     else "interrupted"
                 )
-                await asyncio.shield(
-                    self._finalize(
-                        current, grant, outcome or _interrupted(observed), label
-                    )
+                await self._finalize(
+                    current,
+                    grant,
+                    outcome or _interrupted(observed),
+                    label,
+                    binding=binding,
+                    partial="".join(partial),
                 )
                 raise
             # The gateway guarantees a terminal outcome; fail closed anyway.
             outcome = outcome or _interrupted(observed)
-            cost = await asyncio.shield(
-                self._finalize(current, grant, outcome, outcome.status.value)
-            )
-            if (
+            cost = account_attempt(self._registry, grant, outcome)
+            retrying = (
                 cost.cost_basis is CostBasis.NOT_EXECUTED
                 and outcome.error_code is ProviderErrorCode.CONNECTION_FAILED
                 and not delivered
                 and current.attempt_number < self._max_attempts
-            ):
-                current = await self._admit_retry(principal, current, request)
+            )
+            # A retry keeps the run open: only the last attempt closes it.
+            try:
+                await self._finalize_cost(
+                    current,
+                    cost,
+                    outcome,
+                    outcome.status.value,
+                    binding=binding,
+                    partial="".join(partial),
+                    close_run=not retrying,
+                )
+            except asyncio.CancelledError:
+                if retrying and binding is not None:
+                    # Cancelled between attempts: the attempt's own transaction
+                    # still completes; the run is closed from that state.
+                    if binding.pending is not None:
+                        await asyncio.wait({binding.pending})
+                    await self._finish_run_only(binding)
+                raise
+            if retrying:
+                if binding is None:
+                    current = await self._admit_retry(principal, current, request)
+                    continue
+                next_attempt = await self._admit_retry_bound(
+                    principal,
+                    current,
+                    request,
+                    binding,
+                    outcome.error_code.value if outcome.error_code else "interrupted",
+                )
+                if next_attempt is None:
+                    return  # the run was closed from persisted state
+                current = next_attempt
                 continue
             yield ExecutionFinished(
                 outcome=outcome,
@@ -770,22 +1171,114 @@ class ChatExecutor:
         grant: ExecutionGrant,
         outcome: AttemptOutcome,
         label: str,
+        *,
+        binding: RunBinding | None = None,
+        partial: str = "",
+        refusal_code: str | None = None,
+        unclaimed: bool = False,
     ) -> AttemptCostRecord:
         """Transaction 2: finish, record usage, settle; retried once (D9)."""
         cost = account_attempt(self._registry, grant, outcome)
-        await _retry_once(lambda: self._finalize_once(attempt, cost, label))
+        await self._finalize_cost(
+            attempt,
+            cost,
+            outcome,
+            label,
+            binding=binding,
+            partial=partial,
+            refusal_code=refusal_code,
+            unclaimed=unclaimed,
+        )
         return cost
 
-    async def _finalize_once(
-        self, attempt: AdmittedAttempt, cost: AttemptCostRecord, label: str
+    async def _finalize_cost(
+        self,
+        attempt: AdmittedAttempt,
+        cost: AttemptCostRecord,
+        outcome: AttemptOutcome,
+        label: str,
+        *,
+        binding: RunBinding | None,
+        partial: str,
+        refusal_code: str | None = None,
+        unclaimed: bool = False,
+        close_run: bool = True,
     ) -> None:
-        async with self._sessions() as session, session.begin():
-            won = await finish_attempt(
-                session,
-                attempt.attempt_id,
-                outcome=label,
-                error_code=cost.error_code.value if cost.error_code else None,
+        """Run transaction 2 to completion even if the caller is cancelled.
+
+        The transaction is shielded, and with a binding it is also registered
+        as ``binding.pending`` so that the stream layer awaits it: nothing
+        outlives the request that started it.
+        """
+        terminal = (
+            run_terminal(outcome, label, partial, binding.abort, refusal_code)
+            if binding is not None and close_run
+            else None
+        )
+        task = asyncio.ensure_future(
+            _retry_once(
+                lambda: self._finalize_once(
+                    attempt, cost, label, binding, terminal, unclaimed
+                )
             )
+        )
+        if binding is not None:
+            binding.pending = task
+        await asyncio.shield(task)
+
+    async def _finalize_once(
+        self,
+        attempt: AdmittedAttempt,
+        cost: AttemptCostRecord,
+        label: str,
+        binding: RunBinding | None = None,
+        terminal: _Terminal | None = None,
+        unclaimed: bool = False,
+    ) -> None:
+        finalized: FinalizedRun | None = None
+        async with self._sessions() as session, session.begin():
+            run_won = False
+            message: StoredMessage | None = None
+            if binding is not None and terminal is not None:
+                # The run row first (lock order), then the attempt.
+                run_won = await finish_run(
+                    session,
+                    binding.run_id,
+                    status=terminal.status,
+                    terminal_code=terminal.code,
+                )
+                if run_won and terminal.text:
+                    message_id, created_at = await insert_assistant_message(
+                        session,
+                        conversation_id=binding.conversation_id,
+                        run_id=binding.run_id,
+                        position=binding.assistant_position,
+                        status=terminal.message_status,
+                        content=terminal.text,
+                    )
+                    message = StoredMessage(
+                        id=message_id,
+                        position=binding.assistant_position,
+                        status=terminal.message_status,
+                        content=terminal.text,
+                        created_at=created_at,
+                    )
+                finalized = FinalizedRun(
+                    status=terminal.status,
+                    terminal_code=terminal.code,
+                    message=message,
+                    usage=cost.usage,
+                    won=run_won,
+                )
+            if unclaimed:
+                won = await finish_unclaimed(session, attempt.attempt_id, outcome=label)
+            else:
+                won = await finish_attempt(
+                    session,
+                    attempt.attempt_id,
+                    outcome=label,
+                    error_code=cost.error_code.value if cost.error_code else None,
+                )
             if won:
                 await record_llm_usage(
                     session, _usage_record(attempt, cost, "finalization", label)
@@ -804,6 +1297,9 @@ class ChatExecutor:
                         session,
                         _usage_record(attempt, cost, "reconciliation", label),
                     )
+        # Only after the commit: the stream announces nothing before it.
+        if binding is not None and finalized is not None:
+            binding.finalized = finalized
 
     # --- recovery -------------------------------------------------------------
 

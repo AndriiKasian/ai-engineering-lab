@@ -12,8 +12,8 @@ provider:
     uv run --locked uvicorn --factory app.main_api:create_app
 """
 
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
@@ -26,11 +26,22 @@ from app.infrastructure.database import (
     database_error_handler,
 )
 from app.infrastructure.database.session import DATABASE_STATE_ATTRIBUTE
+from app.infrastructure.llm.anthropic_adapter import open_anthropic_adapter
+from app.infrastructure.llm.catalog import MODEL_REGISTRY
+from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter
+from app.infrastructure.llm.openai_adapter import open_openai_adapter
+from app.infrastructure.llm.registry import ModelRegistry, Provider
 from app.modules.conversations import (
+    CHAT_RUNTIME_STATE_ATTRIBUTE,
+    ChatExecutor,
+    ChatRuntime,
+    ExecutionPolicy,
     conversation_quota_policies,
+    create_chat_runtime,
     create_conversations_router,
     install_chat_error_handlers,
     install_chat_request_limits,
+    publish_run_event_schema,
 )
 from app.modules.identity import (
     VERIFIER_STATE_ATTRIBUTE,
@@ -40,9 +51,34 @@ from app.modules.identity import (
 )
 
 
+def _build_adapters(
+    settings: Settings, stack: AsyncExitStack
+) -> dict[Provider, ProviderAdapter]:
+    """Adapters for the configured API keys; a missing key constructs nothing.
+
+    Every client constructed is closed by ``stack``, also when a later step of
+    startup fails. Nothing is sent to a provider here.
+    """
+    connect = float(settings.llm_connect_timeout_seconds)
+    adapters: dict[Provider, ProviderAdapter] = {}
+    openai = open_openai_adapter(
+        settings.openai_api_key, stack, connect_timeout_seconds=connect
+    )
+    if openai is not None:
+        adapters[Provider.OPENAI] = openai
+    anthropic = open_anthropic_adapter(
+        settings.anthropic_api_key, stack, connect_timeout_seconds=connect
+    )
+    if anthropic is not None:
+        adapters[Provider.ANTHROPIC] = anthropic
+    return adapters
+
+
 def _create_lifespan(
     settings: Settings,
     key_set_transport: httpx.AsyncBaseTransport | None,
+    llm_adapters: Mapping[Provider, ProviderAdapter] | None,
+    model_registry: ModelRegistry,
 ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Build the lifespan that owns this application's database and identity resources.
 
@@ -59,24 +95,58 @@ def _create_lifespan(
     startup: the identity provider's keys are fetched on the first authenticated
     request, so startup and ``/health`` do not depend on the provider. The client
     is closed on every exit.
+
+    The chat runtime (ADR-0009 D1) is built from the database's session factory,
+    the model registry and the provider adapters, and exists exactly while the
+    lifespan runs; no request is sent at startup. Every run's execution is
+    bounded by the request that started it (``streaming.py``): the lifespan
+    starts no background task.
+
+    Provider adapters come from the configured API keys through the adapters'
+    own lifecycle factories (this module imports the adapters, never a provider
+    SDK; the import contract allows exactly those two edges). Their clients are
+    closed with the lifespan, also after a partial startup failure. An injected
+    mapping (``llm_adapters``), including an empty one, replaces them and
+    constructs no client. A provider without an adapter is refused
+    ``provider_not_configured`` before anything is written.
     """
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         database = create_database(settings.database_url)
         try:
-            async with create_key_set_http_client(key_set_transport) as http_client:
+            async with (
+                AsyncExitStack() as clients,
+                create_key_set_http_client(key_set_transport) as http_client,
+            ):
                 verifier = create_access_token_verifier(
                     issuer=settings.auth_issuer,
                     audience=settings.auth_audience,
                     client_id=settings.auth_client_id,
                     http_client=http_client,
                 )
+                adapters = (
+                    dict(llm_adapters)
+                    if llm_adapters is not None
+                    else _build_adapters(settings, clients)
+                )
+                policy = ExecutionPolicy.from_settings(settings)
+                executor = ChatExecutor(
+                    database.session_factory,
+                    LLMGateway(model_registry, adapters),
+                    model_registry,
+                    policy,
+                )
+                runtime: ChatRuntime = create_chat_runtime(
+                    database.session_factory, executor, policy, settings
+                )
                 setattr(application.state, DATABASE_STATE_ATTRIBUTE, database)
                 setattr(application.state, VERIFIER_STATE_ATTRIBUTE, verifier)
+                setattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE, runtime)
                 try:
                     yield
                 finally:
+                    delattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE)
                     delattr(application.state, VERIFIER_STATE_ATTRIBUTE)
                     delattr(application.state, DATABASE_STATE_ATTRIBUTE)
         finally:
@@ -89,6 +159,8 @@ def create_app(
     settings: Settings | None = None,
     *,
     key_set_transport: httpx.AsyncBaseTransport | None = None,
+    llm_adapters: Mapping[Provider, ProviderAdapter] | None = None,
+    model_registry: ModelRegistry = MODEL_REGISTRY,
 ) -> FastAPI:
     """Create a new, independent FastAPI application instance.
 
@@ -103,7 +175,10 @@ def create_app(
     with a generic 500 (``app.infrastructure.database.errors``).
 
     ``key_set_transport`` replaces the network for the identity provider's key
-    set; it exists for tests only (synthetic key sets, never the hosted tenant).
+    set; ``llm_adapters`` replaces the adapters built from the configured API
+    keys and ``model_registry`` the catalog (every model of which is disabled
+    until verified); all three exist for tests only (synthetic key sets and
+    scripted providers, never the hosted tenant or a paid request).
     """
     if settings is None:
         settings = load_settings()
@@ -116,7 +191,9 @@ def create_app(
         docs_url="/docs" if docs_enabled else None,
         redoc_url="/redoc" if docs_enabled else None,
         openapi_url="/openapi.json" if docs_enabled else None,
-        lifespan=_create_lifespan(settings, key_set_transport),
+        lifespan=_create_lifespan(
+            settings, key_set_transport, llm_adapters, model_registry
+        ),
     )
     for error_type in DATABASE_ERRORS:
         application.add_exception_handler(error_type, database_error_handler)
@@ -140,4 +217,5 @@ def create_app(
             )
         )
     )
+    publish_run_event_schema(application)
     return application

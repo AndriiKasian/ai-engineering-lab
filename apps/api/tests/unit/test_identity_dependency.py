@@ -50,6 +50,7 @@ API_PATHS = {
     "/api/v1/auth/demo-sessions/current",
     "/api/v1/conversations",
     "/api/v1/conversations/{conversation_id}",
+    "/api/v1/conversations/{conversation_id}/runs",
 }
 
 

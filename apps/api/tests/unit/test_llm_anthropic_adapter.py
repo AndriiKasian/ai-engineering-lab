@@ -752,3 +752,46 @@ async def test_no_thinking_reports_no_blocks() -> None:
     assert outcome.reasoning == ReasoningObservation(
         blocks=0, redacted_blocks=0, signatures=0, tokens_reported=False
     )
+
+
+# --- lifecycle factory (Task 3.8.3 fix) -----------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_lifecycle_factory_builds_nothing_without_a_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import AsyncExitStack
+
+    from app.infrastructure.llm import anthropic_adapter as module
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a client was constructed without a key")
+
+    monkeypatch.setattr(module, "create_anthropic_client", forbidden)
+    async with AsyncExitStack() as stack:
+        assert (
+            module.open_anthropic_adapter(None, stack, connect_timeout_seconds=1.0)
+            is None
+        )
+
+
+@pytest.mark.asyncio
+async def test_the_lifecycle_factory_owns_and_closes_its_client() -> None:
+    from contextlib import AsyncExitStack
+
+    from app.infrastructure.llm.anthropic_adapter import (
+        AnthropicAdapter,
+        open_anthropic_adapter,
+    )
+
+    stack = AsyncExitStack()
+    adapter = open_anthropic_adapter(
+        SecretStr("synthetic-key-0123456789abcdef"), stack, connect_timeout_seconds=1.0
+    )
+
+    assert isinstance(adapter, AnthropicAdapter)
+    client = adapter._client
+    assert not client.is_closed()
+    await stack.aclose()  # shutdown, or a later startup failure
+    assert client.is_closed()

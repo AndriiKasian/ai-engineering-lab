@@ -1,4 +1,4 @@
-"""Data access for run admission (Block 3.8, Task 3.8.2).
+"""Data access for runs (Block 3.8, Tasks 3.8.2 and 3.8.3).
 
 Statements run in the caller's session and never commit, roll back or close it.
 
@@ -8,6 +8,12 @@ advisory lock on the owner, so all admissions of one owner (and therefore of
 each of its conversations) are serialized and see each other's committed rows.
 The unique constraints of ``chat_runs`` and ``chat_messages`` stay the backstop
 for anything that writes without the lock.
+
+Execution (Task 3.8.3): every run state change is a conditional update, so
+exactly one writer wins a transition and a repeated call changes nothing
+(ADR-0009 D9). Lock order of transaction 2: the run row first, then the
+attempt, then the message, usage and settlement rows; stale-run recovery
+(Task 3.8.4) must take them in the same order.
 """
 
 import uuid
@@ -71,6 +77,48 @@ _INSERT_MESSAGE: Final = text(
     "INSERT INTO chat_messages (id, conversation_id, run_id, role, status, "
     "position, content) VALUES (:id, :conversation_id, :run_id, :role, :status, "
     ":position, :content)"
+)
+
+
+# Execution start: the run becomes ``streaming`` in the attempt's claim
+# transaction; the heartbeat is first set here (D14).
+_MARK_STREAMING: Final = text(
+    "UPDATE chat_runs SET status = 'streaming', heartbeat_at = now() "
+    "WHERE id = :id AND status = 'admitted'"
+)
+_HEARTBEAT: Final = text(
+    "UPDATE chat_runs SET heartbeat_at = now() "
+    "WHERE id = :id AND status IN ('admitted', 'streaming')"
+)
+_CANCEL_REQUESTED: Final = text(
+    "SELECT cancel_requested_at IS NOT NULL FROM chat_runs WHERE id = :id"
+)
+# The one authoritative terminal transition (D9): exactly one writer wins.
+_FINISH_RUN: Final = text(
+    "UPDATE chat_runs SET status = :status, terminal_code = :terminal_code, "
+    "finished_at = now() WHERE id = :id AND status IN ('admitted', 'streaming') "
+    "RETURNING id"
+)
+# The claim of a run's attempt (Task 3.8.3 fix): the run row is locked first (the
+# lock order of transaction 2) and must still be active; the attempt must be the
+# run's own, authorized and unexpired.
+_LOCK_RUN: Final = text("SELECT status FROM chat_runs WHERE id = :id FOR UPDATE")
+_CLAIM_FOR_RUN: Final = text(
+    "UPDATE chat_attempts SET state = 'executing', claimed_at = now() "
+    "WHERE id = :id AND run_id = :run_id AND state = 'authorized' "
+    "AND deadline_at > now() RETURNING claimed_at"
+)
+_ATTEMPT_STATE: Final = text("SELECT state FROM chat_attempts WHERE id = :id")
+# Never claimed, so no provider request can have been made: closable at any
+# time, also after its deadline (the claim could no longer succeed).
+_FINISH_UNCLAIMED: Final = text(
+    "UPDATE chat_attempts SET state = 'finished', outcome = :outcome, "
+    "finished_at = now() WHERE id = :id AND state = 'authorized' RETURNING id"
+)
+_INSERT_ASSISTANT: Final = text(
+    "INSERT INTO chat_messages (id, conversation_id, run_id, role, status, "
+    "position, content) VALUES (:id, :conversation_id, :run_id, 'assistant', "
+    ":status, :position, :content) RETURNING created_at"
 )
 
 
@@ -188,3 +236,94 @@ async def insert_user_message(
         },
     )
     return message_id
+
+
+async def mark_streaming(session: AsyncSession, run_id: uuid.UUID) -> None:
+    """``admitted`` → ``streaming`` with the first heartbeat; otherwise a no-op."""
+    await session.execute(_MARK_STREAMING, {"id": run_id})
+
+
+async def touch_heartbeat(session: AsyncSession, run_id: uuid.UUID) -> None:
+    await session.execute(_HEARTBEAT, {"id": run_id})
+
+
+async def cancel_requested(session: AsyncSession, run_id: uuid.UUID) -> bool:
+    """One read of the cancel flag; the caller closes the session at once."""
+    return bool((await session.execute(_CANCEL_REQUESTED, {"id": run_id})).scalar())
+
+
+async def finish_run(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    *,
+    status: str,
+    terminal_code: str | None,
+) -> bool:
+    """The conditional terminal transition; False if another writer won it."""
+    result = await session.execute(
+        _FINISH_RUN,
+        {"id": run_id, "status": status, "terminal_code": terminal_code},
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def insert_assistant_message(
+    session: AsyncSession,
+    *,
+    conversation_id: uuid.UUID,
+    run_id: uuid.UUID,
+    position: int,
+    status: str,
+    content: str,
+) -> tuple[uuid.UUID, datetime]:
+    """The run's assistant message (``complete`` or ``incomplete``)."""
+    message_id = uuid.uuid4()
+    created_at: datetime = (
+        await session.execute(
+            _INSERT_ASSISTANT,
+            {
+                "id": message_id,
+                "conversation_id": conversation_id,
+                "run_id": run_id,
+                "status": status,
+                "position": position,
+                "content": content,
+            },
+        )
+    ).scalar_one()
+    return message_id, created_at
+
+
+async def claim_attempt_for_run(
+    session: AsyncSession, run_id: uuid.UUID, attempt_id: uuid.UUID
+) -> datetime | None:
+    """Claim an attempt for its own, still active run; None if not claimable.
+
+    A terminal run, another run's attempt, an attempt that is not authorized and
+    an expired one are all refused without any change.
+    """
+    status = (await session.execute(_LOCK_RUN, {"id": run_id})).scalar_one_or_none()
+    if status not in ("admitted", "streaming"):
+        return None
+    claimed: datetime | None = (
+        await session.execute(_CLAIM_FOR_RUN, {"id": attempt_id, "run_id": run_id})
+    ).scalar_one_or_none()
+    return claimed
+
+
+async def attempt_state(session: AsyncSession, attempt_id: uuid.UUID) -> str | None:
+    """The durable state of an attempt; None if its row does not exist."""
+    value = (
+        await session.execute(_ATTEMPT_STATE, {"id": attempt_id})
+    ).scalar_one_or_none()
+    return None if value is None else str(value)
+
+
+async def finish_unclaimed(
+    session: AsyncSession, attempt_id: uuid.UUID, *, outcome: str
+) -> bool:
+    """``authorized`` → ``finished``; False if the attempt was claimed or closed."""
+    result = await session.execute(
+        _FINISH_UNCLAIMED, {"id": attempt_id, "outcome": outcome}
+    )
+    return result.scalar_one_or_none() is not None

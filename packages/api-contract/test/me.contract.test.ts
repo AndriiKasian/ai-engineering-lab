@@ -27,7 +27,8 @@ type MeGet = Operation<"/api/v1/me", "get">;
 type MeOkBody = JsonResponse<MeGet, 200>;
 
 // The contract's paths: the health check, the current user, the demo
-// sessions (Block 2.5) and the conversations (Task 3.8.1).
+// sessions (Block 2.5), the conversations (Task 3.8.1) and the run stream
+// (Task 3.8.3).
 export type ContractPaths = Expect<
   Equal<
     keyof paths,
@@ -37,6 +38,7 @@ export type ContractPaths = Expect<
     | "/api/v1/auth/demo-sessions/current"
     | "/api/v1/conversations"
     | "/api/v1/conversations/{conversation_id}"
+    | "/api/v1/conversations/{conversation_id}/runs"
   >
 >;
 

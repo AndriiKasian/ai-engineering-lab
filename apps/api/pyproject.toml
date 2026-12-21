@@ -191,6 +191,14 @@ source_modules = [
     "app.infrastructure.llm.router",
 ]
 forbidden_modules = ["openai", "anthropic", "httpx2"]
+# Task 3.8.3: the composition root builds the adapters through their lifecycle
+# factories. Exactly these two edges are exempt; a direct SDK import anywhere
+# else, including in app.main_api itself, and every other indirect path stay
+# forbidden (tests/unit/test_main_api.py proves it).
+ignore_imports = [
+    "app.main_api -> app.infrastructure.llm.openai_adapter",
+    "app.main_api -> app.infrastructure.llm.anthropic_adapter",
+]
 
 [[tool.importlinter.contracts]]
 id = "provider-adapters-independent"

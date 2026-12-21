@@ -9,16 +9,20 @@ Public interface: ``ChatExecutor``, ``ExecutionPolicy``, ``AdmittedAttempt``,
 ``ExecutionFinished``, ``ExecutionEvent``, ``RecoveryReport``,
 ``AdmissionRefusedError`` and ``AttemptNotClaimableError``; from Block 3.8 the
 chat HTTP API (``create_conversations_router``, ``conversation_quota_policies``,
-``install_chat_error_handlers``, ``ChatApiError``). Persistence stays private
-to the module.
+``install_chat_error_handlers``, ``ChatApiError``) and, from Task 3.8.3, the
+chat runtime of the composition root (``create_chat_runtime``, ``ChatRuntime``)
+and the run event contract (``RunEvent``). Persistence stays private to the
+module.
 """
 
 from app.modules.conversations.api import (
+    CHAT_RUNTIME_STATE_ATTRIBUTE,
     ChatApiError,
     conversation_quota_policies,
     create_conversations_router,
     install_chat_error_handlers,
     install_chat_request_limits,
+    publish_run_event_schema,
 )
 from app.modules.conversations.execution import (
     AdmissionPrelude,
@@ -31,22 +35,36 @@ from app.modules.conversations.execution import (
     ExecutionPolicy,
     KindLimits,
     RecoveryReport,
+    RunBinding,
+)
+from app.modules.conversations.streaming import (
+    ChatRuntime,
+    RunEvent,
+    RunEventUnion,
+    create_chat_runtime,
 )
 
 __all__ = [
+    "CHAT_RUNTIME_STATE_ATTRIBUTE",
     "AdmissionPrelude",
     "AdmissionRefusedError",
     "AdmittedAttempt",
     "AttemptNotClaimableError",
     "ChatApiError",
     "ChatExecutor",
+    "ChatRuntime",
     "ExecutionEvent",
     "ExecutionFinished",
     "ExecutionPolicy",
     "KindLimits",
     "RecoveryReport",
+    "RunBinding",
+    "RunEvent",
+    "RunEventUnion",
     "conversation_quota_policies",
+    "create_chat_runtime",
     "create_conversations_router",
     "install_chat_error_handlers",
     "install_chat_request_limits",
+    "publish_run_event_schema",
 ]
