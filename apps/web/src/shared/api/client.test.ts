@@ -1,4 +1,5 @@
 import type { components } from "@aiel/api-contract";
+import type { ClientPathsWithMethod } from "openapi-fetch";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
@@ -222,12 +223,18 @@ describe("compile-time contract", () => {
       fetch: fetchReturning(jsonResponse({ status: "ok" })),
     });
 
-    expectTypeOf<Parameters<ApiClient["GET"]>[0]>().toEqualTypeOf<
-      "/health" | "/api/v1/me" | "/api/v1/auth/demo-sessions/current"
+    // The paths each method accepts (the constraint of openapi-fetch's generic
+    // methods; Parameters<> of them collapses once a path has required params).
+    expectTypeOf<ClientPathsWithMethod<ApiClient, "get">>().toEqualTypeOf<
+      | "/health"
+      | "/api/v1/me"
+      | "/api/v1/auth/demo-sessions/current"
+      | "/api/v1/conversations"
+      | "/api/v1/conversations/{conversation_id}"
     >();
-    expectTypeOf<
-      Parameters<ApiClient["POST"]>[0]
-    >().toEqualTypeOf<"/api/v1/auth/demo-sessions">();
+    expectTypeOf<ClientPathsWithMethod<ApiClient, "post">>().toEqualTypeOf<
+      "/api/v1/auth/demo-sessions" | "/api/v1/conversations"
+    >();
 
     // Never called: these lines exist for the type checker only.
     const invalidCalls = [

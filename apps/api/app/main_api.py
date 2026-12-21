@@ -26,6 +26,12 @@ from app.infrastructure.database import (
     database_error_handler,
 )
 from app.infrastructure.database.session import DATABASE_STATE_ATTRIBUTE
+from app.modules.conversations import (
+    conversation_quota_policies,
+    create_conversations_router,
+    install_chat_error_handlers,
+    install_chat_request_limits,
+)
 from app.modules.identity import (
     VERIFIER_STATE_ATTRIBUTE,
     create_access_token_verifier,
@@ -119,6 +125,19 @@ def create_app(
         create_identity_router(
             demo_sessions_per_hour=settings.demo_issuance_limit_per_hour,
             demo_sessions_per_day=settings.demo_issuance_limit_per_day,
+        )
+    )
+    install_chat_error_handlers(application)
+    install_chat_request_limits(application, max_bytes=settings.chat_max_request_bytes)
+    application.include_router(
+        create_conversations_router(
+            *conversation_quota_policies(
+                private_per_hour=settings.chat_private_conversations_per_hour,
+                private_per_day=settings.chat_private_conversations_per_day,
+                demo_per_10_minutes=settings.chat_demo_conversations_per_10_minutes,
+                demo_per_session=settings.chat_demo_conversations_per_session,
+                demo_per_day=settings.chat_demo_conversations_per_day,
+            )
         )
     )
     return application

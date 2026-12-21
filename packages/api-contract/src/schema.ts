@@ -44,6 +44,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Own Conversations
+         * @description List the caller's conversations, newest first.
+         */
+        get: operations["list_own_conversations_api_v1_conversations_get"];
+        put?: never;
+        /**
+         * Create Conversation
+         * @description Create a conversation for the caller.
+         */
+        post: operations["create_conversation_api_v1_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Conversation
+         * @description Return one of the caller's conversations with a page of its messages.
+         */
+        get: operations["get_own_conversation_api_v1_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -88,6 +132,77 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ChatError
+         * @description One chat API error: a stable code and a fixed, safe message.
+         */
+        ChatError: {
+            /** Code */
+            code: string;
+            /**
+             * Fields
+             * @description Locations of invalid request fields; never their values.
+             */
+            fields?: string[] | null;
+            /** Message */
+            message: string;
+            /**
+             * Retry After
+             * @description Whole seconds to wait before retrying.
+             */
+            retry_after?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /**
+         * ChatErrorResponse
+         * @description The chat error envelope.
+         */
+        ChatErrorResponse: {
+            error: components["schemas"]["ChatError"];
+        };
+        /**
+         * ConversationDetail
+         * @description A conversation and one page of its messages, oldest first in the page.
+         */
+        ConversationDetail: {
+            conversation: components["schemas"]["ConversationView"];
+            /** Messages */
+            messages: components["schemas"]["MessageView"][];
+            /**
+             * Next Before
+             * @description Pass as `before` for the previous (older) page, or null.
+             */
+            next_before: number | null;
+            /** Runs */
+            runs: components["schemas"]["RunSummary"][];
+        };
+        /**
+         * ConversationPage
+         * @description A page of the caller's conversations, newest first.
+         */
+        ConversationPage: {
+            /** Items */
+            items: components["schemas"]["ConversationView"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor of the next page, or null on the last page.
+             */
+            next_cursor: string | null;
+        };
+        /** ConversationView */
+        ConversationView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /**
          * CurrentUserResponse
          * @description Response body of ``GET /api/v1/me``: the caller's internal user ID.
@@ -136,6 +251,76 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** MessageView */
+        MessageView: {
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Position */
+            position: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "incomplete";
+        };
+        /**
+         * RunSummary
+         * @description A run as the conversation view shows it (no budget or routing internals).
+         */
+        RunSummary: {
+            /**
+             * Admitted At
+             * Format: date-time
+             */
+            admitted_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Model Key */
+            model_key: string | null;
+            /** Requested Model Key */
+            requested_model_key: string | null;
+            /** Requested Policy */
+            requested_policy: string | null;
+            /** Routing Reason */
+            routing_reason: string | null;
+            /**
+             * Selection Mode
+             * @enum {string}
+             */
+            selection_mode: "manual" | "automatic";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "admitted" | "streaming" | "completed" | "cancelled" | "failed";
+            /** Terminal Code */
+            terminal_code: string | null;
         };
     };
     responses: never;
@@ -224,6 +409,184 @@ export interface operations {
             };
             /** @description Internal error, for example the database failed. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_own_conversations_api_v1_conversations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationPage"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or cursor (`invalid_cursor`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_conversation_api_v1_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request (`invalid_request`, field locations only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Conversation creation limit reached (`quota_exceeded`). */
+            429: {
+                headers: {
+                    /** @description Whole seconds until the exceeded window ends. */
+                    "Retry-After": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_own_conversation_api_v1_conversations__conversation_id__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: number | null;
+            };
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetail"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation for the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Invalid request (`invalid_request`, field locations only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

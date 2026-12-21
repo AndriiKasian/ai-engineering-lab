@@ -81,7 +81,8 @@ QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
 BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
 ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
 RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
-HEAD_REVISION = RUNTIME_INSERT_REVISION
+CONVERSATIONS_REVISION = "9c3e6a1b4d82"
+HEAD_REVISION = CONVERSATIONS_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -299,6 +300,7 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
     assert script.get_bases() == [BASELINE_REVISION]
     revisions = list(script.walk_revisions())  # newest first
     assert [revision.revision for revision in revisions] == [
+        CONVERSATIONS_REVISION,
         RUNTIME_INSERT_REVISION,
         ROUTING_METADATA_REVISION,
         BUDGET_LEDGER_REVISION,
@@ -307,13 +309,14 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
         USERS_REVISION,
         BASELINE_REVISION,
     ]
-    assert revisions[0].down_revision == ROUTING_METADATA_REVISION
-    assert revisions[1].down_revision == BUDGET_LEDGER_REVISION
-    assert revisions[2].down_revision == QUOTAS_AUDIT_REVISION
-    assert revisions[3].down_revision == DEMO_SESSIONS_REVISION
-    assert revisions[4].down_revision == USERS_REVISION
-    assert revisions[5].down_revision == BASELINE_REVISION
-    assert revisions[6].down_revision is None
+    assert revisions[0].down_revision == RUNTIME_INSERT_REVISION
+    assert revisions[1].down_revision == ROUTING_METADATA_REVISION
+    assert revisions[2].down_revision == BUDGET_LEDGER_REVISION
+    assert revisions[3].down_revision == QUOTAS_AUDIT_REVISION
+    assert revisions[4].down_revision == DEMO_SESSIONS_REVISION
+    assert revisions[5].down_revision == USERS_REVISION
+    assert revisions[6].down_revision == BASELINE_REVISION
+    assert revisions[7].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -333,6 +336,9 @@ def test_declarative_base_uses_the_shared_metadata() -> None:
         "budget_reservation_scopes",
         "chat_attempts",
         "llm_usage_records",
+        "conversations",
+        "chat_runs",
+        "chat_messages",
     }
     assert metadata.tables["users"] is User.__table__
 
@@ -575,8 +581,12 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
         "add routing metadata to chat attempts and LLM usage records"
     ) in history.stdout
     assert (
-        f"{ROUTING_METADATA_REVISION} -> {RUNTIME_INSERT_REVISION} (head), "
+        f"{ROUTING_METADATA_REVISION} -> {RUNTIME_INSERT_REVISION}, "
         "restrict runtime inserts on chat attempts and LLM usage records"
+    ) in history.stdout
+    assert (
+        f"{RUNTIME_INSERT_REVISION} -> {CONVERSATIONS_REVISION} (head), "
+        "create conversations, chat runs and messages"
     ) in history.stdout
     assert heads.returncode == 0, heads.stdout
     assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"

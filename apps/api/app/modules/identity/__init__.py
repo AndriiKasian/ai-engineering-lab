@@ -45,6 +45,7 @@ from app.modules.identity.configuration import (
 )
 from app.modules.identity.dependencies import (
     VERIFIER_STATE_ATTRIBUTE,
+    CurrentChatPrincipal,
     CurrentDemoPrincipal,
     CurrentIdentity,
     CurrentPrincipal,
@@ -69,6 +70,7 @@ __all__ = [
     "BudgetExceededError",
     "BudgetLimits",
     "BudgetScope",
+    "CurrentChatPrincipal",
     "CurrentDemoPrincipal",
     "CurrentIdentity",
     "CurrentPrincipal",

@@ -31,12 +31,14 @@ from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
 
-# Every API path (Tasks 1.2.3, 2.3.3 and Block 2.5).
+# Every API path (Tasks 1.2.3, 2.3.3, Block 2.5 and Task 3.8.1).
 API_PATHS = {
     "/health",
     "/api/v1/me",
     "/api/v1/auth/demo-sessions",
     "/api/v1/auth/demo-sessions/current",
+    "/api/v1/conversations",
+    "/api/v1/conversations/{conversation_id}",
 }
 
 

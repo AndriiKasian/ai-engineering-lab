@@ -29,6 +29,16 @@ LLM_DEFAULTS = {
     "llm_demo_runs_per_10_minutes": 5,
     "llm_demo_runs_per_session": 10,
     "llm_demo_runs_per_day": 100,
+    "chat_private_conversations_per_hour": 30,
+    "chat_private_conversations_per_day": 200,
+    "chat_demo_conversations_per_10_minutes": 3,
+    "chat_demo_conversations_per_session": 5,
+    "chat_demo_conversations_per_day": 200,
+    "chat_private_message_max_bytes": 16_384,
+    "chat_demo_message_max_bytes": 2_048,
+    "chat_max_request_bytes": 131_072,
+    "chat_private_active_runs_per_user": 2,
+    "chat_demo_active_runs_per_session": 1,
 }
 DEFAULTS = {
     "app_name": "AI Engineering Lab API",

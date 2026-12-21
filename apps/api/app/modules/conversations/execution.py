@@ -145,6 +145,8 @@ RUN_QUOTA_ACTION: Final = "chat_run"
 _REQUEST_ID_MAX: Final = 128
 
 Principal = PrivatePrincipal | DemoPrincipal
+# Runs first inside admission's transaction 1 (Block 3.8): (session, attempt).
+AdmissionPrelude = Callable[[AsyncSession, "AdmittedAttempt"], Awaitable[None]]
 
 
 class AdmissionRefusedError(Exception):
@@ -578,11 +580,17 @@ class ChatExecutor:
         attempt: AdmittedAttempt,
         *,
         consume_quota: bool,
+        prelude: AdmissionPrelude | None = None,
     ) -> None:
         rejection: QuotaExceededError | BudgetExceededError | None = None
         async with self._sessions() as session:
             try:
                 async with session.begin():
+                    # Lock order (Block 3.8): the prelude's owner lock and run
+                    # rows first, then quota counters, the attempt and the
+                    # budget windows, each in their own fixed order.
+                    if prelude is not None:
+                        await prelude(session, attempt)
                     if consume_quota:
                         if isinstance(principal, PrivatePrincipal):
                             await consume_private_quota(
@@ -619,6 +627,7 @@ class ChatExecutor:
         request: LLMRequest,
         *,
         run_id: uuid.UUID,
+        prelude: AdmissionPrelude | None = None,
     ) -> AdmittedAttempt:
         """Admit the first attempt of a run for a routing decision (transaction 1).
 
@@ -628,8 +637,20 @@ class ChatExecutor:
         writing anything, or ``QuotaExceededError`` / ``BudgetExceededError``
         after rolling back. A budget refusal is final for this decision: the
         executor never routes again or substitutes another model.
+
+        ``prelude`` (Block 3.8) runs first inside transaction 1 with the session
+        and the planned attempt: the chat run use case takes its owner lock,
+        re-checks idempotency, concurrency and context, and inserts the run and
+        the user message there, so they commit or roll back with the quota unit,
+        the attempt and the reservation. An exception it raises rolls back
+        everything and propagates. The provider of the decided model must be
+        configured (``provider_not_configured`` otherwise), checked before any
+        write.
         """
         routing = self._verify_decision(principal, decision, request)
+        provider = self._registry.get(routing.model_key).spec.provider
+        if not self._gateway.is_configured(provider):
+            raise AdmissionRefusedError("provider_not_configured")
         kind, _ = _kind(principal)
         deadline_at = self._clock() + timedelta(
             seconds=self._policy.limits_for(kind).run_deadline_seconds
@@ -642,7 +663,9 @@ class ChatExecutor:
             attempt_number=1,
             deadline_at=deadline_at,
         )
-        await self._write_attempt(principal, attempt, consume_quota=True)
+        await self._write_attempt(
+            principal, attempt, consume_quota=True, prelude=prelude
+        )
         return attempt
 
     async def _admit_retry(

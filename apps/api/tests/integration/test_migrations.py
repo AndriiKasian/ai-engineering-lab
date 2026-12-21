@@ -54,7 +54,8 @@ DEMO_SESSIONS_REVISION = "5d83dc2409b1"
 QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
 BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
 ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
-HEAD_REVISION = "8b2d5f0a3c71"
+RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
+HEAD_REVISION = "9c3e6a1b4d82"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -71,6 +72,10 @@ HEAD_TABLES = {
     "aiel.budget_reservation_scopes",
     "aiel.chat_attempts",
     "aiel.llm_usage_records",
+    # Block 3.8.
+    "aiel.conversations",
+    "aiel.chat_runs",
+    "aiel.chat_messages",
 }
 
 # A revision that creates a table and then fails on a missing table whose name
@@ -80,7 +85,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "8b2d5f0a3c71"
+down_revision = "9c3e6a1b4d82"
 branch_labels = None
 depends_on = None
 
@@ -467,13 +472,21 @@ def test_cli_upgrade_current_and_downgrade(
         "add routing metadata to chat attempts and LLM usage records"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {ROUTING_METADATA_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {ROUTING_METADATA_REVISION} -> {RUNTIME_INSERT_REVISION}, "
         "restrict runtime inserts on chat attempts and LLM usage records"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {RUNTIME_INSERT_REVISION} -> {HEAD_REVISION}, "
+        "create conversations, chat runs and messages"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {ROUTING_METADATA_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {RUNTIME_INSERT_REVISION}"
+        in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {RUNTIME_INSERT_REVISION} -> {ROUTING_METADATA_REVISION}"
         in downgrade.stdout
     )
     assert (

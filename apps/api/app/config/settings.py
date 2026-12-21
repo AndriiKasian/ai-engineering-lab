@@ -124,6 +124,18 @@ _RULE_MESSAGES: dict[str, str] = {
     "llm_run_quota_range": (
         "AIEL_LLM_*_RUNS_* quotas must be integers from 1 to 100000"
     ),
+    "chat_conversation_quota_range": (
+        "AIEL_CHAT_*_CONVERSATIONS_* quotas must be integers from 1 to 100000"
+    ),
+    "chat_message_limit_range": (
+        "AIEL_CHAT_*_MESSAGE_MAX_BYTES must be integers from 1 to 65536"
+    ),
+    "chat_request_limit_range": (
+        "AIEL_CHAT_MAX_REQUEST_BYTES must be an integer from 1024 to 1048576"
+    ),
+    "chat_active_runs_range": (
+        "AIEL_CHAT_*_ACTIVE_RUNS_* limits must be integers from 1 to 10"
+    ),
     "llm_timeout_order": (
         "LLM first-delta and idle timeouts must not exceed the run deadline of the "
         "same principal kind, and the connect timeout must be below both"
@@ -333,6 +345,42 @@ class Settings(BaseSettings):
     )
     llm_demo_runs_per_day: int = Field(
         default=100, validation_alias="AIEL_LLM_DEMO_RUNS_PER_DAY"
+    )
+    # Conversation creation limits (Block 3.8): creating a conversation costs no
+    # provider call, but each one is a stored row, so creation is rate-limited
+    # with the same Identity quota counters as runs.
+    chat_private_conversations_per_hour: int = Field(
+        default=30, validation_alias="AIEL_CHAT_PRIVATE_CONVERSATIONS_PER_HOUR"
+    )
+    chat_private_conversations_per_day: int = Field(
+        default=200, validation_alias="AIEL_CHAT_PRIVATE_CONVERSATIONS_PER_DAY"
+    )
+    chat_demo_conversations_per_10_minutes: int = Field(
+        default=3, validation_alias="AIEL_CHAT_DEMO_CONVERSATIONS_PER_10_MINUTES"
+    )
+    chat_demo_conversations_per_session: int = Field(
+        default=5, validation_alias="AIEL_CHAT_DEMO_CONVERSATIONS_PER_SESSION"
+    )
+    chat_demo_conversations_per_day: int = Field(
+        default=200, validation_alias="AIEL_CHAT_DEMO_CONVERSATIONS_PER_DAY"
+    )
+    # Run submission (Block 3.8, ADR-0009 D11): the user message in UTF-8 bytes,
+    # the whole HTTP request body (bounded before JSON parsing) and the number of
+    # active runs per owner.
+    chat_private_message_max_bytes: int = Field(
+        default=16_384, validation_alias="AIEL_CHAT_PRIVATE_MESSAGE_MAX_BYTES"
+    )
+    chat_demo_message_max_bytes: int = Field(
+        default=2_048, validation_alias="AIEL_CHAT_DEMO_MESSAGE_MAX_BYTES"
+    )
+    chat_max_request_bytes: int = Field(
+        default=131_072, validation_alias="AIEL_CHAT_MAX_REQUEST_BYTES"
+    )
+    chat_private_active_runs_per_user: int = Field(
+        default=2, validation_alias="AIEL_CHAT_PRIVATE_ACTIVE_RUNS_PER_USER"
+    )
+    chat_demo_active_runs_per_session: int = Field(
+        default=1, validation_alias="AIEL_CHAT_DEMO_ACTIVE_RUNS_PER_SESSION"
     )
 
     @classmethod
@@ -560,6 +608,42 @@ class Settings(BaseSettings):
     def _llm_run_quota_range(cls, value: int) -> int:
         if not 1 <= value <= _LLM_RUN_QUOTA_MAX:
             raise _rule_error("llm_run_quota_range")
+        return value
+
+    @field_validator(
+        "chat_private_conversations_per_hour",
+        "chat_private_conversations_per_day",
+        "chat_demo_conversations_per_10_minutes",
+        "chat_demo_conversations_per_session",
+        "chat_demo_conversations_per_day",
+    )
+    @classmethod
+    def _chat_conversation_quota_range(cls, value: int) -> int:
+        if not 1 <= value <= _LLM_RUN_QUOTA_MAX:
+            raise _rule_error("chat_conversation_quota_range")
+        return value
+
+    @field_validator("chat_private_message_max_bytes", "chat_demo_message_max_bytes")
+    @classmethod
+    def _chat_message_limit_range(cls, value: int) -> int:
+        if not 1 <= value <= 65_536:
+            raise _rule_error("chat_message_limit_range")
+        return value
+
+    @field_validator("chat_max_request_bytes")
+    @classmethod
+    def _chat_request_limit_range(cls, value: int) -> int:
+        if not 1_024 <= value <= 1_048_576:
+            raise _rule_error("chat_request_limit_range")
+        return value
+
+    @field_validator(
+        "chat_private_active_runs_per_user", "chat_demo_active_runs_per_session"
+    )
+    @classmethod
+    def _chat_active_runs_range(cls, value: int) -> int:
+        if not 1 <= value <= 10:
+            raise _rule_error("chat_active_runs_range")
         return value
 
     def _llm_rule_violation(self) -> str | None:

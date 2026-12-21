@@ -193,9 +193,11 @@ def _executor(
     *,
     policy: ExecutionPolicy | None = None,
     gateway_registry: Any = None,
+    also: tuple[Any, ...] = (),
 ) -> ChatExecutor:
     registry = enabled_registry()
-    gateway = LLMGateway(gateway_registry or registry, {adapter.provider: adapter})
+    adapters = {a.provider: a for a in (*also, adapter)}
+    gateway = LLMGateway(gateway_registry or registry, adapters)
     return ChatExecutor(
         database.session_factory, gateway, registry, policy or _policy()
     )
@@ -1507,7 +1509,14 @@ async def test_a_stale_snapshot_is_refused_by_the_reservation_without_rerouting(
             await probe.route(principal, ManualSelection(HAIKU), request())
         ).estimated_worst_case_micro_usd
         limits = dataclasses.replace(LARGE, demo_session=worst + worst // 2)
-        executor = _executor(database, Scripted([finished()]), policy=_policy(limits))
+        # Both providers are configured, so admission reaches the reservation
+        # (an unconfigured provider is refused before it, Block 3.8 H).
+        executor = _executor(
+            database,
+            Scripted([finished()]),
+            policy=_policy(limits),
+            also=(Scripted([finished()], provider=Provider.ANTHROPIC),),
+        )
         calls.clear()
         decision = await executor.route(
             principal, AutomaticSelection(RoutingPolicy.BUDGET_AWARE), request()

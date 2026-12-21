@@ -470,6 +470,8 @@ The decisions, guarantees and limitations are recorded in the [Block 3.7 impleme
 
 ### D14 — SSE, cancellation and recovery (accepted; details proposed)
 
+**Implementation note (Block 3.8, 2026-12-18):** Task 3.8.1 (approved) implemented the persistence of conversations, runs and messages, the combined chat principal, the chat error envelope and the conversation endpoints (C1–C4). Task 3.8.2 (awaiting review) implemented run admission: the request contract and body limit, idempotency with the fingerprint, the owner limits, context assembly and atomic transaction 1 (C5–C7). See the [Block 3.8 implementation record](#block-38-implementation-record).
+
 - **Endpoints (Proposed):**
 
   | Endpoint | Purpose |
@@ -1015,6 +1017,212 @@ Tests:
   - negative API tests show that a request carrying decision fields, a snapshot, a reason, an estimate or versions is rejected, or cannot change the persisted decision;
   - a test shows that the persisted routing record equals the server's own `route()` result;
   - the generated contract exposes no routing-decision input type.
+
+### Block 3.8 implementation record
+
+Status: the Block 3.8 design was approved 2026-12-18, with decisions 1–13 and clarifications A–H. Task 3.8.1 (C1–C4) is implemented and approved; Task 3.8.2 (C5–C7) is implemented and awaiting review; Tasks 3.8.3–3.8.4 are not started. Their accepted requirements are listed at the end of this record.
+
+Code (Task 3.8.1):
+
+- `app/modules/conversations/api.py`: conversation endpoints, the chat error envelope and its handlers;
+- `app/modules/conversations/infrastructure/conversations.py`: owner-scoped data access;
+- `app/modules/conversations/infrastructure/models.py`: `Conversation`, `ChatRun`, `ChatMessage`;
+- `app/modules/identity/dependencies.py`: `get_chat_principal`, `CurrentChatPrincipal`;
+- migration `9c3e6a1b4d82`.
+
+Tests: `tests/integration/test_conversations.py`, `tests/unit/test_conversations_api.py`, `packages/api-contract/test/conversations.contract.test.ts`.
+
+**C1 — One principal dependency and one error envelope for chat**
+
+- **Problem:** private users and demo visitors use the same chat paths (D14). Chat errors need stable, machine-readable codes without leaking submitted values.
+- **Decision:**
+  - **Principal:** `CurrentChatPrincipal` accepts exactly one `Authorization` header.
+    - `Bearer` takes the existing private path, with the same `401`/`503` semantics; `Demo` takes the existing demo path.
+    - No credentials, several headers or any other scheme are refused with `401` and the challenge `Bearer, Demo`. Nothing falls back from one scheme to the other.
+    - In OpenAPI the two security schemes are alternatives.
+  - **Error envelope:** chat endpoints answer `{"error": {"code", "message", "retry_after"?, "run_id"?, "fields"?}}` with `Cache-Control: no-store`.
+    - On chat paths, validation errors report field locations only (`invalid_request`), never the submitted values. Other paths keep FastAPI's default.
+    - Authentication failures keep Identity's own responses, and database failures keep the generic `500`.
+- **Status mapping (decision 2):**
+  - routing and admission refusals: `422`;
+  - quota and budget: `429` with `Retry-After`;
+  - conflicts: `409`;
+  - oversized messages or requests: `413`;
+  - an unconfigured provider: `503`.
+
+  Task 3.8.1 uses `404 conversation_not_found`, `422 invalid_request`/`invalid_cursor` and `429 quota_exceeded`.
+- **Alternatives:** separate private and demo paths (rejected in D14); reusing FastAPI's validation body, which echoes input values.
+- **Guarantees:** ownership always comes from the server-side principal; error bodies contain codes, fixed messages and field locations only.
+- **Limitations:** the envelope applies to chat endpoints only; the identity endpoints keep their documented format.
+- **Evidence:**
+  - `test_missing_malformed_or_ambiguous_credentials_are_rejected` (including two `Authorization` headers);
+  - `test_errors_never_echo_submitted_values`;
+  - unit tests of the envelope and handlers;
+  - mutation checks: an unknown scheme falling back to the demo path, and chat validation echoing values, are each caught.
+
+**C2 — Persistence model, ownership and relationships**
+
+- **Problem:** conversations, runs and messages need one owner, consistent relationships and protection against rewriting. The existing `chat_attempts.run_id` values of the Block 3.6 verification have no run.
+- **Decision:**
+  - **`conversations` (`owner_kind`, `owner_id`):** ownership is stated only here. Runs and messages reach it through their conversation, so ownership is never duplicated inconsistently.
+  - **`chat_runs`:** linked to its conversation by foreign key.
+    - Uniqueness: `UNIQUE (conversation_id, client_request_id)` for idempotency, and a partial unique index allowing one `admitted` or `streaming` run per conversation.
+    - The status starts as `admitted`; the runtime role cannot insert `status`.
+    - Checks keep terminal states complete: `finished_at`, and a cancel code for a cancelled run.
+    - The selection shape is checked: a manual selection names a model, an automatic one a policy.
+    - `context_through_position` records the context's last message, for clarification B.
+  - **`chat_messages`:**
+    - The composite foreign key `(run_id, conversation_id)` keeps a message in its run's conversation.
+    - `UNIQUE (run_id, role)`: one user message and at most one assistant message per run.
+    - `UNIQUE (conversation_id, position)`: deterministic order.
+    - A user message is always `complete`.
+    - No circular foreign keys: runs do not reference messages.
+  - **Routing:** the run's routing record lives on its attempts (R7, one record per run); it is not repeated on `chat_runs`.
+  - **`chat_attempts.run_id` (decision 3, clarification C):** deliberately has no foreign key. The 17 verification attempts and the isolated harness keep their run IDs. The application creates the run and attempt 1 in one transaction (Task 3.8.2).
+  - **Runtime privileges (migration `9c3e6a1b4d82`):** `SELECT`, plus column-level `INSERT` without server-set timestamps on all three tables. On `chat_runs`, column-level `UPDATE` of the lifecycle columns only. No `DELETE` or `TRUNCATE`.
+- **Rationale:** a single statement of ownership cannot disagree with itself. Composite keys enforce relationships without circular references. Column grants keep timestamps and history server-controlled.
+- **Alternatives:**
+  - owner columns on runs and messages (duplicated ownership);
+  - `chat_runs.user_message_id`/`assistant_message_id` (circular foreign keys);
+  - a `NOT VALID` foreign key from attempts (reflection problems, as in R7);
+  - placeholder runs for the old attempts (fabricated history).
+- **Guarantees:** the database rejects:
+  - a message in another conversation than its run;
+  - a second active run in a conversation;
+  - a second user message for a run, or a duplicate position;
+  - an inconsistent terminal state or selection;
+  - runtime rewrites and deletions.
+- **Limitations:**
+  - **No database referential integrity between attempts and runs:** a bug could write an attempt whose `run_id` matches no run. Integration tests (Task 3.8.2) and owner review are the controls.
+  - Insert-only is not immutability against the table owner.
+- **Evidence:**
+  - `test_tables_owner_privileges_and_no_drift` (effective table and column grants; `alembic check`);
+  - `test_runtime_role_cannot_rewrite_or_remove_conversation_data` (10 statements, `42501`);
+  - `test_relationships_and_run_states_are_enforced` (8 violations);
+  - the existing migration-preservation test now upgrades through `9c3e6a1b4d82`, with existing attempts unchanged;
+  - development database migration (Project Status);
+  - mutation check: keeping the default table-wide privileges is caught.
+
+**C3 — Bounded conversation API and creation limits**
+
+- **Problem:** listing and detail must stay bounded for long-lived owners. Creating conversations costs no provider call, so the LLM quotas do not protect it.
+- **Decision:**
+  - **Listing:** `GET /conversations` uses keyset pagination over `(created_at, id)` descending. `limit` is 1–50, default 20; the cursor is opaque (base64url), and a malformed one is `invalid_cursor`.
+  - **Detail:** `GET /conversations/{id}` returns at most `limit` (1–100, default 50) messages before `before` (a position), oldest first within the page. `next_before` gives the older page. It also returns summaries of only the runs those messages belong to (status, terminal code, selection, routed model and reason; never budget or routing internals).
+  - **Creation quota:** `POST /conversations` consumes one `conversation_create` unit from Identity's quota counters in the insert's transaction:
+    - private: 30 per hour and 200 per day;
+    - demo: 3 per 10 minutes, 5 per session lifetime and 200 per day across all demo sessions.
+
+    All limits are configurable `AIEL_CHAT_*` settings. A refusal rolls back, records one bounded `quota.exceeded` audit event per window, and answers `429` with `Retry-After`.
+- **Rationale:** keyset paging is stable under concurrent inserts, and positions are unique. The quota reuses an existing, audited mechanism.
+- **Alternatives:** offset paging (unstable and costly); an unbounded detail response; a separate rate limiter (new infrastructure).
+- **Guarantees:**
+  - every response is bounded;
+  - ties are broken deterministically by ID;
+  - a refused creation writes no conversation.
+- **Limitations:**
+  - Conversation listing and reads are not rate-limited (Stage 10 platform limits).
+  - The demo-wide daily limit can be exhausted by one caller (availability, not cost), as with issuance (Block 2.6).
+  - Request-body size limits arrive with the first endpoint that takes a body (Task 3.8.2; clarification D).
+- **Evidence:**
+  - `test_conversation_list_pages_are_stable_with_equal_timestamps`;
+  - `test_conversation_detail_pages_messages_and_bounds_run_summaries`;
+  - `test_conversation_creation_is_rate_limited_per_principal`;
+  - `test_private_and_demo_callers_create_and_list_their_own_conversations`;
+  - `test_other_owners_conversations_are_not_found` (two users, two demo sessions, demo versus private, unknown ID; `404` without content);
+  - mutation check: a detail lookup that ignores the owner is caught.
+
+**C4 — Message persistence, integrity and confidentiality (decision 12, clarification E)**
+
+- **Decision:** message content is stored as plaintext in PostgreSQL, for the current development scope.
+- **Integrity** comes from privileges: insert-only messages, column grants and server-set timestamps.
+- **Confidentiality** relies only on database access control: the runtime role and the database's own access. There is no column encryption.
+- **Stage 10 requirements:**
+  - retention and deletion of conversations, runs, messages, attempts and usage records;
+  - protection of backups, which contain message content: the local backups under `.local/` are developer-only;
+  - deployment access controls, including who may read the tables;
+  - encryption at rest provided by the platform.
+- **Verification** uses synthetic data only.
+- **Limitations:** anyone with database or backup access can read message content. Demo content is stored like private content.
+
+Code (Task 3.8.2):
+
+- `app/modules/conversations/runs.py`: `ChatRunAdmission` (snapshot, routing, admission), the request fingerprint and context assembly;
+- `app/modules/conversations/infrastructure/runs.py`: the owner lock, the run and message inserts and the context query;
+- `app/modules/conversations/prompts.py`: the versioned system prompt;
+- `app/modules/conversations/api.py`: `RunCreateRequest`, `ChatRequestBodyLimit` and the refusal mapping;
+- `app/modules/conversations/execution.py`: the admission prelude and the provider check;
+- `app/infrastructure/llm/gateway.py`: `LLMGateway.is_configured`.
+
+Tests: `tests/integration/test_chat_runs.py`, `tests/unit/test_chat_run_admission.py`.
+
+**C5 — Run request contract and bounded request bodies (R9; clarifications D and G)**
+
+- **Problem:** the run request is the first chat body. It must accept only what a client may decide, and it must be bounded before the JSON parser sees it, also without a reliable `Content-Length`.
+- **Decision:**
+  - **Contract (`RunCreateRequest`):** `client_request_id` (UUID), `message` (1–65,536 characters) and a `selection` discriminated by `mode`: `{"mode": "manual", "model_key"}` or `{"mode": "automatic", "policy"}` with the three named policies. `extra="forbid"` applies to the request and to each selection variant, so a routing decision, snapshot, reason, estimate, version, owner, position or any other server data is refused as `422 invalid_request` (R9).
+  - **Message limits (decision 7, D11):** the message's UTF-8 size is checked per principal kind before any database access: `AIEL_CHAT_PRIVATE_MESSAGE_MAX_BYTES` (16,384) and `AIEL_CHAT_DEMO_MESSAGE_MAX_BYTES` (2,048), answering `413 message_too_large`. The character limit of the schema is only an outer bound.
+  - **Body limit (`ChatRequestBodyLimit`, ASGI middleware):** for `POST`, `PUT` and `PATCH` on chat paths, a declared `Content-Length` above `AIEL_CHAT_MAX_REQUEST_BYTES` (default 131,072), a non-numeric one or several are refused with `413 request_too_large` before any body byte is read. Without a declared length (chunked transfer), received bytes are counted and reading stops with `413` as soon as the limit is passed. The default leaves room for a maximal private message written entirely with JSON `\uXXXX` escapes (6 × 16 KiB).
+  - **Status mapping:** `refusal_error` maps admission refusals to the approved statuses (C1); unknown codes are `422`.
+  - **No public run endpoint yet:** `POST /api/v1/conversations/{id}/runs` is registered with streaming in Task 3.8.3. Until then no endpoint admits a run that nothing executes, and the contract is unchanged. The use case is tested directly.
+- **Alternatives:** a reverse-proxy limit only (absent in development, Stage 10); reading the whole body and checking its length (memory is spent first); a per-route dependency (runs after the body is parsed).
+- **Guarantees:** the parser never receives more than the limit on a chat path; a refusal echoes nothing; R9 holds at every nesting level.
+- **Limitations:** the limit applies per request, not per connection or client (platform limits, Stage 10). The routes of Tasks 3.8.3–3.8.4 inherit it by path.
+
+**C6 — Idempotency, owner lock and concurrency limits (decision 4; clarification B)**
+
+- **Problem:** retries and concurrent submissions must not create extra messages, attempts, quota units or reservations, and conflicting constraints must resolve deterministically.
+- **Decision:**
+  - **Fingerprint (D14):** SHA-256 of canonical JSON (sorted keys, no whitespace, UTF-8, message exactly as submitted) of a format version, the principal kind and ID, the conversation, the message and the selection (mode, model key, policy). The client request ID is the key and is not part of it. The request has no execution options yet.
+  - **Snapshot:** one short `REPEATABLE READ`, read-only transaction checks ownership (`404 conversation_not_found`), resolves an existing key at once, and reads the last message position and the context. No lock is held while routing.
+  - **Transaction 1:** the admission prelude first takes `pg_advisory_xact_lock` on the owner (`private` user or `demo` session, in a namespace of its own), then re-checks in this fixed order:
+    1. the key: the same fingerprint is `409 run_exists` with the run ID; a different one is `422 idempotency_key_reused`;
+    2. an active run in the conversation: `409 run_in_progress`;
+    3. the owner's active runs (`admitted` or `streaming`) against `AIEL_CHAT_PRIVATE_ACTIVE_RUNS_PER_USER` (2) or `AIEL_CHAT_DEMO_ACTIVE_RUNS_PER_SESSION` (1): `409 run_limit_reached`;
+    4. the context boundary (C7).
+  - **Backstop:** a uniqueness violation that still occurs is mapped after the rollback, idempotency first (the key's run decides), then `run_in_progress` or `conversation_changed`.
+  - **Lock order:** owner lock; run and message rows; quota counters; the attempt; budget windows in Identity's fixed order. No provider call or routing happens inside a transaction.
+- **Rationale:** one lock per owner serializes exactly the admissions that share a limit (a conversation belongs to one owner), so a count is exact without table locks. A hash collision only serializes two unrelated owners.
+- **Alternatives:** `SERIALIZABLE` transactions with retries (retry handling across quota and budget writes); a counter row per owner (another table, and drift on crashes); relying on the unique constraints only (no deterministic precedence and no owner limit).
+- **Guarantees:** a key admits at most one run; concurrent duplicates write nothing extra; the owner limits hold under concurrency; precedence is idempotency, then the conversation's active run, then the owner limit, then the context.
+- **Limitations:** a run left `admitted` or `streaming` by a crashed process counts against the limits until recovery (Task 3.8.4). Until Task 3.8.3, admitted runs are not executed (no route exists).
+
+**C7 — Context assembly and atomic admission (decisions 5, 6 and 13; clarifications B and H)**
+
+- **Problem:** the context sent to the model must be reproducible, bounded and consistent with what admission checks, and admission must be all-or-nothing.
+- **Decision:**
+  - **Prompt (D18):** `chat.llm_only.v1` (`prompts.py`), a repository-versioned system prompt without secrets. Its version is stored on the run (`prompt_version`); changing the text requires a new version.
+  - **Context:** only completed exchanges: the user message and the `complete` assistant message of a `completed` run. Failed and cancelled runs and `incomplete` messages are excluded. Whole exchanges are taken newest first while their content fits the assembled-input cap (`max_input_bytes` of the principal's kind, minus the system prompt and the new message, in the same UTF-8 measure admission uses); the first exchange that does not fit ends the history, so the oldest are dropped first and nothing is skipped. The request is the system prompt, those exchanges oldest first, then the new message.
+  - **Boundary:** `context_through_position` is the conversation's last message position in the snapshot. In transaction 1, under the owner lock, any newer message refuses the admission with `409 conversation_changed` (new code); the client may submit again. The user message takes the next position.
+  - **Routing and replay:** `ChatExecutor.route` routes the assembled request; `ChatExecutor.admit` verifies the decision by replay (R6) unchanged. The snapshot, routing and admission use one request object.
+  - **Provider availability (H):** `admit` refuses `503 provider_not_configured` after replay and before any write when the gateway has no adapter for the decided model's provider. Automatic routing does not substitute another provider. The gateway keeps its own refusal.
+  - **Atomicity:** the prelude inserts the run (`admitted`, the attempt's deadline) and the user message; the executor then consumes the run quota, inserts attempt 1 and reserves the budget, all in transaction 1. Any refusal or error rolls back all of it.
+  - **Attempt association (C2):** the prelude refuses an attempt that is not attempt 1 of the new run. Retries keep the run ID and the routing record of attempt 1 (R7).
+- **Alternatives:** truncating inside an exchange (incoherent context); a token-based budget (the byte measure is admission's own); refusing over-long histories (the conversation would become unusable); routing inside transaction 1 (a lock held across a pure but non-trivial step, with no gain).
+- **Guarantees:** a refused admission leaves no run, message, attempt, quota unit or reservation; the context never includes a message newer than its boundary or one from an unfinished run.
+- **Limitations:** older exchanges are dropped silently (the client sees the boundary only through the run); there is no summarization (Stage 7 or later).
+- **Evidence (C5–C7):** see Project Status, Task 3.8.2.
+
+**Accepted requirements for Tasks 3.8.3–3.8.4** (recorded at approval, implemented in their tasks; B, D, G and H are implemented by C5–C7):
+
+- **A — Streaming, backpressure and cancellation (3.8.3):**
+  - Deadlines, cancellation checks and cleanup must not depend on the client consuming events.
+  - Blocked sends, suspended generators, pending provider reads and disconnects before the first iteration must all be handled.
+  - The actual ASGI and Starlette behaviour must be verified.
+  - No detached execution, no unbounded queues.
+  - Cancellation latency is stated no stronger than measured.
+- **B — Admission and context consistency (3.8.2):**
+  - The context is assembled up to `context_through_position`. Transaction 1 rechecks, under the owner's transaction-scoped advisory lock, that no newer message exists, and refuses otherwise.
+  - The lock order is fixed (owner lock, then quota, attempt and budget rows).
+  - Duplicate requests resolve by idempotency first: after a uniqueness conflict, the run with the same `client_request_id` decides `run_exists` or `idempotency_key_reused` before `run_in_progress`.
+- **D — Request bodies (3.8.2):** chat request bodies are bounded before full parsing, not only by field validation.
+- **F — SSE delivery (3.8.3):**
+  - One authoritative persisted terminal state, at most one terminal event per stream, and no guarantee of delivery.
+  - No terminal event before its commit; on a finalization failure the stream closes and recovery decides.
+  - Recovery coordinates run, attempt, usage and settlement without duplicates.
+  - The event union is published in OpenAPI as `text/event-stream`, not as JSON.
+- **G — Trust boundary (3.8.2):** `extra="forbid"` on the run request and on each selection variant, plus R9.
+- **H — Provider availability (3.8.2):** `provider_not_configured` is detected before admission and before response headers, with no substitution.
 
 ## Alternatives considered
 

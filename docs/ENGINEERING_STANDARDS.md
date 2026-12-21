@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08); LLM retry policy, cancellation wording, budget-contract usage, development-database change procedure, mutation checks, documentation conventions and closure checks K1–K4 recorded in the architecture documentation audit (2026-12-17) |
-| Version | 1.32 |
-| Last updated | 2026-12-17 |
+| Version | 1.34 |
+| Last updated | 2026-12-18 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -226,7 +226,7 @@ Diagnostic output that names the host, user or database (`alembic current --verb
 - Responses that identify the authenticated caller are sent with `Cache-Control: no-store` (first applied to `GET /api/v1/me`).
 - Ownership is derived from the server-side principal (`PrivatePrincipal.user_id`), never from caller-supplied owner fields; owner scope is enforced inside the database query ([Architecture §6.2](ARCHITECTURE.md#62-authentication-and-authorization-boundaries)).
 - Within `v1`, changes are additive. A breaking change requires a new version or an explicit, documented migration.
-- Collection endpoints are paginated; the pagination style is decided with the first list endpoint.
+- Collection endpoints are paginated with keyset (cursor) pagination over a unique, deterministic order and a bounded `limit`; cursors are opaque and validated (decided with the first list endpoint, `GET /api/v1/conversations`, Block 3.8).
 - Identifiers are opaque to clients. Authorization never relies on identifiers being hard to guess.
 - Request and response bodies are validated by Pydantic models; responses never include fields the caller is not authorized to see.
 
@@ -244,7 +244,7 @@ Diagnostic output that names the host, user or database (`alembic current --verb
 | Upstream provider failure or timeout | `502` / `503` / `504` with a sanitized code |
 | Unexpected server error | `500` with a sanitized code |
 
-A single error envelope with stable machine-readable codes is recommended ([Architecture §6.1](ARCHITECTURE.md#61-rest-api-approved-scope), Proposed); its exact schema is decided with the first endpoints.
+Chat endpoints use the error envelope `{"error": {"code", "message", "retry_after"?, "run_id"?, "fields"?}}` with stable codes ([Architecture §6.1](ARCHITECTURE.md#61-rest-api-approved-scope), decided in Block 3.8). Validation errors report field locations only, never submitted values. Request bodies on chat paths are bounded before JSON parsing (`413 request_too_large`; declared or chunked), and request models refuse unknown fields at every nesting level (Task 3.8.2). Identity endpoints keep their `detail` format, and authentication failures keep Identity's responses everywhere.
 
 ### 4.3 Authentication and authorization
 
@@ -266,7 +266,7 @@ A single error envelope with stable machine-readable codes is recommended ([Arch
 - SSE events use the accepted envelope (`type`, `run_id`, `sequence`, timestamp, typed `data`) and each event type has a published schema ([Architecture §6.3](ARCHITECTURE.md#63-sse-event-contracts-approved-event-set)).
 - Runs have an authoritative server-side state retrievable through the API; terminal state is persisted before the terminal event is sent.
 - Cancellation is an explicit, idempotent API operation; it requests cancellation but does not guarantee a cancelled outcome if the run has already reached or is reaching another terminal state. Recovery after disconnect uses the run-status API. Reconnection, replay and cancellation semantics are decided in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14: no event replay, reconciliation through the run status, explicit cancel, and own-stream disconnect finalized as `cancelled (client_disconnected)`. They are implemented in Block 3.8.
-- Operations that clients may retry and where duplicates are harmful (for example run creation) should be idempotent; the mechanism is chosen with the endpoint. For chat runs it is a client-generated `client_request_id` with a request fingerprint ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14, Block 3.8).
+- Operations that clients may retry and where duplicates are harmful (for example run creation) should be idempotent; the mechanism is chosen with the endpoint. For chat runs it is a client-generated `client_request_id` with a request fingerprint ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14, Block 3.8). Admission resolves conflicts deterministically: the existing key first (`run_exists` or `idempotency_key_reused`), then the conversation's active run, the owner's active-run limit and the context boundary, under one transaction-scoped advisory lock per owner; unique constraints are the backstop ([ADR-0009 C6](adr/0009-llm-execution-budget-reservation-and-streaming.md#block-38-implementation-record), Task 3.8.2).
 
 ## 5. AI engineering standards
 

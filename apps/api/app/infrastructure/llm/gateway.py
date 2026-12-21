@@ -216,6 +216,14 @@ class LLMGateway:
         # set holds only attempts that could still run.
         self._executed: dict[UUID, datetime] = {}
 
+    def is_configured(self, provider: Provider) -> bool:
+        """Whether an adapter is configured for ``provider`` (no I/O).
+
+        Lets admission refuse ``provider_not_configured`` before anything is
+        written (Block 3.8, clarification H); ``stream`` still refuses it too.
+        """
+        return provider in self._adapters
+
     def stream(
         self, grant: ExecutionGrant, request: LLMRequest
     ) -> AsyncGenerator[GatewayEvent]:

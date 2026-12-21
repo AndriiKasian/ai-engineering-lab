@@ -207,6 +207,49 @@ CurrentDemoPrincipal = Annotated[DemoPrincipal, Depends(get_demo_principal)]
 """Endpoint parameter type for an anonymous public demo visitor."""
 
 
+CHAT_CHALLENGE: Final = "Bearer, Demo"
+
+
+async def get_chat_principal(
+    request: Request,
+    _access_token: Annotated[
+        HTTPAuthorizationCredentials | None, Security(_bearer_scheme)
+    ],
+    _demo_session: Annotated[
+        HTTPAuthorizationCredentials | None, Security(_demo_scheme)
+    ],
+) -> PrivatePrincipal | DemoPrincipal:
+    """Resolve a private or a demo caller on an endpoint that serves both.
+
+    Block 3.8 (ADR-0009 D14): chat endpoints use the same paths for both kinds.
+    Exactly one ``Authorization`` header is accepted, and its scheme selects the
+    existing path: ``Bearer`` is verified and provisioned exactly like
+    ``CurrentPrincipal`` (``401`` for invalid tokens, ``503`` when signing keys
+    are unavailable); ``Demo`` is resolved exactly like ``CurrentDemoPrincipal``.
+    No credentials, several ``Authorization`` headers or any other scheme are
+    rejected with ``401`` and a challenge naming both schemes; nothing falls back
+    from one scheme to the other.
+    """
+    values = request.headers.getlist("authorization")
+    if not values:
+        _logger.info("Chat principal rejected: missing_credentials")
+        raise _unauthorized(MISSING_CREDENTIALS_DETAIL, CHAT_CHALLENGE)
+    scheme = values[0].partition(" ")[0].lower()
+    if len(values) != 1 or scheme not in ("bearer", "demo"):
+        _logger.info("Chat principal rejected: malformed_credentials")
+        raise _unauthorized(INVALID_CREDENTIALS_DETAIL, CHAT_CHALLENGE)
+    if scheme == "bearer":
+        identity = await get_verified_identity(request, None)
+        return await get_private_principal(request, identity)
+    return await get_demo_principal(request, None)
+
+
+CurrentChatPrincipal = Annotated[
+    PrivatePrincipal | DemoPrincipal, Depends(get_chat_principal)
+]
+"""Endpoint parameter type for a private user or a demo visitor (chat paths)."""
+
+
 def require_no_credentials(request: Request) -> None:
     """Reject any ``Authorization`` header on an anonymous endpoint (``400``)."""
     if request.headers.getlist("authorization"):

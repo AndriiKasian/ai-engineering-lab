@@ -27,12 +27,14 @@ from app.main_api import create_app
 MARKER = "Synthetic-Secret-7f3a9c"
 VALID_URL = f"postgresql+psycopg://aiel_app:{MARKER}@localhost:5432/aiel"
 
-# Every API path (Tasks 1.2.3, 2.3.3 and Block 2.5).
+# Every API path (Tasks 1.2.3, 2.3.3, Block 2.5 and Task 3.8.1).
 API_PATHS = {
     "/health",
     "/api/v1/me",
     "/api/v1/auth/demo-sessions",
     "/api/v1/auth/demo-sessions/current",
+    "/api/v1/conversations",
+    "/api/v1/conversations/{conversation_id}",
 }
 
 

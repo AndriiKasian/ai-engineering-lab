@@ -7,11 +7,21 @@ conversations, messages, prompts and the SSE endpoint follow in Block 3.8.
 
 Public interface: ``ChatExecutor``, ``ExecutionPolicy``, ``AdmittedAttempt``,
 ``ExecutionFinished``, ``ExecutionEvent``, ``RecoveryReport``,
-``AdmissionRefusedError`` and ``AttemptNotClaimableError``. Persistence stays
-private to the module.
+``AdmissionRefusedError`` and ``AttemptNotClaimableError``; from Block 3.8 the
+chat HTTP API (``create_conversations_router``, ``conversation_quota_policies``,
+``install_chat_error_handlers``, ``ChatApiError``). Persistence stays private
+to the module.
 """
 
+from app.modules.conversations.api import (
+    ChatApiError,
+    conversation_quota_policies,
+    create_conversations_router,
+    install_chat_error_handlers,
+    install_chat_request_limits,
+)
 from app.modules.conversations.execution import (
+    AdmissionPrelude,
     AdmissionRefusedError,
     AdmittedAttempt,
     AttemptNotClaimableError,
@@ -24,13 +34,19 @@ from app.modules.conversations.execution import (
 )
 
 __all__ = [
+    "AdmissionPrelude",
     "AdmissionRefusedError",
     "AdmittedAttempt",
     "AttemptNotClaimableError",
+    "ChatApiError",
     "ChatExecutor",
     "ExecutionEvent",
     "ExecutionFinished",
     "ExecutionPolicy",
     "KindLimits",
     "RecoveryReport",
+    "conversation_quota_policies",
+    "create_conversations_router",
+    "install_chat_error_handlers",
+    "install_chat_request_limits",
 ]
