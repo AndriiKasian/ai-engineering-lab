@@ -12,11 +12,14 @@ provider:
     uv run --locked uvicorn --factory app.main_api:create_app
 """
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import create_health_router
 from app.config import Settings, load_settings
@@ -32,6 +35,7 @@ from app.infrastructure.llm.gateway import LLMGateway, ProviderAdapter
 from app.infrastructure.llm.openai_adapter import open_openai_adapter
 from app.infrastructure.llm.registry import ModelRegistry, Provider
 from app.modules.conversations import (
+    CHAT_EXECUTOR_STATE_ATTRIBUTE,
     CHAT_RUNTIME_STATE_ATTRIBUTE,
     ChatExecutor,
     ChatRuntime,
@@ -49,6 +53,8 @@ from app.modules.identity import (
     create_identity_router,
     create_key_set_http_client,
 )
+
+_logger = logging.getLogger(__name__)
 
 
 def _build_adapters(
@@ -72,6 +78,24 @@ def _build_adapters(
     if anthropic is not None:
         adapters[Provider.ANTHROPIC] = anthropic
     return adapters
+
+
+# One bounded recovery sweep at startup (ADR-0009 D14): at most this many runs
+# and this much time; there is no repeated loop or background worker.
+STARTUP_SWEEP_RUNS = 50
+STARTUP_SWEEP_SECONDS = 5.0
+
+
+async def _startup_sweep(executor: ChatExecutor) -> None:
+    """Recover stale runs once; a database that is down must not stop startup."""
+    try:
+        async with asyncio.timeout(STARTUP_SWEEP_SECONDS):
+            report = await executor.recover_runs(limit=STARTUP_SWEEP_RUNS)
+    except (TimeoutError, SQLAlchemyError, OSError) as error:
+        _logger.warning("startup recovery skipped error_type=%s", type(error).__name__)
+        return
+    if report.runs:
+        _logger.info("startup recovery runs=%d", report.runs)
 
 
 def _create_lifespan(
@@ -140,12 +164,15 @@ def _create_lifespan(
                 runtime: ChatRuntime = create_chat_runtime(
                     database.session_factory, executor, policy, settings
                 )
+                await _startup_sweep(executor)
                 setattr(application.state, DATABASE_STATE_ATTRIBUTE, database)
                 setattr(application.state, VERIFIER_STATE_ATTRIBUTE, verifier)
                 setattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE, runtime)
+                setattr(application.state, CHAT_EXECUTOR_STATE_ATTRIBUTE, executor)
                 try:
                     yield
                 finally:
+                    delattr(application.state, CHAT_EXECUTOR_STATE_ATTRIBUTE)
                     delattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE)
                     delattr(application.state, VERIFIER_STATE_ATTRIBUTE)
                     delattr(application.state, DATABASE_STATE_ATTRIBUTE)

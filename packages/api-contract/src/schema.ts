@@ -44,6 +44,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Run
+         * @description Return one of the caller's runs as persisted (never from a stream).
+         */
+        get: operations["get_own_run_api_v1_chat_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Own Run
+         * @description Record that the caller wants the run to stop (idempotent ``202``).
+         *
+         *     Only the flag is set, once and only on an active run; the executing task
+         *     sees it and cancels (D14), and nothing is settled here. A terminal run keeps
+         *     its state, timestamp and outcome. Unknown and foreign runs are ``404``.
+         */
+        post: operations["cancel_own_run_api_v1_chat_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -414,6 +458,24 @@ export interface components {
              */
             status: "complete" | "incomplete";
         };
+        /**
+         * RunCancelView
+         * @description The state a cancel request leaves; the request is idempotent.
+         */
+        RunCancelView: {
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "admitted" | "streaming" | "completed" | "cancelled" | "failed";
+        };
         /** RunCancelledData */
         RunCancelledData: {
             /**
@@ -521,6 +583,25 @@ export interface components {
             requested_model_key: string | null;
         };
         /**
+         * RunDecisionView
+         * @description How the model was chosen (never budget or routing internals).
+         */
+        RunDecisionView: {
+            /** Mode */
+            mode: ("manual" | "automatic") | null;
+            /**
+             * Model Key
+             * @description The model of the run's first attempt.
+             */
+            model_key: string;
+            /** Policy */
+            policy: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Requested Model Key */
+            requested_model_key: string | null;
+        };
+        /**
          * RunEventUnion
          * @description Any event of a run stream: the JSON `data` of each server-sent event, its
          *     `event` name being the envelope's `type`.
@@ -600,6 +681,57 @@ export interface components {
             type: "run.started";
         };
         /**
+         * RunStatusView
+         * @description The authoritative persisted state of a run.
+         */
+        RunStatusView: {
+            /**
+             * Admitted At
+             * Format: date-time
+             */
+            admitted_at: string;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Cost Exceeded Reservation
+             * @description Whether any attempt's charge exceeded its reservation.
+             */
+            cost_exceeded_reservation: boolean;
+            decision: components["schemas"]["RunDecisionView"] | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** @description Assistant message: final (`complete`) or partial (`incomplete`). */
+            message: components["schemas"]["MessageView"] | null;
+            /** Requested Model Key */
+            requested_model_key: string | null;
+            /** Requested Policy */
+            requested_policy: string | null;
+            /**
+             * Selection Mode
+             * @enum {string}
+             */
+            selection_mode: "manual" | "automatic";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "admitted" | "streaming" | "completed" | "cancelled" | "failed";
+            /** Terminal Code */
+            terminal_code: string | null;
+            /** @description Final attempt's recorded usage; null until one is recorded. */
+            usage: components["schemas"]["RunUsageView"] | null;
+        };
+        /**
          * RunSummary
          * @description A run as the conversation view shows it (no budget or routing internals).
          */
@@ -636,6 +768,25 @@ export interface components {
             status: "admitted" | "streaming" | "completed" | "cancelled" | "failed";
             /** Terminal Code */
             terminal_code: string | null;
+        };
+        /**
+         * RunUsageView
+         * @description Usage of the run's final attempt as recorded; null counts mean unknown.
+         */
+        RunUsageView: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number | null;
+            /**
+             * Usage Basis
+             * @enum {string}
+             */
+            usage_basis: "provider_reported" | "partial" | "missing";
         };
         /** UsageUpdatedData */
         UsageUpdatedData: {
@@ -764,6 +915,128 @@ export interface operations {
             };
             /** @description Internal error, for example the database failed. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_own_run_api_v1_chat_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStatusView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run for the caller (`run_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Invalid request (`invalid_request`, field locations only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_own_run_api_v1_chat_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCancelView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run for the caller (`run_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Invalid request (`invalid_request`, field locations only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

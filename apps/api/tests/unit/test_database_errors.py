@@ -108,9 +108,16 @@ class _LogRecorder(logging.Handler):
         self.entries.append((record, list(self.closed)))
 
 
+# The sessions the active ``closed_sessions`` fixture records into. Startup
+# recovery (Task 3.8.4) uses sessions of its own; ``_serve_failure`` forgets them
+# once the application is up, so only the request's sessions are counted.
+_RECORDING: list[list[int]] = []
+
+
 @pytest.fixture
-def closed_sessions(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+def closed_sessions(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
     closed: list[int] = []
+    _RECORDING.append(closed)
     real_close = AsyncSession.close
 
     async def recording_close(self: AsyncSession) -> None:
@@ -118,7 +125,10 @@ def closed_sessions(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         await real_close(self)
 
     monkeypatch.setattr(AsyncSession, "close", recording_close)
-    return closed
+    try:
+        yield closed
+    finally:
+        _RECORDING.remove(closed)
 
 
 @pytest.fixture
@@ -145,6 +155,10 @@ async def _serve_failure(
 
     application.add_api_route("/failing", failing, methods=["GET"])
     async with _lifespan(application):
+        # Not the startup recovery sweep's sessions: the request's cleanup is
+        # what these tests measure.
+        for recorded in _RECORDING:
+            recorded.clear()
         response = await _get(application, "/failing", raise_errors=raise_errors)
     return response, seen
 

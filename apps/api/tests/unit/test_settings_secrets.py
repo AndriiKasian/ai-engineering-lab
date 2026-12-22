@@ -36,6 +36,8 @@ API_PATHS = {
     "/api/v1/conversations",
     "/api/v1/conversations/{conversation_id}",
     "/api/v1/conversations/{conversation_id}/runs",
+    "/api/v1/chat/runs/{run_id}",
+    "/api/v1/chat/runs/{run_id}/cancel",
 }
 
 

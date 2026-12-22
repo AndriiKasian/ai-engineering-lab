@@ -17,6 +17,10 @@ the run's events stream as ``text/event-stream`` (``streaming.py``).
   the runs those messages belong to.
 - ``POST /api/v1/conversations/{id}/runs``: submit a message and stream the run
   (ADR-0009 D14). Every refusal is a normal JSON error before the stream starts.
+- ``GET /api/v1/chat/runs/{run_id}``: the run's authoritative persisted state
+  (Task 3.8.4); reading a stale run recovers it first.
+- ``POST /api/v1/chat/runs/{run_id}/cancel``: records a cancel request
+  (idempotent ``202``); the executing task does the cancelling.
 
 Private users and demo visitors use the same paths (``CurrentChatPrincipal``).
 Every lookup is scoped to the server-side principal; another owner's
@@ -43,6 +47,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.infrastructure.database import get_database
@@ -51,6 +56,7 @@ from app.infrastructure.llm.router import (
     ManualSelection,
     RoutingPolicy,
 )
+from app.modules.conversations.execution import ChatExecutor
 from app.modules.conversations.infrastructure.conversations import (
     NO_POSITION_LIMIT,
     Owner,
@@ -59,6 +65,11 @@ from app.modules.conversations.infrastructure.conversations import (
     list_conversations,
     list_messages,
     run_summaries,
+)
+from app.modules.conversations.infrastructure.runs import (
+    request_cancel,
+    run_of_owner,
+    run_snapshot,
 )
 from app.modules.conversations.runs import (
     RunAdmissionRefusedError,
@@ -84,6 +95,7 @@ from app.modules.identity import (
 )
 
 CHAT_RUNTIME_STATE_ATTRIBUTE: Final = "chat_runtime"
+CHAT_EXECUTOR_STATE_ATTRIBUTE: Final = "chat_executor"
 API_PREFIX: Final = "/api/v1"
 CHAT_PATH_PREFIXES: Final = (f"{API_PREFIX}/conversations", f"{API_PREFIX}/chat/")
 CONVERSATION_QUOTA_ACTION: Final = "conversation_create"
@@ -616,6 +628,188 @@ def publish_run_event_schema(application: FastAPI) -> None:
     application.openapi = openapi  # type: ignore[method-assign]
 
 
+# --- run status and cancellation (Task 3.8.4) -------------------------------------
+
+
+class RunDecisionView(BaseModel):
+    """How the model was chosen (never budget or routing internals)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    mode: Literal["manual", "automatic"] | None
+    requested_model_key: str | None
+    policy: str | None
+    reason: str | None
+    model_key: str = Field(description="The model of the run's first attempt.")
+
+
+class RunUsageView(BaseModel):
+    """Usage of the run's final attempt as recorded; null counts mean unknown."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    usage_basis: Literal["provider_reported", "partial", "missing"]
+    input_tokens: int | None
+    cached_input_tokens: int | None
+    output_tokens: int | None
+    reasoning_tokens: int | None
+
+
+class RunStatusView(BaseModel):
+    """The authoritative persisted state of a run."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    status: Literal["admitted", "streaming", "completed", "cancelled", "failed"]
+    terminal_code: str | None
+    selection_mode: Literal["manual", "automatic"]
+    requested_model_key: str | None
+    requested_policy: str | None
+    decision: RunDecisionView | None
+    message: MessageView | None = Field(
+        description="Assistant message: final (`complete`) or partial (`incomplete`)."
+    )
+    usage: RunUsageView | None = Field(
+        description="Final attempt's recorded usage; null until one is recorded."
+    )
+    cost_exceeded_reservation: bool = Field(
+        description="Whether any attempt's charge exceeded its reservation."
+    )
+    cancel_requested: bool
+    admitted_at: datetime
+    finished_at: datetime | None
+
+
+class RunCancelView(BaseModel):
+    """The state a cancel request leaves; the request is idempotent."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run_id: uuid.UUID
+    status: Literal["admitted", "streaming", "completed", "cancelled", "failed"]
+    cancel_requested: bool
+
+
+def _run_not_found() -> ChatApiError:
+    # One response for an unknown and a foreign run: no existence oracle.
+    return ChatApiError(
+        status.HTTP_404_NOT_FOUND, "run_not_found", "The run does not exist."
+    )
+
+
+_REPEATABLE_READ = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+
+
+async def get_own_run(
+    request: Request,
+    run_id: uuid.UUID,
+    principal: CurrentChatPrincipal,
+    response: Response,
+) -> RunStatusView:
+    """Return one of the caller's runs as persisted (never from a stream)."""
+    executor = get_chat_executor(request)
+    owner = _owner(principal)
+    sessions = get_database(request).session_factory
+    async with sessions() as session:
+        owned = await run_of_owner(session, run_id, owner)
+    if owned is None:
+        raise _run_not_found()
+    # Lazy recovery trigger (D14): a stale run is settled before it is read.
+    await executor.recover_runs(limit=1, run_id=run_id)
+    async with sessions() as session, session.begin():
+        await session.execute(_REPEATABLE_READ)  # one coherent snapshot
+        snapshot = await run_snapshot(session, run_id, owner)
+    if snapshot is None:  # pragma: no cover - runs are never deleted
+        raise _run_not_found()
+    run, decision, assistant = snapshot.run, snapshot.decision, snapshot.assistant
+    final = snapshot.attempts[-1] if snapshot.attempts else None
+    usage = (
+        RunUsageView.model_validate(
+            {
+                "usage_basis": final.usage_basis,
+                "input_tokens": final.input_tokens,
+                "cached_input_tokens": final.cached_input_tokens,
+                "output_tokens": final.output_tokens,
+                "reasoning_tokens": final.reasoning_tokens,
+            }
+        )
+        if final is not None and final.usage_basis is not None
+        else None
+    )
+    response.headers["Cache-Control"] = NO_STORE
+    return RunStatusView.model_validate(
+        {
+            "id": run.id,
+            "conversation_id": run.conversation_id,
+            "status": run.status,
+            "terminal_code": run.terminal_code,
+            "selection_mode": run.selection_mode,
+            "requested_model_key": run.requested_model_key,
+            "requested_policy": run.requested_policy,
+            "decision": None if decision is None else asdict(decision),
+            "message": (
+                None
+                if assistant is None
+                else {
+                    "id": assistant.id,
+                    "run_id": run.id,
+                    "role": "assistant",
+                    "status": assistant.status,
+                    "position": assistant.position,
+                    "content": assistant.content,
+                    "created_at": assistant.created_at,
+                }
+            ),
+            "usage": usage,
+            "cost_exceeded_reservation": any(
+                bool(a.exceeded_reservation) for a in snapshot.attempts
+            ),
+            "cancel_requested": run.cancel_requested_at is not None,
+            "admitted_at": run.admitted_at,
+            "finished_at": run.finished_at,
+        }
+    )
+
+
+async def cancel_own_run(
+    request: Request,
+    run_id: uuid.UUID,
+    principal: CurrentChatPrincipal,
+    response: Response,
+) -> RunCancelView:
+    """Record that the caller wants the run to stop (idempotent ``202``).
+
+    Only the flag is set, once and only on an active run; the executing task
+    sees it and cancels (D14), and nothing is settled here. A terminal run keeps
+    its state, timestamp and outcome. Unknown and foreign runs are ``404``.
+    """
+    owner = _owner(principal)
+    async with get_database(request).session_factory() as session:
+        async with session.begin():
+            await request_cancel(session, run_id, owner)
+        run = await run_of_owner(session, run_id, owner)
+    if run is None:
+        raise _run_not_found()
+    response.headers["Cache-Control"] = NO_STORE
+    return RunCancelView.model_validate(
+        {
+            "run_id": run.id,
+            "status": run.status,
+            "cancel_requested": run.cancel_requested_at is not None,
+        }
+    )
+
+
+def get_chat_executor(request: Request) -> ChatExecutor:
+    """The running application's executor (recovery trigger of the run read)."""
+    executor = getattr(request.app.state, CHAT_EXECUTOR_STATE_ATTRIBUTE, None)
+    if not isinstance(executor, ChatExecutor):
+        raise RuntimeError("the chat executor is not available; no lifespan is running")
+    return executor
+
+
 def get_chat_runtime(request: Request) -> ChatRuntime:
     """The running application's chat services (set by the lifespan)."""
     runtime = getattr(request.app.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None)
@@ -773,6 +967,27 @@ def create_conversations_router(
                     "Authentication is unavailable, or `provider_not_configured`."
                 )
             },
+        },
+    )
+    router.add_api_route(
+        "/chat/runs/{run_id}",
+        get_own_run,
+        methods=["GET"],
+        response_model=RunStatusView,
+        responses={
+            **_AUTH_RESPONSES,
+            404: _error_doc("No such run for the caller (`run_not_found`)."),
+        },
+    )
+    router.add_api_route(
+        "/chat/runs/{run_id}/cancel",
+        cancel_own_run,
+        methods=["POST"],
+        status_code=status.HTTP_202_ACCEPTED,
+        response_model=RunCancelView,
+        responses={
+            **_AUTH_RESPONSES,
+            404: _error_doc("No such run for the caller (`run_not_found`)."),
         },
     )
     return router

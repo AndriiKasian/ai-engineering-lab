@@ -159,3 +159,45 @@ export type CancelCodes = Expect<
   >
 >;
 export type FinalMessageRole = Expect<Equal<Schemas["FinalMessage"]["role"], "assistant">>;
+
+// --- run status and cancellation (Task 3.8.4) ----------------------------------
+
+type GetRun = operations["get_own_run_api_v1_chat_runs__run_id__get"];
+type CancelRun = operations["cancel_own_run_api_v1_chat_runs__run_id__cancel_post"];
+
+export type RunStatusPathOperation = Expect<
+  Equal<NonNullable<paths["/api/v1/chat/runs/{run_id}"]["get"]>, GetRun>
+>;
+export type RunCancelPathOperation = Expect<
+  Equal<NonNullable<paths["/api/v1/chat/runs/{run_id}/cancel"]["post"]>, CancelRun>
+>;
+export type RunStatusBody = Expect<Equal<JsonResponse<GetRun, 200>, Schemas["RunStatusView"]>>;
+// Cancellation is accepted, never created: 202, with the state it leaves.
+export type RunCancelBody = Expect<Equal<JsonResponse<CancelRun, 202>, Schemas["RunCancelView"]>>;
+export type RunCancelStatuses = Expect<
+  Equal<keyof CancelRun["responses"] & number, 202 | 401 | 404 | 422 | 500 | 503>
+>;
+// Unknown and foreign runs are one and the same refusal.
+export type RunNotFound = Expect<
+  Equal<JsonResponse<GetRun, 404>, Schemas["ChatErrorResponse"]>
+>;
+// Usage may be unknown: null counts, never zero; the indicator is a plain boolean.
+export type UsageIsNullable = Expect<
+  Equal<Schemas["RunStatusView"]["usage"], Schemas["RunUsageView"] | null>
+>;
+export type UsageCountsAreNullable = Expect<
+  Equal<Schemas["RunUsageView"]["input_tokens"], number | null>
+>;
+export type CostIndicator = Expect<
+  Equal<Schemas["RunStatusView"]["cost_exceeded_reservation"], boolean>
+>;
+export type RunStatuses = Expect<
+  Equal<
+    Schemas["RunStatusView"]["status"],
+    "admitted" | "streaming" | "completed" | "cancelled" | "failed"
+  >
+>;
+// The assistant message is final or partial, never the user's.
+export type RunMessage = Expect<
+  Equal<Schemas["RunStatusView"]["message"], Schemas["MessageView"] | null>
+>;

@@ -99,6 +99,69 @@ _FINISH_RUN: Final = text(
     "finished_at = now() WHERE id = :id AND status IN ('admitted', 'streaming') "
     "RETURNING id"
 )
+# Stale runs (D14, I10): all three conditions. A null heartbeat belongs to a run
+# that never started, so it counts as old: such a run is recoverable once its
+# deadline is five minutes past.
+_STALE_PREDICATE: Final = (
+    "status IN ('admitted', 'streaming') "
+    "AND now() > deadline_at + :grace * interval '1 second' "
+    "AND (heartbeat_at IS NULL "
+    "OR heartbeat_at < now() - :heartbeat * interval '1 second')"
+)
+_STALE_CANDIDATES: Final = text(
+    f"SELECT id FROM chat_runs WHERE {_STALE_PREDICATE} "  # noqa: S608 - constant fragments only
+    "AND (CAST(:run_id AS uuid) IS NULL OR id = CAST(:run_id AS uuid)) "
+    "AND (CAST(:conversation_id AS uuid) IS NULL "
+    "OR conversation_id = CAST(:conversation_id AS uuid)) "
+    "ORDER BY deadline_at, id LIMIT :limit"
+)
+# The recheck under the lock; a run another transaction holds is skipped.
+_LOCK_STALE: Final = text(
+    f"SELECT id FROM chat_runs WHERE id = :id AND {_STALE_PREDICATE} "  # noqa: S608 - constant fragments only
+    "FOR UPDATE SKIP LOCKED"
+)
+# Retry admission: lock the run first, then read its state and the deadline in a
+# second statement. ``now()`` is the transaction's start, which may be long before
+# a lock wait ends; ``clock_timestamp()`` of a statement that runs after the lock
+# is the actual time. (In one statement the select list could be evaluated before
+# the lock is granted.)
+_LOCK_RUN_ROW: Final = text("SELECT id FROM chat_runs WHERE id = :id FOR UPDATE")
+_RUN_OPEN: Final = text(
+    "SELECT status IN ('admitted', 'streaming'), clock_timestamp() < deadline_at "
+    "FROM chat_runs WHERE id = :id"
+)
+_RUN_OF_OWNER: Final = text(
+    "SELECT r.id, r.conversation_id, r.status, r.terminal_code, r.selection_mode, "
+    "r.requested_model_key, r.requested_policy, r.admitted_at, r.finished_at, "
+    "r.cancel_requested_at FROM chat_runs r JOIN conversations c "
+    "ON c.id = r.conversation_id WHERE r.id = :id "
+    "AND c.owner_kind = :owner_kind AND c.owner_id = :owner_id"
+)
+_RUN_DECISION: Final = text(
+    "SELECT routing_mode, routing_requested_model_key, routing_policy, "
+    "routing_reason, model_key FROM chat_attempts "
+    "WHERE run_id = :id AND attempt_number = 1"
+)
+_RUN_ASSISTANT: Final = text(
+    "SELECT id, status, position, content, created_at FROM chat_messages "
+    "WHERE run_id = :id AND role = 'assistant'"
+)
+# Every attempt of the run with its effective usage (the I11 projection); usage
+# is null where none was recorded, never zero.
+_RUN_USAGE: Final = text(
+    "SELECT a.attempt_number, u.usage_basis, u.input_tokens, "
+    "u.cached_input_tokens, u.output_tokens, u.reasoning_tokens, "
+    "u.exceeded_reservation FROM chat_attempts a "
+    "LEFT JOIN chat_run_usage u ON u.attempt_id = a.id "
+    "WHERE a.run_id = :id ORDER BY a.attempt_number"
+)
+# Idempotent and monotonic: set once, on an active run, and never again.
+_REQUEST_CANCEL: Final = text(
+    "UPDATE chat_runs r SET cancel_requested_at = now() FROM conversations c "
+    "WHERE c.id = r.conversation_id AND c.owner_kind = :owner_kind "
+    "AND c.owner_id = :owner_id AND r.id = :id "
+    "AND r.status IN ('admitted', 'streaming') AND r.cancel_requested_at IS NULL"
+)
 # The claim of a run's attempt (Task 3.8.3 fix): the run row is locked first (the
 # lock order of transaction 2) and must still be active; the attempt must be the
 # run's own, authorized and unexpired.
@@ -327,3 +390,167 @@ async def finish_unclaimed(
         _FINISH_UNCLAIMED, {"id": attempt_id, "outcome": outcome}
     )
     return result.scalar_one_or_none() is not None
+
+
+async def stale_run_ids(
+    session: AsyncSession,
+    *,
+    grace_seconds: int,
+    heartbeat_seconds: int,
+    limit: int,
+    run_id: uuid.UUID | None = None,
+    conversation_id: uuid.UUID | None = None,
+) -> list[uuid.UUID]:
+    """Up to ``limit`` candidate runs, oldest deadline first (no locks taken)."""
+    rows = await session.execute(
+        _STALE_CANDIDATES,
+        {
+            "grace": grace_seconds,
+            "heartbeat": heartbeat_seconds,
+            "limit": limit,
+            "run_id": run_id,
+            "conversation_id": conversation_id,
+        },
+    )
+    return [row[0] for row in rows]
+
+
+async def lock_stale_run(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    *,
+    grace_seconds: int,
+    heartbeat_seconds: int,
+) -> bool:
+    """Lock the run if it is still stale; False if not, or if another holds it."""
+    row = await session.execute(
+        _LOCK_STALE,
+        {"id": run_id, "grace": grace_seconds, "heartbeat": heartbeat_seconds},
+    )
+    return row.first() is not None
+
+
+async def lock_open_run(session: AsyncSession, run_id: uuid.UUID) -> str:
+    """Lock the run; ``open``, ``terminal``, ``expired`` or ``missing``.
+
+    The deadline is judged at the actual time after the lock is held, never at
+    the start of the transaction, so a wait for the lock cannot hide an expiry.
+    """
+    if (await session.execute(_LOCK_RUN_ROW, {"id": run_id})).first() is None:
+        return "missing"
+    row = (await session.execute(_RUN_OPEN, {"id": run_id})).one()
+    if not row[0]:
+        return "terminal"
+    return "open" if row[1] else "expired"
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    status: str
+    terminal_code: str | None
+    selection_mode: str
+    requested_model_key: str | None
+    requested_policy: str | None
+    admitted_at: datetime
+    finished_at: datetime | None
+    cancel_requested_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionRecord:
+    mode: str | None
+    requested_model_key: str | None
+    policy: str | None
+    reason: str | None
+    model_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class AssistantRecord:
+    id: uuid.UUID
+    status: str
+    position: int
+    content: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AttemptUsageRecord:
+    attempt_number: int
+    usage_basis: str | None
+    input_tokens: int | None
+    cached_input_tokens: int | None
+    output_tokens: int | None
+    reasoning_tokens: int | None
+    exceeded_reservation: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunSnapshot:
+    run: RunRecord
+    decision: DecisionRecord | None
+    assistant: AssistantRecord | None
+    attempts: list[AttemptUsageRecord]
+
+
+async def run_of_owner(
+    session: AsyncSession, run_id: uuid.UUID, owner: Owner
+) -> RunRecord | None:
+    """The run if its conversation belongs to ``owner``; unknown and foreign alike
+    are None."""
+    row = (
+        await session.execute(
+            _RUN_OF_OWNER,
+            {"id": run_id, "owner_kind": owner.kind, "owner_id": owner.id},
+        )
+    ).first()
+    return None if row is None else RunRecord(*row)
+
+
+async def run_snapshot(
+    session: AsyncSession, run_id: uuid.UUID, owner: Owner
+) -> RunSnapshot | None:
+    """The run with its decision, assistant message and attempt usage.
+
+    The caller reads inside one ``REPEATABLE READ`` transaction, so the parts
+    are one coherent persisted state.
+    """
+    run = await run_of_owner(session, run_id, owner)
+    if run is None:
+        return None
+    decision_row = (await session.execute(_RUN_DECISION, {"id": run_id})).first()
+    assistant_row = (await session.execute(_RUN_ASSISTANT, {"id": run_id})).first()
+    usage_rows = await session.execute(_RUN_USAGE, {"id": run_id})
+    return RunSnapshot(
+        run=run,
+        decision=(
+            None
+            if decision_row is None
+            else DecisionRecord(
+                mode=decision_row[0],
+                requested_model_key=decision_row[1],
+                policy=decision_row[2],
+                reason=decision_row[3],
+                model_key=decision_row[4],
+            )
+        ),
+        assistant=None if assistant_row is None else AssistantRecord(*assistant_row),
+        attempts=[AttemptUsageRecord(*row) for row in usage_rows],
+    )
+
+
+async def request_cancel(
+    session: AsyncSession, run_id: uuid.UUID, owner: Owner
+) -> bool:
+    """Set ``cancel_requested_at`` once on an active, owned run.
+
+    True only for the call that set it. A terminal run, a repeated request and
+    a foreign or unknown run change nothing.
+    """
+    result = await session.execute(
+        _REQUEST_CANCEL,
+        {"id": run_id, "owner_kind": owner.kind, "owner_id": owner.id},
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]

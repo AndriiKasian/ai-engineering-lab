@@ -15,8 +15,8 @@ import asyncio
 import dataclasses
 import json
 import uuid
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -26,7 +26,7 @@ from alembic.config import Config
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 
 from app.config import Settings
 from app.infrastructure.database import Database, create_database
@@ -49,9 +49,17 @@ from app.infrastructure.llm import (
 from app.infrastructure.llm.contracts import ProviderAccepted, TextDelta, UsageObserved
 from app.infrastructure.telemetry import record_llm_usage
 from app.main_api import create_app
-from app.modules.conversations import ChatExecutor, ExecutionFinished, ExecutionPolicy
+from app.modules.conversations import (
+    ChatExecutor,
+    ExecutionFinished,
+    ExecutionPolicy,
+    RunBinding,
+)
 from app.modules.conversations.infrastructure.conversations import Owner
-from app.modules.conversations.infrastructure.runs import claim_attempt_for_run
+from app.modules.conversations.infrastructure.runs import (
+    claim_attempt_for_run,
+    lock_open_run,
+)
 from app.modules.conversations.prompts import CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT
 from app.modules.conversations.runs import (
     AdmittedRun,
@@ -325,7 +333,7 @@ async def _refusal(coroutine: Any) -> RunAdmissionRefusedError:
     return refused.value
 
 
-# --- successful admission -----------------------------------------------------------
+# --- successful admission ----------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -386,7 +394,7 @@ async def test_admission_persists_run_message_attempt_quota_and_reservation_toge
     assert admitted.request.instructions == CHAT_SYSTEM_PROMPT
 
 
-# --- idempotency --------------------------------------------------------------------
+# --- idempotency -------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -447,7 +455,7 @@ async def test_concurrent_submissions_with_one_key_admit_one_run(
     assert _counts(migrator_url) == ONE_RUN
 
 
-# --- concurrency limits -------------------------------------------------------------
+# --- concurrency limits ------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -491,7 +499,7 @@ async def test_owner_active_run_limits_span_conversations(
     assert _counts(migrator_url)["runs"] == 3
 
 
-# --- context assembly and consistency -----------------------------------------------
+# --- context assembly and consistency ----------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -571,7 +579,7 @@ async def test_a_message_added_after_the_snapshot_refuses_admission(
     assert counts == {**NOTHING, "runs": 1, "messages": 2}
 
 
-# --- atomicity and refusals ---------------------------------------------------------
+# --- atomicity and refusals --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -682,7 +690,7 @@ async def test_other_owners_conversations_cannot_receive_runs(
     assert _counts(migrator_url) == NOTHING
 
 
-# --- attempts of a run --------------------------------------------------------------
+# --- attempts of a run -------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1035,7 +1043,7 @@ def _leaked() -> list[asyncio.Task[Any]]:
     ]
 
 
-# --- success ------------------------------------------------------------------------
+# --- success -----------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1153,7 +1161,7 @@ async def test_a_private_user_runs_through_the_same_route(
         assert _run_row(migrator_url, _run_id(connection))[0] == "completed"
 
 
-# --- provider failure ---------------------------------------------------------------
+# --- provider failure --------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1247,7 +1255,7 @@ async def test_a_silent_provider_times_out_as_a_failed_run(
         assert not _leaked()
 
 
-# --- disconnects, deadlines and cleanup ---------------------------------------------
+# --- disconnects, deadlines and cleanup --------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1383,7 +1391,7 @@ async def test_an_explicit_cancel_request_is_detected_and_announced_after_its_co
         assert app.openai.closed == 1
 
 
-# --- finalization -------------------------------------------------------------------
+# --- finalization ------------------------------------------------------------------
 
 
 def _failing_usage(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[int]:
@@ -1512,7 +1520,7 @@ async def test_a_second_finalization_settles_and_records_nothing_twice(
         assert not binding.finalized.won
 
 
-# --- refusals before the stream -----------------------------------------------------
+# --- refusals before the stream ----------------------------------------------------
 
 
 def _json_refusal(response: httpx.Response, status: int, code: str) -> dict[str, Any]:
@@ -2263,3 +2271,1183 @@ async def test_blocked_response_headers_cannot_postpone_the_deadline(
         assert elapsed < 12.0
         assert app.checked_out() == 0
         assert not _leaked()
+
+
+# =====================================================================================
+# Task 3.8.4: run status, cancellation, stale-run recovery and its triggers
+# =====================================================================================
+
+STATUS = "/api/v1/chat/runs/{}"
+CANCEL = "/api/v1/chat/runs/{}/cancel"
+STALE_ATTEMPT = (
+    "UPDATE aiel.chat_attempts SET created_at = now() - interval '1 hour', "
+    "deadline_at = now() - interval '10 minutes'{claimed} WHERE run_id = :run"
+)
+
+
+def _make_stale(
+    url: SecretStr,
+    run_id: uuid.UUID,
+    *,
+    heartbeat: str | None = None,
+    deadline: str = "10 minutes",
+) -> None:
+    """Backdate a run (and its attempts) as the table owner.
+
+    ``deadline`` is how long ago the deadline passed; ``heartbeat`` an interval
+    ago, or None for a run that never started.
+    """
+    _execute(
+        url,
+        "UPDATE aiel.chat_attempts SET created_at = now() - interval '1 hour', "
+        "deadline_at = now() - CAST(:deadline AS interval), "
+        "claimed_at = CASE WHEN state = 'executing' THEN now() - interval '1 hour' "
+        "END WHERE run_id = :run",
+        run=run_id,
+        deadline=deadline,
+    )
+    _execute(
+        url,
+        "UPDATE aiel.chat_runs SET admitted_at = now() - interval '1 hour', "
+        "deadline_at = now() - CAST(:deadline AS interval), "
+        "heartbeat_at = CASE WHEN CAST(:beat AS text) IS NULL THEN NULL "
+        "ELSE now() - CAST(:beat AS interval) END WHERE id = :run",
+        run=run_id,
+        deadline=deadline,
+        beat=heartbeat,
+    )
+
+
+async def _admit_and_claim(
+    h: _Harness, principal: Any, conversation: uuid.UUID, *, claim: bool
+) -> Any:
+    admitted = await h.runs.admit(principal, conversation, _submission())
+    if claim:
+        binding = RunBinding(
+            admitted.run_id, conversation, admitted.context_through_position + 2
+        )
+        await h.executor._claim(admitted.attempt, binding)
+    return admitted
+
+
+# --- status ------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_status_is_the_persisted_record_with_final_message_and_usage(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(
+        app_url, TextDelta("hi"), AttemptFinished(_answer("final answer"))
+    ) as app:
+        for headers in (
+            await _demo_headers(app),
+            {"Authorization": f"Bearer {sign(valid_claims(sub='auth0|status'))}"},
+        ):
+            conversation = await _new_conversation(app, headers)
+            connection = Connection(_payload(), headers)
+            await _call(app, conversation, connection)
+            run_id = _run_id(connection)
+
+            response = await app.client.get(STATUS.format(run_id), headers=headers)
+
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "no-store"
+            body = response.json()
+            assert body["id"] == str(run_id)
+            assert body["conversation_id"] == str(conversation)
+            assert (body["status"], body["terminal_code"]) == ("completed", None)
+            assert body["message"]["content"] == "final answer"
+            assert body["message"]["status"] == "complete"
+            assert body["decision"] == {
+                "mode": "manual",
+                "requested_model_key": LUNA,
+                "policy": None,
+                "reason": "manual_selection",
+                "model_key": LUNA,
+            }
+            assert body["usage"] == {
+                "usage_basis": "provider_reported",
+                "input_tokens": 10,
+                "cached_input_tokens": 0,
+                "output_tokens": 5,
+                "reasoning_tokens": 0,
+            }
+            assert body["cost_exceeded_reservation"] is False
+            assert body["cancel_requested"] is False
+            assert body["finished_at"] is not None
+            # No budget, price, estimate or ledger detail is exposed.
+            assert not {"reserved_micro_usd", "charge_micro_usd"} & set(body)
+
+
+@pytest.mark.asyncio
+async def test_unknown_and_foreign_runs_are_the_same_404(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        owner = await _demo_headers(app)
+        other = await _demo_headers(app)
+        private = {"Authorization": f"Bearer {sign(valid_claims(sub='auth0|other'))}"}
+        conversation = await _new_conversation(app, owner)
+        connection = Connection(_payload(), owner)
+        await _call(app, conversation, connection)
+        run_id = _run_id(connection)
+
+        responses = [
+            await app.client.get(STATUS.format(target), headers=headers)
+            for target, headers in (
+                (run_id, other),  # another demo session
+                (run_id, private),  # a private user
+                (uuid.uuid4(), owner),  # unknown
+            )
+        ]
+        cancels = [
+            await app.client.post(CANCEL.format(target), headers=headers)
+            for target, headers in (
+                (run_id, other),
+                (run_id, private),
+                (uuid.uuid4(), owner),
+            )
+        ]
+
+        for response in (*responses, *cancels):
+            assert response.status_code == 404
+            assert response.json() == {
+                "error": {"code": "run_not_found", "message": "The run does not exist."}
+            }
+        assert _run_row(migrator_url, run_id)[:2] == ("completed", None)
+        assert _query(
+            migrator_url, "SELECT cancel_requested_at FROM aiel.chat_runs"
+        ) == [(None,)]
+
+
+@pytest.mark.asyncio
+async def test_missing_and_partial_usage_are_reported_as_unknown_not_zero(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    partial = AttemptOutcome(
+        status=OutcomeStatus.FAILED,
+        execution=ExecutionEvidence.POSSIBLY_EXECUTED,
+        usage_basis=UsageBasis.PARTIAL,
+        usage=TokenUsage(
+            input_tokens=7,
+            cached_input_tokens=0,
+            cache_write_tokens=0,
+            cache_write_extended_tokens=0,
+            output_tokens=1,
+            reasoning_tokens=0,
+        ),
+        error_code=ProviderErrorCode.STREAM_INTERRUPTED,
+    )
+    async with _serve(app_url, AttemptFinished(_failed())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        missing = (
+            await app.client.get(STATUS.format(_run_id(connection)), headers=headers)
+        ).json()
+    assert missing["status"] == "failed"
+    assert missing["usage"] == {
+        "usage_basis": "missing",
+        "input_tokens": None,
+        "cached_input_tokens": None,
+        "output_tokens": None,
+        "reasoning_tokens": None,
+    }
+    async with _serve(app_url, AttemptFinished(partial)) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        seen = (
+            await app.client.get(STATUS.format(_run_id(connection)), headers=headers)
+        ).json()
+    assert seen["usage"]["usage_basis"] == "partial"
+    assert seen["usage"]["input_tokens"] == 7
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_has_not_recorded_usage_reports_none(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.5)
+        live = (
+            await app.client.get(STATUS.format(_run_id(connection)), headers=headers)
+        ).json()
+        connection.disconnect()
+        await task
+
+    assert live["status"] == "streaming"
+    assert live["usage"] is None  # nothing recorded yet: not zero, not invented
+    assert live["message"] is None
+    assert live["cost_exceeded_reservation"] is False
+    assert live["finished_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_charge_above_the_reservation_sets_the_indicator(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    huge = dataclasses.replace(
+        _answer("expensive"),
+        usage=TokenUsage(
+            input_tokens=900_000_000,
+            cached_input_tokens=0,
+            cache_write_tokens=0,
+            cache_write_extended_tokens=0,
+            output_tokens=900_000_000,
+            reasoning_tokens=0,
+        ),
+    )
+    async with _serve(app_url, AttemptFinished(huge)) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        body = (
+            await app.client.get(STATUS.format(_run_id(connection)), headers=headers)
+        ).json()
+
+    assert body["status"] == "completed"
+    assert body["cost_exceeded_reservation"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_failed_run_reports_its_code_and_partial_message(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, TextDelta("par"), AttemptFinished(_failed())) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        body = (
+            await app.client.get(STATUS.format(_run_id(connection)), headers=headers)
+        ).json()
+
+    assert (body["status"], body["terminal_code"]) == ("failed", "provider_error")
+    assert (body["message"]["status"], body["message"]["content"]) == (
+        "incomplete",
+        "par",
+    )
+
+
+# --- cancellation ------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_cancel_is_idempotent_set_once_and_settles_nothing(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.4)
+        run_id = _run_id(connection)
+        before = _reservations(migrator_url, run_id)
+
+        first = await app.client.post(CANCEL.format(run_id), headers=headers)
+        stamp = _query(migrator_url, "SELECT cancel_requested_at FROM aiel.chat_runs")
+        second = await app.client.post(CANCEL.format(run_id), headers=headers)
+
+        assert first.status_code == second.status_code == 202
+        assert first.json()["cancel_requested"] is True
+        assert first.json()["status"] in ("admitted", "streaming")
+        assert stamp[0][0] is not None
+        # Repeated cancellation does not move the timestamp.
+        assert stamp == _query(
+            migrator_url, "SELECT cancel_requested_at FROM aiel.chat_runs"
+        )
+        assert before == [("reserved", None)]  # the handler settled nothing
+        await task  # the executing task saw the flag and cancelled the run
+
+        assert connection.terminal_events == ["run.cancelled"]
+        assert connection.events[-1]["data"]["code"] == "cancel_requested"
+        assert _run_row(migrator_url, run_id)[:2] == ("cancelled", "cancel_requested")
+
+
+@pytest.mark.asyncio
+async def test_concurrent_cancellation_is_harmless(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **SHORT_DEADLINE) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.4)
+        run_id = _run_id(connection)
+
+        responses = await asyncio.gather(
+            *(app.client.post(CANCEL.format(run_id), headers=headers) for _ in range(8))
+        )
+        await task
+
+    assert {r.status_code for r in responses} == {202}
+    assert _run_row(migrator_url, run_id)[:2] == ("cancelled", "cancel_requested")
+    assert connection.terminal_events == ["run.cancelled"]
+    assert len(_usage_sources(migrator_url, run_id)) == 1  # accounted once
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_completion_changes_nothing(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, AttemptFinished(_answer("done"))) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+        run_id = _run_id(connection)
+        before = (
+            _run_row(migrator_url, run_id),
+            _messages(migrator_url, run_id),
+            _reservations(migrator_url, run_id),
+            _usage_sources(migrator_url, run_id),
+        )
+
+        response = await app.client.post(CANCEL.format(run_id), headers=headers)
+
+        assert response.status_code == 202
+        assert response.json() == {
+            "run_id": str(run_id),
+            "status": "completed",
+            "cancel_requested": False,
+        }
+        assert before == (
+            _run_row(migrator_url, run_id),
+            _messages(migrator_url, run_id),
+            _reservations(migrator_url, run_id),
+            _usage_sources(migrator_url, run_id),
+        )
+        assert _query(
+            migrator_url, "SELECT cancel_requested_at FROM aiel.chat_runs"
+        ) == [(None,)]
+
+
+# --- recovery ----------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_stale_run_that_never_started_is_failed_and_its_reservation_released(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=False)
+        _make_stale(migrator_url, admitted.run_id, heartbeat=None)  # null heartbeat
+
+        report = await h.executor.recover_runs()
+
+    assert (report.runs, report.released, report.recovered) == (1, 1, 0)
+    assert _run_row(migrator_url, admitted.run_id)[:3] == (
+        "failed",
+        "interrupted",
+        True,
+    )
+    assert _attempt_states(migrator_url, admitted.run_id) == [
+        (1, "finished", "expired", None)
+    ]
+    assert _reservations(migrator_url, admitted.run_id) == [("released", None)]
+    # Never an invented message or usage.
+    assert _messages(migrator_url, admitted.run_id) == [
+        ("user", "complete", 1, "hello")
+    ]
+    assert _usage_sources(migrator_url, admitted.run_id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_stale_streaming_run_settles_its_possibly_executed_attempt(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    silent = Scripted(Provider.OPENAI, _answer())
+    async with _harness(app_url, adapters={Provider.OPENAI: silent}) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=True)
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+
+        report = await h.executor.recover_runs()
+
+    assert (report.runs, report.released, report.recovered) == (1, 0, 1)
+    run_id = admitted.run_id
+    assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+    assert _attempt_states(migrator_url, run_id) == [(1, "finished", "recovered", None)]
+    assert _reservations(migrator_url, run_id) == [
+        ("settled_estimated", "estimated_unconfirmed")
+    ]
+    assert _usage_sources(migrator_url, run_id) == ["recovery"]
+    assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+    # Recovery never contacts a provider.
+    assert silent.calls == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("claim", "heartbeat", "deadline"),
+    [
+        (True, "10 seconds", "10 minutes"),  # a fresh heartbeat
+        (True, "30 seconds", "10 minutes"),  # still inside the 60 seconds
+        (True, "5 minutes", "4 minutes"),  # deadline not yet 5 minutes past
+        (False, None, "4 minutes"),  # never started, deadline not 5 minutes past
+        (True, "5 minutes", "-1 minutes"),  # deadline still in the future
+    ],
+)
+async def test_runs_that_are_not_stale_are_left_alone(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    claim: bool,
+    heartbeat: str | None,
+    deadline: str,
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=claim)
+        _make_stale(
+            migrator_url, admitted.run_id, heartbeat=heartbeat, deadline=deadline
+        )
+        before = (
+            _run_row(migrator_url, admitted.run_id),
+            _attempt_states(migrator_url, admitted.run_id),
+            _reservations(migrator_url, admitted.run_id),
+        )
+
+        report = await h.executor.recover_runs()
+
+    assert report.runs == 0
+    assert before == (
+        _run_row(migrator_url, admitted.run_id),
+        _attempt_states(migrator_url, admitted.run_id),
+        _reservations(migrator_url, admitted.run_id),
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_terminal_run_is_never_recovered(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=True)
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+        _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET status = 'completed', finished_at = now()",
+        )
+
+        report = await h.executor.recover_runs()
+
+    assert report.runs == 0
+    assert _run_row(migrator_url, admitted.run_id)[:2] == ("completed", None)
+    assert _attempt_states(migrator_url, admitted.run_id) == [
+        (1, "executing", None, None)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_crashed_between_attempts_is_closed_without_new_accounting(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def hang(write: Callable[[], Any]) -> None:
+        # The process "stalls" while admitting the retry, long enough to go stale,
+        # and the write then fails without having committed anything.
+        await asyncio.sleep(1.5)
+        raise OperationalError("INSERT", {}, Exception("connection lost"))
+
+    _retry_writes(monkeypatch, hang)
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _harness(app_url, adapters={Provider.OPENAI: scripted}) as h:
+        admitted = await h.runs.admit(principal, conversation, _submission())
+        binding = RunBinding(admitted.run_id, conversation, 2)
+
+        async def run() -> None:
+            async for _ in h.executor.execute(
+                principal, admitted.attempt, admitted.request, binding=binding
+            ):
+                pass
+
+        task = asyncio.create_task(run())
+        await _until(
+            lambda: _attempt_states(migrator_url, admitted.run_id)[0][1] == "finished",
+            5,
+        )
+        before = (
+            _attempt_states(migrator_url, admitted.run_id),
+            _reservations(migrator_url, admitted.run_id),
+            _usage_sources(migrator_url, admitted.run_id),
+        )
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+
+        report = await h.executor.recover_runs()
+
+        assert (report.runs, report.released, report.recovered) == (1, 0, 0)
+        assert _run_row(migrator_url, admitted.run_id)[:2] == ("failed", "interrupted")
+        assert before == (
+            _attempt_states(migrator_url, admitted.run_id),
+            _reservations(migrator_url, admitted.run_id),
+            _usage_sources(migrator_url, admitted.run_id),
+        )
+        assert _messages(migrator_url, admitted.run_id) == [
+            ("user", "complete", 1, "hello")
+        ]
+        await task  # its late work finds the run terminal and changes nothing
+        assert before == (
+            _attempt_states(migrator_url, admitted.run_id),
+            _reservations(migrator_url, admitted.run_id),
+            _usage_sources(migrator_url, admitted.run_id),
+        )
+        assert _run_row(migrator_url, admitted.run_id)[:2] == ("failed", "interrupted")
+
+
+@pytest.mark.asyncio
+async def test_recovery_is_bounded_and_repeating_it_changes_nothing(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _harness(app_url) as h:
+        runs = []
+        for _ in range(3):
+            principal = _demo()
+            conversation = _conversation(migrator_url, principal)
+            runs.append(await _admit_and_claim(h, principal, conversation, claim=False))
+        for admitted in runs:
+            _make_stale(migrator_url, admitted.run_id, heartbeat=None)
+
+        first = await h.executor.recover_runs(limit=2)
+        second = await h.executor.recover_runs(limit=2)
+        third = await h.executor.recover_runs(limit=2)
+        settled = _counts(migrator_url)
+
+        assert (first.runs, second.runs, third.runs) == (2, 1, 0)
+        assert (await h.executor.recover_runs()).runs == 0
+        assert settled == _counts(migrator_url)
+    assert [_run_row(migrator_url, r.run_id)[0] for r in runs] == ["failed"] * 3
+    assert [_reservations(migrator_url, r.run_id) for r in runs] == [
+        [("released", None)]
+    ] * 3
+
+
+@pytest.mark.asyncio
+async def test_a_persistence_failure_rolls_the_recovery_back_whole(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    calls = _failing_usage(monkeypatch, 1)
+    async with _harness(app_url) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=True)
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+
+        with pytest.raises(OperationalError):
+            await h.executor.recover_runs()
+
+        run_id = admitted.run_id
+        assert len(calls) == 1
+        # Run, attempt, reservation and usage all as before: nothing half done.
+        assert _run_row(migrator_url, run_id)[:2] == ("streaming", None)
+        assert _attempt_states(migrator_url, run_id) == [(1, "executing", None, None)]
+        assert _reservations(migrator_url, run_id) == [("reserved", None)]
+        assert _usage_sources(migrator_url, run_id) == []
+
+        report = await h.executor.recover_runs()  # the next attempt succeeds, once
+
+        assert report.runs == 1
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        assert _usage_sources(migrator_url, run_id) == ["recovery"]
+
+
+@pytest.mark.asyncio
+async def test_late_authoritative_usage_reconciles_once_without_rewriting_the_run(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    late = Script(Provider.OPENAI, 1.2, AttemptFinished(_answer("too late")))
+    async with _harness(app_url, adapters={Provider.OPENAI: late}) as h:
+        admitted = await h.runs.admit(principal, conversation, _submission())
+        binding = RunBinding(admitted.run_id, conversation, 2)
+
+        async def run() -> None:
+            async for _ in h.executor.execute(
+                principal, admitted.attempt, admitted.request, binding=binding
+            ):
+                pass
+
+        task = asyncio.create_task(run())
+        await asyncio.sleep(0.4)  # claimed, and the provider is still working
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+        report = await h.executor.recover_runs()
+        assert report.recovered == 1
+        await task  # the provider answers after recovery
+
+        run_id = admitted.run_id
+        # Terminal state and messages were not rewritten by the late finalizer.
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        assert binding.finalized is not None
+        assert not binding.finalized.won
+        # The ledger was reconciled once, with the authoritative usage.
+        assert _reservations(migrator_url, run_id) == [("settled", "provider_reported")]
+        assert _usage_sources(migrator_url, run_id) == ["recovery", "reconciliation"]
+        # The projection takes the reconciliation, never the sum.
+        assert _query(
+            migrator_url,
+            "SELECT usage_basis, input_tokens, output_tokens "
+            "FROM aiel.chat_run_usage WHERE run_id = :run",
+            run=run_id,
+        ) == [("provider_reported", 10, 5)]
+        assert (await h.executor.recover_runs()).runs == 0
+        assert _usage_sources(migrator_url, run_id) == ["recovery", "reconciliation"]
+
+
+@pytest.mark.asyncio
+async def test_attempt_only_recovery_cannot_bypass_the_run_protocol(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        attached = await _admit_and_claim(h, principal, conversation, claim=True)
+        _make_stale(migrator_url, attached.run_id, heartbeat="5 minutes")
+        # A standalone attempt (no run row), claimed and abandoned.
+        standalone = await h.executor.admit(
+            _demo(),
+            await h.executor.route(_demo(), ManualSelection(LUNA), attached.request),
+            attached.request,
+            run_id=uuid.uuid4(),
+        )
+        del standalone
+
+        report = await h.executor.recover_stale()
+
+        # The attached run's attempt is untouched; only the run protocol moves it.
+        assert _attempt_states(migrator_url, attached.run_id) == [
+            (1, "executing", None, None)
+        ]
+        assert report.recovered == 0
+        assert (await h.executor.recover_runs()).recovered == 1
+
+
+@pytest.mark.asyncio
+async def test_a_retry_cannot_be_authorized_after_the_run_deadline(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def interleave(write: Callable[[], Any]) -> None:
+        _execute(  # the deadline passes while the retry is being admitted
+            migrator_url,
+            "UPDATE aiel.chat_runs SET deadline_at = admitted_at + "
+            "interval '1 millisecond'",
+        )
+        await write()
+
+    _retry_writes(monkeypatch, interleave)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _run_id(connection)
+        assert scripted.calls == 1  # no second attempt was authorized or sent
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "deadline_exceeded")
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "failed", "provider_connection_failed")
+        ]
+        assert _reservations(migrator_url, run_id) == [("released", None)]
+        assert connection.terminal_events == ["run.failed"]
+
+
+@pytest.mark.asyncio
+async def test_a_retry_for_a_terminal_run_authorizes_nothing(
+    migrated: Config,
+    app_url: SecretStr,
+    migrator_url: SecretStr,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def interleave(write: Callable[[], Any]) -> None:
+        _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET status = 'failed', terminal_code = "
+            "'interrupted', finished_at = now()",
+        )
+        await write()
+
+    _retry_writes(monkeypatch, interleave)
+    scripted = Scripted(Provider.OPENAI, _connect_failed(), _answer())
+    async with _serve(app_url, adapters={Provider.OPENAI: scripted}) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        await _call(app, conversation, connection)
+
+        run_id = _run_id(connection)
+        assert scripted.calls == 1
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert [a[0] for a in _attempt_states(migrator_url, run_id)] == [1]
+        assert connection.terminal_events == []  # the other writer's state stands
+
+
+# --- the three recovery triggers ---------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_reading_a_stale_run_recovers_it_first_and_the_live_task_cannot_undo_it(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        connection = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, connection))
+        await asyncio.sleep(0.4)
+        run_id = _run_id(connection)
+        other = await _demo_headers(app)
+        _make_stale(migrator_url, run_id, heartbeat="5 minutes")
+
+        # An owner-scoped read: the foreign caller recovers nothing.
+        refused = await app.client.get(STATUS.format(run_id), headers=other)
+        assert refused.status_code == 404
+        assert _run_row(migrator_url, run_id)[0] == "streaming"
+
+        body = (await app.client.get(STATUS.format(run_id), headers=headers)).json()
+
+        assert (body["status"], body["terminal_code"]) == ("failed", "interrupted")
+        assert body["message"] is None
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        connection.disconnect()
+        await task  # the live task finishes: it loses the transition
+
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert _messages(migrator_url, run_id) == [("user", "complete", 1, "hello")]
+        assert _usage_sources(migrator_url, run_id) == ["recovery"]  # charged once
+        assert connection.terminal_events == []
+
+
+@pytest.mark.asyncio
+async def test_a_new_submission_recovers_the_conversations_stale_run(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, 1.2, AttemptFinished(_answer("fresh")), **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        stale_key = uuid.uuid4()
+        first = Connection(_payload("old", stale_key), headers)
+        task = asyncio.create_task(_call(app, conversation, first))
+        await asyncio.sleep(0.4)
+        old = _run_id(first)
+        _make_stale(migrator_url, old, heartbeat="5 minutes")
+        url = f"{CONVERSATIONS}/{conversation}/runs"
+
+        # Idempotency precedes recovery: the stale run's own key is decided first.
+        same = await app.client.post(
+            url, json=_payload("old", stale_key), headers=headers
+        )
+        _json_refusal(same, 409, "run_exists")
+        assert _run_row(migrator_url, old)[0] == "streaming"  # not recovered yet
+
+        second = await app.client.post(url, json=_payload("new"), headers=headers)
+
+        assert second.status_code == 200
+        assert second.text.count("event: run.completed") == 1
+        assert _run_row(migrator_url, old)[:2] == ("failed", "interrupted")
+        # Settled as estimated by recovery, or already reconciled once by the
+        # old task's late authoritative usage: never both charged.
+        assert _reservations(migrator_url, old) in (
+            [("settled_estimated", "estimated_unconfirmed")],
+            [("settled", "provider_reported")],
+        )
+        await task
+        # The conversation continued: the stale run's user message stays, in order.
+        positions = [
+            row[0]
+            for row in _query(
+                migrator_url,
+                "SELECT position FROM aiel.chat_messages ORDER BY position",
+            )
+        ]
+        assert positions == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_a_submission_still_meets_a_live_run_in_the_conversation(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _serve(app_url, "hang", **QUICK) as app:
+        headers = await _demo_headers(app)
+        conversation = await _new_conversation(app, headers)
+        first = Connection(_payload(), headers)
+        task = asyncio.create_task(_call(app, conversation, first))
+        await asyncio.sleep(0.4)
+        # Fresh heartbeat and an unexpired deadline: recovery leaves it alone.
+        refused = await app.client.post(
+            f"{CONVERSATIONS}/{conversation}/runs", json=_payload("x"), headers=headers
+        )
+        _json_refusal(refused, 409, "run_in_progress")
+        assert _run_row(migrator_url, _run_id(first))[0] == "streaming"
+        first.disconnect()
+        await task
+
+
+def _seed_stale_runs(url: SecretStr, count: int, *, live: int = 0) -> None:
+    """``count`` stale never-started runs and ``live`` fresh ones, one per
+    conversation, inserted as the table owner."""
+    _execute(
+        url,
+        "INSERT INTO aiel.conversations (id, owner_kind, owner_id) "
+        "SELECT gen_random_uuid(), 'demo', gen_random_uuid() "
+        "FROM generate_series(1, :total)",
+        total=count + live,
+    )
+    _execute(
+        url,
+        "INSERT INTO aiel.chat_runs (id, conversation_id, client_request_id, "
+        "request_fingerprint, selection_mode, requested_model_key, prompt_version, "
+        "context_through_position, admitted_at, deadline_at, heartbeat_at) "
+        "SELECT gen_random_uuid(), c.id, gen_random_uuid(), decode(repeat('ab', 32), "
+        "'hex'), 'manual', 'openai:gpt-6-luna', 'chat.v0', 0, "
+        "CASE WHEN n.i <= :stale THEN now() - interval '1 hour' ELSE now() END, "
+        "CASE WHEN n.i <= :stale THEN now() - interval '10 minutes' "
+        "ELSE now() + interval '1 minute' END, "
+        "CASE WHEN n.i > :stale THEN now() END "
+        "FROM (SELECT id, row_number() OVER (ORDER BY id) AS i "
+        "FROM aiel.conversations) n JOIN aiel.conversations c ON c.id = n.id",
+        stale=count,
+    )
+
+
+@pytest.mark.asyncio
+async def test_startup_recovers_at_most_fifty_runs_once_and_spares_live_ones(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    _seed_stale_runs(migrator_url, 52, live=1)
+
+    async with _serve(app_url, AttemptFinished(_answer())) as app:
+        after = dict(
+            _query(
+                migrator_url, "SELECT status, count(*) FROM aiel.chat_runs GROUP BY 1"
+            )
+        )
+        assert after == {
+            "failed": 50,
+            "admitted": 3,
+        }  # 2 stale beyond the bound + 1 live
+        await asyncio.sleep(0.3)  # no repeated loop or worker
+        assert (
+            dict(
+                _query(
+                    migrator_url,
+                    "SELECT status, count(*) FROM aiel.chat_runs GROUP BY 1",
+                )
+            )
+            == after
+        )
+        assert not _leaked()
+        assert app.checked_out() == 0
+
+
+@pytest.mark.asyncio
+async def test_a_later_sweep_takes_the_rest(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    _seed_stale_runs(migrator_url, 3)
+    async with _harness(app_url) as h:
+        assert (await h.executor.recover_runs(limit=50)).runs == 3
+
+
+# --- the usage projection and its privileges (I11) ---------------------------------
+
+
+async def _as_runtime(url: SecretStr, sql: str) -> str | None:
+    """The SQLSTATE a statement gets as ``aiel_app``, or None if it ran."""
+    database = create_database(url)
+    try:
+        async with database.session_factory() as session:
+            try:
+                async with session.begin():
+                    await session.execute(text(sql))
+            except DBAPIError as error:
+                return str(getattr(error.orig, "sqlstate", None))
+        return None
+    finally:
+        await database.dispose()
+
+
+@pytest.mark.asyncio
+async def test_the_runtime_role_reads_the_projection_but_never_the_history(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    denied = "42501"
+    for statement in (
+        "SELECT count(*) FROM aiel.llm_usage_records",
+        "SELECT input_tokens FROM aiel.llm_usage_records",
+        "INSERT INTO aiel.chat_run_usage (attempt_id) VALUES (gen_random_uuid())",
+        "UPDATE aiel.chat_run_usage SET model_key = 'x'",
+        "DELETE FROM aiel.chat_run_usage",
+        "DELETE FROM aiel.llm_usage_records",
+        "UPDATE aiel.llm_usage_records SET outcome = 'x'",
+    ):
+        code = await _as_runtime(app_url, statement)
+        if "chat_run_usage" in statement and not statement.startswith("SELECT"):
+            # A join view is not updatable (55000), and the role has no privilege
+            # either (42501): writing through it is impossible both ways.
+            assert code in (denied, "55000"), statement
+        else:
+            assert code == denied, statement
+    assert await _as_runtime(app_url, "SELECT * FROM aiel.chat_run_usage") is None
+    grants = _query(
+        migrator_url,
+        "SELECT grantee, privilege_type FROM information_schema.table_privileges "
+        "WHERE table_schema = 'aiel' AND table_name = 'chat_run_usage' "
+        "AND grantee <> 'aiel_migrator'",
+    )
+    assert sorted(grants) == [("aiel_app", "SELECT")]  # nothing for PUBLIC either
+    # The history table's grants did not change.
+    history = _query(
+        migrator_url,
+        "SELECT privilege_type FROM information_schema.table_privileges "
+        "WHERE table_schema = 'aiel' AND table_name = 'llm_usage_records' "
+        "AND grantee = 'aiel_app'",
+    )
+    assert not {"SELECT", "UPDATE", "DELETE"} & {row[0] for row in history}
+    # No SECURITY DEFINER function was introduced for it.
+    assert _query(
+        migrator_url,
+        "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = 'aiel' AND p.prosecdef",
+    ) == [(0,)]
+
+
+@pytest.mark.asyncio
+async def test_the_projection_exposes_only_safe_fields(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    columns = [
+        row[0]
+        for row in _query(
+            migrator_url,
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'aiel' AND table_name = 'chat_run_usage' "
+            "ORDER BY ordinal_position",
+        )
+    ]
+
+    assert columns == [
+        "attempt_id",
+        "run_id",
+        "attempt_number",
+        "principal_kind",
+        "model_key",
+        "usage_basis",
+        "input_tokens",
+        "cached_input_tokens",
+        "cache_write_tokens",
+        "cache_write_extended_tokens",
+        "output_tokens",
+        "reasoning_tokens",
+        "exceeded_reservation",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_projection_covers_chat_runs_only_and_never_sums_history(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await h.runs.admit(principal, conversation, _submission())
+        binding = RunBinding(admitted.run_id, conversation, 2)
+        async for _ in h.executor.execute(
+            principal, admitted.attempt, admitted.request, binding=binding
+        ):
+            pass
+        # A standalone attempt (the Block 3.6 verification path): no run row.
+        solo = _demo()
+        decision = await h.executor.route(solo, ManualSelection(LUNA), admitted.request)
+        attempt = await h.executor.admit(
+            solo, decision, admitted.request, run_id=uuid.uuid4()
+        )
+        async for _ in h.executor.execute(solo, attempt, admitted.request):
+            pass
+
+    rows = _query(
+        migrator_url,
+        "SELECT attempt_id, run_id, usage_basis, input_tokens, output_tokens, "
+        "exceeded_reservation FROM aiel.chat_run_usage",
+    )
+    assert rows == [
+        (
+            admitted.attempt.attempt_id,
+            admitted.run_id,
+            "provider_reported",
+            10,
+            5,
+            False,
+        )
+    ]
+    # Both attempts have history, but only the chat run's is projected.
+    assert _query(migrator_url, "SELECT count(*) FROM aiel.llm_usage_records") == [(2,)]
+
+
+# --- lock waits and concurrent recovery (fix) ------------------
+
+
+@contextmanager
+def _holding_run_lock(
+    url: SecretStr, run_id: uuid.UUID
+) -> Iterator[Callable[[], None]]:
+    """Hold ``FOR UPDATE`` on the run in another session; yields the release."""
+    engine = create_migration_engine(url)
+    connection = engine.connect()
+    try:
+        connection.execute(
+            text("SELECT id FROM aiel.chat_runs WHERE id = :id FOR UPDATE"),
+            {"id": run_id},
+        )
+        yield connection.commit
+    finally:
+        connection.close()
+        engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_deadline_that_expires_while_waiting_for_the_run_lock_is_refused(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await h.runs.admit(principal, conversation, _submission())
+        run_id = admitted.run_id
+        # Open for 1.5 s more: at the start of the retry's transaction it is.
+        _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET deadline_at = now() + interval '1500 ms' "
+            "WHERE id = :run",
+            run=run_id,
+        )
+
+        async def admit_retry() -> str:
+            async with h.database.session_factory() as session, session.begin():
+                return await lock_open_run(session, run_id)
+
+        with _holding_run_lock(migrator_url, run_id) as release:
+            waiting = asyncio.create_task(admit_retry())
+            await asyncio.sleep(2.5)  # the deadline passes during the wait
+            assert not waiting.done()  # blocked on the lock, not decided early
+            release()
+            state = await asyncio.wait_for(waiting, 10)
+
+        assert state == "expired"  # judged after the lock, not at transaction start
+
+        # And when the run was still open after the wait, it is open.
+        _execute(
+            migrator_url,
+            "UPDATE aiel.chat_runs SET deadline_at = now() + interval '1 hour' "
+            "WHERE id = :run",
+            run=run_id,
+        )
+        async with h.database.session_factory() as session, session.begin():
+            assert await lock_open_run(session, run_id) == "open"
+
+
+@pytest.mark.asyncio
+async def test_concurrent_recovery_skips_locked_runs_and_settles_once(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    async with _harness(app_url) as h:
+        runs = []
+        for _ in range(3):
+            principal = _demo()
+            conversation = _conversation(migrator_url, principal)
+            runs.append(await _admit_and_claim(h, principal, conversation, claim=True))
+        for admitted in runs:
+            _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+        locked = runs[0].run_id
+
+        with _holding_run_lock(migrator_url, locked) as release:
+            # A run another transaction holds is skipped, not waited for.
+            started = asyncio.get_running_loop().time()
+            first = await asyncio.wait_for(h.executor.recover_runs(), 5)
+            assert asyncio.get_running_loop().time() - started < 3
+            assert first.runs == 2
+            assert _run_row(migrator_url, locked)[0] == "streaming"
+            release()
+
+        # Competing recoverers over the rest: each run is recovered exactly once.
+        reports = await asyncio.gather(*(h.executor.recover_runs() for _ in range(4)))
+
+        assert sum(r.runs for r in reports) == 1  # only the previously locked run
+        assert sum(r.recovered for r in reports) == 1
+    for admitted in runs:
+        run_id = admitted.run_id
+        assert _run_row(migrator_url, run_id)[:2] == ("failed", "interrupted")
+        assert _attempt_states(migrator_url, run_id) == [
+            (1, "finished", "recovered", None)
+        ]
+        assert _reservations(migrator_url, run_id) == [
+            ("settled_estimated", "estimated_unconfirmed")
+        ]
+        assert _usage_sources(migrator_url, run_id) == ["recovery"]  # once
+    # The ledger charged each reservation once.
+    assert _query(
+        migrator_url,
+        "SELECT count(*) FROM aiel.llm_usage_records WHERE source = 'recovery'",
+    ) == [(3,)]
+
+
+@pytest.mark.asyncio
+async def test_simultaneous_recoverers_of_one_run_cannot_double_settle(
+    migrated: Config, app_url: SecretStr, migrator_url: SecretStr
+) -> None:
+    principal = _demo()
+    conversation = _conversation(migrator_url, principal)
+    async with _harness(app_url) as h:
+        admitted = await _admit_and_claim(h, principal, conversation, claim=True)
+        _make_stale(migrator_url, admitted.run_id, heartbeat="5 minutes")
+
+        reports = await asyncio.gather(
+            *(h.executor.recover_runs(run_id=admitted.run_id) for _ in range(6))
+        )
+
+    assert sum(r.runs for r in reports) == 1
+    assert sum(r.recovered for r in reports) == 1
+    assert _usage_sources(migrator_url, admitted.run_id) == ["recovery"]
+    assert _reservations(migrator_url, admitted.run_id) == [
+        ("settled_estimated", "estimated_unconfirmed")
+    ]
+    windows = _query(
+        migrator_url,
+        "SELECT reserved_micro_usd, settled_micro_usd FROM aiel.budget_windows",
+    )
+    assert windows  # one window per scope
+    assert all(row[0] == 0 for row in windows)  # nothing left reserved
+    # Every scope was charged the reservation exactly once, not once per recoverer.
+    assert {row[1] for row in windows} == {admitted.attempt.reserved_micro_usd}

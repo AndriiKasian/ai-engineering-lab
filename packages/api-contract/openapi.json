@@ -472,6 +472,39 @@
         "title": "MessageView",
         "type": "object"
       },
+      "RunCancelView": {
+        "additionalProperties": false,
+        "description": "The state a cancel request leaves; the request is idempotent.",
+        "properties": {
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "admitted",
+              "streaming",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "cancel_requested"
+        ],
+        "title": "RunCancelView",
+        "type": "object"
+      },
       "RunCancelledData": {
         "additionalProperties": false,
         "properties": {
@@ -695,6 +728,74 @@
         "title": "RunDecision",
         "type": "object"
       },
+      "RunDecisionView": {
+        "additionalProperties": false,
+        "description": "How the model was chosen (never budget or routing internals).",
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manual",
+                  "automatic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "model_key": {
+            "description": "The model of the run's first attempt.",
+            "title": "Model Key",
+            "type": "string"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_model_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Model Key"
+          }
+        },
+        "required": [
+          "mode",
+          "requested_model_key",
+          "policy",
+          "reason",
+          "model_key"
+        ],
+        "title": "RunDecisionView",
+        "type": "object"
+      },
       "RunEventUnion": {
         "description": "Any event of a run stream: the JSON `data` of each server-sent event, its\n`event` name being the envelope's `type`.",
         "discriminator": {
@@ -854,6 +955,150 @@
         "title": "RunStartedEvent",
         "type": "object"
       },
+      "RunStatusView": {
+        "additionalProperties": false,
+        "description": "The authoritative persisted state of a run.",
+        "properties": {
+          "admitted_at": {
+            "format": "date-time",
+            "title": "Admitted At",
+            "type": "string"
+          },
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "cost_exceeded_reservation": {
+            "description": "Whether any attempt's charge exceeded its reservation.",
+            "title": "Cost Exceeded Reservation",
+            "type": "boolean"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunDecisionView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assistant message: final (`complete`) or partial (`incomplete`)."
+          },
+          "requested_model_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Model Key"
+          },
+          "requested_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Policy"
+          },
+          "selection_mode": {
+            "enum": [
+              "manual",
+              "automatic"
+            ],
+            "title": "Selection Mode",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "admitted",
+              "streaming",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "terminal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminal Code"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsageView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Final attempt's recorded usage; null until one is recorded."
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "status",
+          "terminal_code",
+          "selection_mode",
+          "requested_model_key",
+          "requested_policy",
+          "decision",
+          "message",
+          "usage",
+          "cost_exceeded_reservation",
+          "cancel_requested",
+          "admitted_at",
+          "finished_at"
+        ],
+        "title": "RunStatusView",
+        "type": "object"
+      },
       "RunSummary": {
         "additionalProperties": false,
         "description": "A run as the conversation view shows it (no budget or routing internals).",
@@ -968,6 +1213,74 @@
           "finished_at"
         ],
         "title": "RunSummary",
+        "type": "object"
+      },
+      "RunUsageView": {
+        "additionalProperties": false,
+        "description": "Usage of the run's final attempt as recorded; null counts mean unknown.",
+        "properties": {
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "usage_basis": {
+            "enum": [
+              "provider_reported",
+              "partial",
+              "missing"
+            ],
+            "title": "Usage Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "usage_basis",
+          "input_tokens",
+          "cached_input_tokens",
+          "output_tokens",
+          "reasoning_tokens"
+        ],
+        "title": "RunUsageView",
         "type": "object"
       },
       "UsageUpdatedData": {
@@ -1161,6 +1474,148 @@
         "summary": "Get Current Demo Session",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/chat/runs/{run_id}": {
+      "get": {
+        "description": "Return one of the caller's runs as persisted (never from a stream).",
+        "operationId": "get_own_run_api_v1_chat_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatusView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "No such run for the caller (`run_not_found`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request (`invalid_request`, field locations only)."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Get Own Run",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/v1/chat/runs/{run_id}/cancel": {
+      "post": {
+        "description": "Record that the caller wants the run to stop (idempotent ``202``).\n\nOnly the flag is set, once and only on an active run; the executing task\nsees it and cancels (D14), and nothing is settled here. A terminal run keeps\nits state, timestamp and outcome. Unknown and foreign runs are ``404``.",
+        "operationId": "cancel_own_run_api_v1_chat_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCancelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "No such run for the caller (`run_not_found`)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request (`invalid_request`, field locations only)."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Cancel Own Run",
+        "tags": [
+          "conversations"
         ]
       }
     },

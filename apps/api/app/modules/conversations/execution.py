@@ -62,7 +62,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final, Literal, TypeGuard
+from typing import Any, Final, Literal, TypeGuard
 
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -119,9 +119,11 @@ from app.modules.conversations.infrastructure.attempts import (
     AttemptRow,
     claim_attempt,
     expire_unclaimed,
+    expire_unclaimed_for_run,
     finish_attempt,
     insert_attempt,
     recover_executing,
+    recover_executing_for_run,
 )
 from app.modules.conversations.infrastructure.models import (
     MAX_ATTEMPTS_PER_RUN,
@@ -133,7 +135,10 @@ from app.modules.conversations.infrastructure.runs import (
     finish_run,
     finish_unclaimed,
     insert_assistant_message,
+    lock_open_run,
+    lock_stale_run,
     mark_streaming,
+    stale_run_ids,
 )
 from app.modules.identity import (
     BudgetExceededError,
@@ -161,6 +166,8 @@ from app.modules.identity import (
 # A reservation expires this long after its attempt's deadline (D7), and a
 # claimed attempt is recovered only after the same grace period (D14).
 STALE_GRACE: Final = timedelta(minutes=5)
+# A run is stale only while its heartbeat is also older than this (D14).
+HEARTBEAT_STALE: Final = timedelta(seconds=60)
 RUN_QUOTA_ACTION: Final = "chat_run"
 _REQUEST_ID_MAX: Final = 128
 
@@ -425,6 +432,15 @@ def run_terminal(
 
 @dataclass(frozen=True, slots=True)
 class RecoveryReport:
+    released: int
+    recovered: int
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecoveryReport:
+    """Stale chat runs recovered: the runs, and their attempts by outcome."""
+
+    runs: int
     released: int
     recovered: int
 
@@ -856,10 +872,20 @@ class ChatExecutor:
             await self._close_unadmitted(binding, refused.code)
             return None
         write = asyncio.ensure_future(
-            self._write_attempt(principal, attempt, consume_quota=False)
+            self._write_attempt(
+                principal,
+                attempt,
+                consume_quota=False,
+                prelude=_require_open_run(binding.run_id),
+            )
         )
         try:
             await asyncio.shield(write)
+        except AdmissionRefusedError as refused:
+            # The run ended, or its deadline passed, while the retry was being
+            # admitted: nothing was authorized (the transaction rolled back).
+            await self._close_unadmitted(binding, refused.code)
+            return None
         except BudgetExceededError:
             await self._close_unadmitted(binding, "budget_exceeded")
             return None
@@ -1304,7 +1330,12 @@ class ChatExecutor:
     # --- recovery -------------------------------------------------------------
 
     async def recover_stale(self, limit: int = 100) -> RecoveryReport:
-        """Bounded recovery of expired and abandoned attempts (D7, D14)."""
+        """Bounded recovery of expired and abandoned attempts (D7, D14).
+
+        Standalone attempts only (the Block 3.6 verification attempts): the
+        attempts of a chat run recover with their run (``recover_runs``), under
+        the run's lock and heartbeat protocol.
+        """
         async with self._sessions() as session, session.begin():
             released = 0
             for reservation_id in await expire_unclaimed(session, limit):
@@ -1317,40 +1348,121 @@ class ChatExecutor:
                 await recover_reservation(
                     session, row.reservation_id, row.reserved_micro_usd
                 )
-                await record_llm_usage(
-                    session,
-                    UsageRecord(
-                        source="recovery",
-                        attempt_id=row.id,
-                        run_id=row.run_id,
-                        attempt_number=row.attempt_number,
-                        reservation_id=row.reservation_id,
-                        principal_kind=row.principal_kind,
-                        model_key=row.model_key,
-                        registry_version=row.registry_version,
-                        pricing_version=row.pricing_version,
-                        outcome="recovered",
-                        execution=ExecutionEvidence.POSSIBLY_EXECUTED.value,
-                        error_code=None,
-                        usage_basis=UsageBasis.MISSING.value,
-                        tokens=None,
-                        usage_flags=(),
-                        unknown_usage_fields=(),
-                        estimated_input_tokens=row.estimated_input_tokens,
-                        max_output_tokens=row.max_output_tokens,
-                        reserved_micro_usd=row.reserved_micro_usd,
-                        calculated_micro_usd=None,
-                        observed_micro_usd=None,
-                        charge_micro_usd=row.reserved_micro_usd,
-                        cost_basis=CostBasis.ESTIMATED_UNCONFIRMED.value,
-                        accounting_flags=(),
-                        provider_request_id=None,
-                        latency_ms=None,
-                        first_delta_ms=None,
-                        routing=row.routing,
-                    ),
-                )
+                await record_llm_usage(session, _recovery_usage(row))
         return RecoveryReport(released=released, recovered=len(recovered))
+
+    async def recover_runs(
+        self,
+        *,
+        limit: int = 50,
+        run_id: uuid.UUID | None = None,
+        conversation_id: uuid.UUID | None = None,
+    ) -> RunRecoveryReport:
+        """Recover stale chat runs (ADR-0009 D14, I10; Task 3.8.4); bounded.
+
+        A run is stale only if it is ``admitted`` or ``streaming``, the database
+        clock is past its deadline plus 5 minutes and its heartbeat is older than
+        60 seconds (a never-started run has none). Each run is recovered in its
+        own transaction, which first re-checks all three conditions under the run
+        lock (``SKIP LOCKED``: a run another transaction holds is skipped).
+        ``run_id`` and ``conversation_id`` narrow the candidates (the lazy
+        triggers). A persistence failure rolls the run's transaction back whole
+        and propagates; nothing is ever sent to a provider.
+        """
+        async with self._sessions() as session:
+            candidates = await stale_run_ids(
+                session,
+                grace_seconds=int(STALE_GRACE.total_seconds()),
+                heartbeat_seconds=int(HEARTBEAT_STALE.total_seconds()),
+                limit=limit,
+                run_id=run_id,
+                conversation_id=conversation_id,
+            )
+        runs = released = recovered = 0
+        for candidate in candidates:
+            async with self._sessions() as session, session.begin():
+                outcome = await self._recover_run(session, candidate)
+            if outcome is not None:
+                runs += 1
+                released += outcome[0]
+                recovered += outcome[1]
+        return RunRecoveryReport(runs=runs, released=released, recovered=recovered)
+
+    async def _recover_run(
+        self, session: AsyncSession, run_id: uuid.UUID
+    ) -> tuple[int, int] | None:
+        """One stale run, in the caller's transaction: run lock first, then its
+        attempts, then the ledger (the lock order of every other writer)."""
+        if not await lock_stale_run(
+            session,
+            run_id,
+            grace_seconds=int(STALE_GRACE.total_seconds()),
+            heartbeat_seconds=int(HEARTBEAT_STALE.total_seconds()),
+        ):
+            return None  # fresh, terminal, or held by another transaction
+        released = 0
+        # Never claimed: no request was or will be sent (the run is terminal now).
+        for reservation_id in await expire_unclaimed_for_run(session, run_id):
+            result = await release_reservation(session, reservation_id)
+            released += result is SettlementResult.RELEASED
+        # Claimed and unfinished: possibly executed, settled as estimated. An
+        # attempt that already finished is not touched, so nothing is charged
+        # again; a run between attempts simply has none open.
+        recovered = await recover_executing_for_run(session, run_id)
+        for row in recovered:
+            await recover_reservation(
+                session, row.reservation_id, row.reserved_micro_usd
+            )
+            await record_llm_usage(session, _recovery_usage(row))
+        # No assistant message and no usage are invented.
+        await finish_run(session, run_id, status="failed", terminal_code="interrupted")
+        return released, len(recovered)
+
+
+def _require_open_run(run_id: uuid.UUID) -> AdmissionPrelude:
+    """A retry may be authorized only for an active run inside its deadline."""
+
+    async def prelude(session: AsyncSession, attempt: AdmittedAttempt) -> None:
+        state = await lock_open_run(session, run_id)
+        if state != "open":
+            raise AdmissionRefusedError(
+                "deadline_exceeded" if state == "expired" else "run_not_active"
+            )
+
+    return prelude
+
+
+def _recovery_usage(row: Any) -> UsageRecord:
+    return UsageRecord(
+        source="recovery",
+        attempt_id=row.id,
+        run_id=row.run_id,
+        attempt_number=row.attempt_number,
+        reservation_id=row.reservation_id,
+        principal_kind=row.principal_kind,
+        model_key=row.model_key,
+        registry_version=row.registry_version,
+        pricing_version=row.pricing_version,
+        outcome="recovered",
+        execution=ExecutionEvidence.POSSIBLY_EXECUTED.value,
+        error_code=None,
+        usage_basis=UsageBasis.MISSING.value,
+        tokens=None,
+        usage_flags=(),
+        unknown_usage_fields=(),
+        estimated_input_tokens=row.estimated_input_tokens,
+        max_output_tokens=row.max_output_tokens,
+        reserved_micro_usd=row.reserved_micro_usd,
+        calculated_micro_usd=None,
+        observed_micro_usd=None,
+        charge_micro_usd=row.reserved_micro_usd,
+        cost_basis=CostBasis.ESTIMATED_UNCONFIRMED.value,
+        accounting_flags=(),
+        provider_request_id=None,
+        latency_ms=None,
+        first_delta_ms=None,
+        routing=row.routing,
+    )
 
 
 def _interrupted(observed: TokenUsage | None) -> AttemptOutcome:

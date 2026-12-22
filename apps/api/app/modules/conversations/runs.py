@@ -84,6 +84,8 @@ from app.modules.identity import (
 FINGERPRINT_VERSION: Final = 1
 _ACTIVE_RUN_CONSTRAINT: Final = "uq_chat_runs_one_active_per_conversation"
 _POSITION_CONSTRAINT: Final = "uq_chat_messages_conversation_id_position"
+# Stale runs of the conversation recovered before a new submission is admitted.
+_RECOVERY_LIMIT: Final = 5
 _REPEATABLE_READ: Final = text(
     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
 )
@@ -273,6 +275,13 @@ class ChatRunAdmission:
         budget = max_input - len(CHAT_SYSTEM_PROMPT.encode()) - message_bytes
         snapshot = await self._snapshot(
             owner, conversation_id, submission, fingerprint, budget
+        )
+        # Lazy recovery trigger (D14): a stale run of this conversation would
+        # otherwise block it. The key, ownership and context were decided above
+        # and recovery changes neither (it adds no message); transaction 1 still
+        # re-checks everything under the owner lock.
+        await self._executor.recover_runs(
+            limit=_RECOVERY_LIMIT, conversation_id=conversation_id
         )
         request = assemble_request(snapshot.history, submission.message)
         try:

@@ -1020,7 +1020,7 @@ Tests:
 
 ### Block 3.8 implementation record
 
-Status: the Block 3.8 design was approved 2026-12-18, with decisions 1–13 and clarifications A–H. Task 3.8.1 (C1–C4) is implemented and approved; Task 3.8.2 (C5–C7) is implemented and awaiting review; Tasks 3.8.3–3.8.4 are not started. Their accepted requirements are listed at the end of this record.
+Status: the Block 3.8 design was approved 2026-12-18, with decisions 1–13 and clarifications A–H. Task 3.8.1 (C1–C4) is implemented and approved; Task 3.8.2 (C5–C7) is implemented and approved; Task 3.8.3 (streaming and finalization) is implemented and accepted (commit `b4686b4`); Task 3.8.4 (C8–C11: run status, cancellation, stale-run recovery and the usage projection) is implemented and pending Architect acceptance. Their accepted requirements are listed at the end of this record.
 
 Code (Task 3.8.1):
 
@@ -1202,6 +1202,53 @@ Tests: `tests/integration/test_chat_runs.py`, `tests/unit/test_chat_run_admissio
 - **Guarantees:** a refused admission leaves no run, message, attempt, quota unit or reservation; the context never includes a message newer than its boundary or one from an unfinished run.
 - **Limitations:** older exchanges are dropped silently (the client sees the boundary only through the run); there is no summarization (Stage 7 or later).
 - **Evidence (C5–C7):** see Project Status, Task 3.8.2.
+
+Code (Task 3.8.4):
+
+- `app/modules/conversations/api.py`: `GET /chat/runs/{run_id}` and `POST /chat/runs/{run_id}/cancel`;
+- `app/modules/conversations/execution.py`: `ChatExecutor.recover_runs`, the retry's run check;
+- `app/modules/conversations/infrastructure/runs.py` and `attempts.py`: stale-run candidates, the run lock, owner-scoped status reads, the cancel update, and per-run attempt recovery;
+- migration `f8de71c2b409` (the view `chat_run_usage`).
+
+**C8 — Run status read and idempotent cancellation (D14)**
+
+- **Decision:**
+  - **Status:** `GET /api/v1/chat/runs/{run_id}` returns the persisted state in one `REPEATABLE READ`, read-only snapshot: status and terminal code, the assistant message (`complete`, or the `incomplete` partial text), the routing decision of attempt 1, the final attempt's recorded usage and `cost_exceeded_reservation` (any attempt's charge above its reservation). Usage that was never recorded is `null`, and unknown token counts are `null`, never zero. No amount, estimate, version or ledger detail is exposed.
+  - **Ownership:** a run is read through its conversation's owner. An unknown and a foreign run give the same `404 run_not_found`, for private and demo callers alike.
+  - **Cancel:** `POST …/cancel` answers `202` for every owned run. It sets `cancel_requested_at` once, only on an `admitted` or `streaming` run (`UPDATE … WHERE status IN (…) AND cancel_requested_at IS NULL`), and never touches a terminal run, its timestamp or its outcome. It settles nothing: the executing task sees the flag within its 1-second check and cancels (D14, I9).
+- **Guarantees:** repeated and concurrent requests change nothing after the first; cancelling a completed run leaves it as it was.
+- **Limitations:** a cancel reaches a run whose executor is gone only through recovery. Detection latency is the 1-second check plus the query, as designed; it was not measured.
+- **Evidence:** `test_the_status_is_the_persisted_record_…`, `test_unknown_and_foreign_runs_are_the_same_404`, `test_cancel_is_idempotent_set_once_and_settles_nothing`, `test_concurrent_cancellation_is_harmless`, `test_cancel_after_completion_changes_nothing`.
+
+**C9 — Stale-run recovery and its triggers (D14, I10)**
+
+- **Decision:**
+  - **Predicate:** a run is stale only if it is `admitted` or `streaming`, the database clock is past `deadline_at` plus 5 minutes **and** its heartbeat is older than 60 seconds. A null heartbeat belongs to a run that never started and counts as old.
+  - **Procedure:** candidates are selected without locks (bounded, oldest deadline first); each run is then recovered in its own transaction that re-checks all three conditions under `FOR UPDATE SKIP LOCKED` on the run row. In that one transaction its never-claimed attempts expire and release, its claimed unfinished attempts are recovered and settled as estimated at the full reservation with a `recovery` usage record (I10), attempts already finished are left alone, and the run becomes `failed` (`interrupted`). A run between attempts has no open attempt and is only closed. No message and no usage are invented, and no provider request is ever made.
+  - **Attached attempts:** attempt-only recovery (`recover_stale`) now skips attempts that belong to a chat run, so it cannot bypass the run's heartbeat and lock protocol; the standalone attempts of the Block 3.6 verification keep that path.
+  - **Triggers (no worker, no loop):** a read of the run (owner-checked first), a new submission in its conversation (after the idempotency, ownership and context decisions of admission, before transaction 1), and one startup sweep of at most 50 runs within 5 seconds. A database that is down, or a sweep that is too slow, is logged and does not stop startup or `/health`.
+  - **Concurrency:** lock order is the run row, then its attempts, then the ledger, for the claim, retry admission, finalization and recovery alike. A retry may be authorized only after locking an active run inside its deadline; the claim refuses a terminal or foreign run.
+  - **Late usage:** a finalizer that loses the conditional transition changes neither status nor messages and reconciles authoritative usage once (D7, I6).
+- **Guarantees:** recovery repeated, or racing a finalization, charges, settles and writes once; a failure rolls the run's transaction back whole; fresh heartbeats, unexpired deadlines and terminal runs are untouched.
+- **Limitations:** clock skew affects the grace periods (the database clock decides). A process killed while it holds a shielded finalization is recovered like any crash.
+- **Evidence:** `test_a_stale_run_that_never_started_…`, `test_a_stale_streaming_run_settles_…`, `test_runs_that_are_not_stale_are_left_alone`, `test_a_run_that_crashed_between_attempts_…`, `test_recovery_is_bounded_…`, `test_a_persistence_failure_rolls_the_recovery_back_whole`, `test_late_authoritative_usage_reconciles_once_…`, `test_attempt_only_recovery_cannot_bypass_the_run_protocol`, the retry and trigger tests, `test_startup_recovers_at_most_fifty_runs_…` and the startup unit tests.
+
+**C10 — A narrow usage projection instead of reading the history (I11)**
+
+- **Problem:** the status endpoint reports usage, but I11 makes `llm_usage_records` unreadable for the runtime role.
+- **Decision:** one read-only view, `chat_run_usage` (migration `f8de71c2b409`, reversible), runs with its owner's privileges (no `SECURITY DEFINER` function). The runtime role receives `SELECT` on the view only: no grant on the history table, none for `PUBLIC`, and nothing writable.
+  - **Rows:** only attempts of actual chat runs (an inner join to `chat_runs`), so the standalone attempts of the inference verification are excluded.
+  - **One effective record per attempt:** `reconciliation` over `finalization` over `recovery`, chosen deterministically; records are never summed.
+  - **Fields:** attribution (attempt, run, number, principal kind, model), usage basis, token counts (null when unknown) and `exceeded_reservation` (charge above reservation). No amounts, estimates, versions, provider request IDs or routing internals.
+  - **Scoping:** by the application's owner-scoped queries, which reach the view only through a run of the caller's conversation.
+- **Alternatives:** a column grant on the history table (rejected: widens I11); a `SECURITY DEFINER` function (rejected by the task and by least privilege); copying usage onto `chat_attempts` (rewrites an insert-only design).
+- **Guarantees:** the runtime role still cannot read, update or delete the history; the view cannot be written through.
+- **Limitations:** the view is not owner-scoped by itself: a future caller must scope it as the status endpoint does. Insert-only for the runtime role is not immutability against the table owner (I11).
+- **Evidence:** `test_the_runtime_role_reads_the_projection_but_never_the_history`, `test_the_projection_exposes_only_safe_fields`, `test_the_projection_covers_chat_runs_only_and_never_sums_history`, the reconciliation test of C9 and `test_the_usage_projection_is_created_and_removed_reversibly`.
+
+**C11 — Task 3.8.3 hosted verification (owner evidence)**
+
+Commit `b4686b4`, CI run #35 and Dependency Graph run #11 were reported successful by the owner. No further CI detail is recorded here.
 
 **Accepted requirements for Tasks 3.8.3–3.8.4** (recorded at approval, implemented in their tasks; B, D, G and H are implemented by C5–C7):
 

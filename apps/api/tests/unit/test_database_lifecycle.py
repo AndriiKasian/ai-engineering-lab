@@ -28,7 +28,12 @@ from app.infrastructure.database import (
     get_database,
 )
 from app.main_api import create_app
-from app.modules.conversations import CHAT_RUNTIME_STATE_ATTRIBUTE, ChatRuntime
+from app.modules.conversations import (
+    CHAT_RUNTIME_STATE_ATTRIBUTE,
+    ChatExecutor,
+    ChatRuntime,
+    RunRecoveryReport,
+)
 from tests.support.identity import AUTH_SETTINGS
 
 MARKER = "Synthetic-Secret-7f3a9c"
@@ -42,6 +47,8 @@ API_PATHS = {
     "/api/v1/conversations",
     "/api/v1/conversations/{conversation_id}",
     "/api/v1/conversations/{conversation_id}/runs",
+    "/api/v1/chat/runs/{run_id}",
+    "/api/v1/chat/runs/{run_id}/cancel",
 }
 
 
@@ -170,7 +177,8 @@ async def test_lifespan_owns_the_chat_runtime_and_starts_no_background_work() ->
     async with _lifespan(application):
         runtime = getattr(application.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None)
         assert isinstance(runtime, ChatRuntime)
-        # Startup connects to nothing and starts no task (D14: no background
+        # Startup makes one bounded recovery attempt (a database that is down is
+        # tolerated, so nothing is held) and starts no task (D14: no background
         # platform); executions live and die inside the requests that start them.
         database = _state_database(application)
         assert database is not None
@@ -467,3 +475,61 @@ async def test_get_database_returns_the_application_database() -> None:
         assert seen == [_state_database(application)]
 
     assert response.status_code == 200
+
+
+# --- the startup recovery sweep (Task 3.8.4) ------------------
+
+
+@pytest.mark.asyncio
+async def test_startup_runs_one_bounded_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+
+    async def recording(self: Any, **kwargs: Any) -> RunRecoveryReport:
+        calls.append(kwargs)
+        return RunRecoveryReport(runs=0, released=0, recovered=0)
+
+    monkeypatch.setattr(ChatExecutor, "recover_runs", recording)
+    application = create_app(_settings())
+
+    async with _lifespan(application):
+        await asyncio.sleep(0.05)
+        assert calls == [{"limit": 50}]  # once, at most 50 runs, never repeated
+
+    assert calls == [{"limit": 50}]
+
+
+@pytest.mark.asyncio
+async def test_a_hung_sweep_cannot_hold_startup_beyond_its_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def hanging(self: Any, **kwargs: Any) -> RunRecoveryReport:
+        await asyncio.sleep(3_600)
+        raise AssertionError("unreachable")
+
+    monkeypatch.setattr(ChatExecutor, "recover_runs", hanging)
+    monkeypatch.setattr("app.main_api.STARTUP_SWEEP_SECONDS", 0.2)
+    application = create_app(_settings())
+    started = asyncio.get_running_loop().time()
+
+    async with _lifespan(application):
+        elapsed = asyncio.get_running_loop().time() - started
+        assert elapsed < 2.0  # the bound, not the hang
+        assert _state_database(application) is not None
+
+
+def test_the_sweep_bounds_are_the_adr_values() -> None:
+    from app import main_api
+
+    assert main_api.STARTUP_SWEEP_RUNS == 50
+    assert main_api.STARTUP_SWEEP_SECONDS == 5.0
+
+
+@pytest.mark.asyncio
+async def test_an_unreachable_database_does_not_stop_startup_or_health() -> None:
+    application = create_app(_settings())  # a loopback port nothing listens on
+
+    async with _lifespan(application):
+        response = await _request(application, "GET", "/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

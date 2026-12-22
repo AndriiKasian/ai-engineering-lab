@@ -16,6 +16,7 @@ module.
 """
 
 from app.modules.conversations.api import (
+    CHAT_EXECUTOR_STATE_ATTRIBUTE,
     CHAT_RUNTIME_STATE_ATTRIBUTE,
     ChatApiError,
     conversation_quota_policies,
@@ -36,6 +37,7 @@ from app.modules.conversations.execution import (
     KindLimits,
     RecoveryReport,
     RunBinding,
+    RunRecoveryReport,
 )
 from app.modules.conversations.streaming import (
     ChatRuntime,
@@ -45,6 +47,7 @@ from app.modules.conversations.streaming import (
 )
 
 __all__ = [
+    "CHAT_EXECUTOR_STATE_ATTRIBUTE",
     "CHAT_RUNTIME_STATE_ATTRIBUTE",
     "AdmissionPrelude",
     "AdmissionRefusedError",
@@ -61,6 +64,7 @@ __all__ = [
     "RunBinding",
     "RunEvent",
     "RunEventUnion",
+    "RunRecoveryReport",
     "conversation_quota_policies",
     "create_chat_runtime",
     "create_conversations_router",

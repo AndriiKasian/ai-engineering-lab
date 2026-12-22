@@ -55,7 +55,8 @@ QUOTAS_AUDIT_REVISION = "9b4e2f7c1a3d"
 BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
 ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
 RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
-HEAD_REVISION = "9c3e6a1b4d82"
+CONVERSATIONS_REVISION = "9c3e6a1b4d82"
+HEAD_REVISION = "f8de71c2b409"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -85,7 +86,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "9c3e6a1b4d82"
+down_revision = "f8de71c2b409"
 branch_labels = None
 depends_on = None
 
@@ -240,6 +241,33 @@ def test_downgrade_to_base_and_upgrade_again(migration_env: SecretStr) -> None:
     assert after_downgrade == []
     assert _tables(migration_env) == HEAD_TABLES
     assert _versions(migration_env) == [HEAD_REVISION]
+
+
+def _views(url: SecretStr) -> set[str]:
+    rows = _query(
+        url,
+        "SELECT schemaname || '.' || viewname FROM pg_views WHERE schemaname = 'aiel'",
+    )
+    return {str(row[0]) for row in rows}
+
+
+def test_the_usage_projection_is_created_and_removed_reversibly(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+
+    command.upgrade(config, CONVERSATIONS_REVISION)
+    assert _views(migration_env) == set()
+    command.upgrade(config, HEAD_REVISION)
+    assert _views(migration_env) == {"aiel.chat_run_usage"}
+    tables_at_head = _tables(migration_env)
+    command.downgrade(config, CONVERSATIONS_REVISION)
+    assert _views(migration_env) == set()
+    assert _versions(migration_env) == [CONVERSATIONS_REVISION]
+    # Downgrading removes the view only: no table, row or history changes.
+    assert _tables(migration_env) == tables_at_head
+    command.upgrade(config, "head")
+    assert _views(migration_env) == {"aiel.chat_run_usage"}
 
 
 def test_upgrade_at_head_is_a_no_op(migration_env: SecretStr) -> None:
@@ -476,13 +504,21 @@ def test_cli_upgrade_current_and_downgrade(
         "restrict runtime inserts on chat attempts and LLM usage records"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {RUNTIME_INSERT_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {RUNTIME_INSERT_REVISION} -> {CONVERSATIONS_REVISION}, "
         "create conversations, chat runs and messages"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {CONVERSATIONS_REVISION} -> {HEAD_REVISION}, "
+        "add the chat run usage read projection"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {RUNTIME_INSERT_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {CONVERSATIONS_REVISION}"
+        in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {CONVERSATIONS_REVISION} -> {RUNTIME_INSERT_REVISION}"
         in downgrade.stdout
     )
     assert (

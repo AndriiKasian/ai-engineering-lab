@@ -3,9 +3,11 @@
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from starlette.requests import Request
 
 from app.modules.conversations.api import (
@@ -115,3 +117,92 @@ def test_conversation_quota_policies_use_their_own_action() -> None:
     assert [limit.limit for limit in private.per_user] == [1, 2]
     assert demo.per_session_lifetime[0].limit == 4
     assert demo.demo_wide[0].limit == 5
+
+
+# --- run status and cancellation (Task 3.8.4) ---------------------
+
+STATUS_PATH = "/api/v1/chat/runs/{run_id}"
+CANCEL_PATH = "/api/v1/chat/runs/{run_id}/cancel"
+
+
+def _document() -> dict[str, Any]:
+    from app.main_api import create_app
+
+    return create_app().openapi()
+
+
+def test_status_and_cancel_are_published_with_their_own_statuses() -> None:
+    paths = _document()["paths"]
+
+    status_operation = paths[STATUS_PATH]["get"]
+    cancel_operation = paths[CANCEL_PATH]["post"]
+    assert set(paths[STATUS_PATH]) == {"get"}
+    assert set(paths[CANCEL_PATH]) == {"post"}
+    assert status_operation["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ] == {"$ref": "#/components/schemas/RunStatusView"}
+    # Cancellation is accepted (idempotent), never created.
+    assert "202" in cancel_operation["responses"]
+    assert "200" not in cancel_operation["responses"]
+    assert cancel_operation["responses"]["202"]["content"]["application/json"][
+        "schema"
+    ] == {"$ref": "#/components/schemas/RunCancelView"}
+    for operation in (status_operation, cancel_operation):
+        assert operation["responses"]["404"]["content"]["application/json"][
+            "schema"
+        ] == {"$ref": "#/components/schemas/ChatErrorResponse"}
+
+
+def test_the_status_view_exposes_no_budget_or_routing_internals() -> None:
+    schemas = _document()["components"]["schemas"]
+
+    names = set(schemas["RunStatusView"]["properties"]) | set(
+        schemas["RunUsageView"]["properties"]
+    )
+    assert names == {
+        "id",
+        "conversation_id",
+        "status",
+        "terminal_code",
+        "selection_mode",
+        "requested_model_key",
+        "requested_policy",
+        "decision",
+        "message",
+        "usage",
+        "cost_exceeded_reservation",
+        "cancel_requested",
+        "admitted_at",
+        "finished_at",
+        "usage_basis",
+        "input_tokens",
+        "cached_input_tokens",
+        "output_tokens",
+        "reasoning_tokens",
+    }
+    for forbidden in ("micro_usd", "reservation", "budget", "price", "snapshot"):
+        assert not any(
+            forbidden in name.replace("cost_exceeded_reservation", "") for name in names
+        )
+    assert schemas["RunStatusView"]["additionalProperties"] is False
+
+
+def test_usage_counts_may_be_unknown_but_never_default_to_zero() -> None:
+    from app.modules.conversations.api import RunUsageView
+
+    unknown = RunUsageView(
+        usage_basis="missing",
+        input_tokens=None,
+        cached_input_tokens=None,
+        output_tokens=None,
+        reasoning_tokens=None,
+    )
+
+    assert unknown.model_dump()["input_tokens"] is None
+    with pytest.raises(ValidationError):
+        RunUsageView.model_validate({"usage_basis": "missing"})  # nothing is implied
+
+
+def test_run_paths_are_chat_paths() -> None:
+    assert is_chat_path("/api/v1/chat/runs/abc")
+    assert is_chat_path("/api/v1/chat/runs/abc/cancel")

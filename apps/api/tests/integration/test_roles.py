@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-HEAD_REVISION = "9c3e6a1b4d82"
+HEAD_REVISION = "f8de71c2b409"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "9c3e6a1b4d82"
+down_revision = "f8de71c2b409"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "9c3e6a1b4d82"
+down_revision = "f8de71c2b409"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "9c3e6a1b4d82"
+down_revision = "f8de71c2b409"
 branch_labels = None
 depends_on = None
 
@@ -600,6 +600,7 @@ def test_migrator_applies_the_migrations_without_drift(
         (APPLICATION_SCHEMA, "budget_windows", "r"),
         (APPLICATION_SCHEMA, "chat_attempts", "r"),
         (APPLICATION_SCHEMA, "chat_messages", "r"),
+        (APPLICATION_SCHEMA, "chat_run_usage", "v"),
         (APPLICATION_SCHEMA, "chat_runs", "r"),
         (APPLICATION_SCHEMA, "conversations", "r"),
         (APPLICATION_SCHEMA, "demo_sessions", "r"),
@@ -672,6 +673,7 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("budget_windows", "r", MIGRATOR_ROLE),
         ("chat_attempts", "r", MIGRATOR_ROLE),
         ("chat_messages", "r", MIGRATOR_ROLE),
+        ("chat_run_usage", "v", MIGRATOR_ROLE),
         ("chat_runs", "r", MIGRATOR_ROLE),
         ("conversations", "r", MIGRATOR_ROLE),
         ("demo_sessions", "r", MIGRATOR_ROLE),
