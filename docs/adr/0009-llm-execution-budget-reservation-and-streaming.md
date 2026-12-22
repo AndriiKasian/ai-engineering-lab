@@ -470,7 +470,7 @@ The decisions, guarantees and limitations are recorded in the [Block 3.7 impleme
 
 ### D14 — SSE, cancellation and recovery (accepted; details proposed)
 
-**Implementation note (Block 3.8, 2026-12-18):** Task 3.8.1 (approved) implemented the persistence of conversations, runs and messages, the combined chat principal, the chat error envelope and the conversation endpoints (C1–C4). Task 3.8.2 (awaiting review) implemented run admission: the request contract and body limit, idempotency with the fingerprint, the owner limits, context assembly and atomic transaction 1 (C5–C7). See the [Block 3.8 implementation record](#block-38-implementation-record).
+**Implementation note (Block 3.8, 2026-12-18):** Task 3.8.1 (approved) implemented the persistence of conversations, runs and messages, the combined chat principal, the chat error envelope and the conversation endpoints (C1–C4). Task 3.8.2 (approved) implemented run admission: the request contract and body limit, idempotency with the fingerprint, the owner limits, context assembly and atomic transaction 1 (C5–C7). Task 3.8.3 (accepted) implemented the run route, request-scoped SSE streaming and atomic finalization (C12–C14). Task 3.8.4 (accepted) implemented run status, cancellation, stale-run recovery and the usage projection (C8–C11). Task 3.8.5 recorded the closure verification (C15). See the [Block 3.8 implementation record](#block-38-implementation-record).
 
 - **Endpoints (Proposed):**
 
@@ -1020,7 +1020,7 @@ Tests:
 
 ### Block 3.8 implementation record
 
-Status: the Block 3.8 design was approved 2026-12-18, with decisions 1–13 and clarifications A–H. Task 3.8.1 (C1–C4) is implemented and approved; Task 3.8.2 (C5–C7) is implemented and approved; Task 3.8.3 (streaming and finalization) is implemented and accepted (commit `b4686b4`); Task 3.8.4 (C8–C11: run status, cancellation, stale-run recovery and the usage projection) is implemented and pending Architect acceptance. Their accepted requirements are listed at the end of this record.
+Status: the Block 3.8 design was approved 2026-12-18, with decisions 1–13 and clarifications A–H. Task 3.8.1 (C1–C4) is implemented and approved; Task 3.8.2 (C5–C7) is implemented and approved; Task 3.8.3 (streaming and finalization; C12–C14) is implemented and accepted (commit `b4686b4`); Task 3.8.4 (C8–C11: run status, cancellation, stale-run recovery and the usage projection) is implemented and accepted (commit `df90adc`); Task 3.8.5 (C15: closure verification) is complete and Block 3.8 awaits Architect acceptance. Their accepted requirements are listed at the end of this record.
 
 Code (Task 3.8.1):
 
@@ -1249,6 +1249,37 @@ Code (Task 3.8.4):
 **C11 — Task 3.8.3 hosted verification (owner evidence)**
 
 Commit `b4686b4`, CI run #35 and Dependency Graph run #11 were reported successful by the owner. No further CI detail is recorded here.
+
+**C12 — Request-scoped SSE execution and atomic finalization (Task 3.8.3; D9, D14, requirements A and F; recorded at Block 3.8 closure)**
+
+- **Decision:**
+  - **Request scope:** `POST /conversations/{id}/runs` completes admission before any response header and then returns `RunEventResponse`, an ASGI response (not a generator behind `StreamingResponse`: a generator that is never iterated, or is suspended in a blocked `send`, can neither enforce a deadline nor clean up). It owns three tasks it creates, supervises and awaits (producer, sender, supervisor), a bounded queue (16 frames, deltas split at 4,096 characters), no detached execution and no background worker. The response start is sent by the sender task, under the same supervision.
+  - **Supervision independent of the client:** the supervisor enforces the run deadline, the cancel flag (one short read at most once a second, as its own task), the heartbeat (every 10 s) and the client's disconnect; a blocked send or a slow check cannot postpone them. To stop a run it records the reason on the run's binding and cancels the producer, whose executor finalizes in a shielded transaction. The earliest due check goes first, so cancel checks cannot starve the heartbeat, and no wait is shortened by an interval that cannot be served yet.
+  - **Atomic finalization:** the last attempt's transaction 2 carries the conditional run transition, the assistant message (`complete`, or the partial text as `incomplete`, bounded), the attempt, the usage record and the settlement; it is retried once. The terminal event is built only from the committed state; one terminal frame is offered for at most 5 s (best effort). A finalization that fails twice closes the stream without a terminal event and leaves the run to recovery (C9). A finalizer that loses the transition settles idempotently and writes no message.
+  - **Claim and cancellation:** the claim locks the run row first and refuses a terminal or foreign run; it runs shielded, and a cancellation or an error with an unknown commit is resolved from the durable attempt state (never claimed: closed unclaimed and released at any time, also past its deadline; claimed: finalized as not sent). A retry that cannot be admitted, or is cancelled between attempts, closes the run from persisted state. A client already gone before the first iteration causes no provider request.
+- **Alternatives:** `StreamingResponse` with a generator (rejected: no supervision when suspended); a background task per run (rejected: D14 forbids a background platform); an unbounded queue (rejected: requirement A).
+- **Guarantees:** deadlines and disconnects are enforced under blocked sends, blocked headers and hung checks; at most one terminal event, after its commit; nothing outlives the request; no transaction spans provider I/O.
+- **Limitations:** delivery is best effort; the persisted run is authoritative. A process killed mid-run is recovered by C9, not by the request. Other servers and proxies (buffering) were not exercised; Uvicorn on loopback was.
+- **Evidence:** the streaming unit tests (hand-driven ASGI connection) and the PostgreSQL integration tests of Tasks 3.8.3 and the fixes (success with the database read at the moment the terminal frame is sent; disconnect before the first iteration and during a pending read; blocked sends and headers; finalization rollback and retry; duplicate settlement), three tests on a real Uvicorn server (chunked limit, a client that never reads, a client that disconnects), and the supervision-scheduling regression tests.
+
+**C13 — Production adapter composition and SDK isolation (Task 3.8.3 fix; D1, D19)**
+
+- **Decision:** the adapter modules own lifecycle factories (`open_openai_adapter`, `open_anthropic_adapter`) that construct a client only for a configured key and register its `close` on the composition root's `AsyncExitStack`, so clients close on shutdown and after a partial startup failure; nothing is sent at startup. An injected mapping (also an empty one) replaces them. The Import Linter contract `provider-sdks-in-adapters` exempts exactly the two edges `app.main_api → …openai_adapter` and `… → …anthropic_adapter`; direct SDK imports anywhere else, including in `app.main_api`, and every other indirect path stay forbidden (shown by running the linter on deliberately broken copies). The catalog's models stay disabled until verified; model eligibility and the private-data gates are unchanged.
+- **Alternatives:** disabling indirect-import enforcement (rejected); building clients outside the application package (rejected: production startup needs them).
+- **Limitations:** a real provider request through the composed application was verified once per provider (C15), with the catalog's enablement made in memory only.
+
+**C14 — SSE representation in OpenAPI 3.1 (Task 3.8.3 fix)**
+
+- **Decision:** the document is OpenAPI 3.1.0, which has no `itemSchema` (3.2). The 200 response of the run route is published as `text/event-stream` whose schema is the named union `RunEventUnion` (the JSON of one event, discriminated by `type`; `event` is the envelope's `type`, `data` its JSON). The event models are ordinary components, so generated clients type them; refusals stay JSON. The contract is regenerated with the existing generator.
+- **Limitations:** the schema describes one event, not the framing of the byte stream; the framing is the SSE standard.
+
+**C15 — Block 3.8 closure verification (Task 3.8.5)**
+
+- **Real providers (owner-approved: one OpenAI and one Anthropic request, 50,000 micro-USD combined, synthetic prompt):** the composed application (production adapter factories behind a guard that lets at most one request per provider leave the process) was served by a real Uvicorn on loopback over a disposable database, with only `gpt-6-luna` and `claude-haiku-5-5` enabled in memory, a 64-token output cap and ledger budgets of 50,000 micro-USD. The combined worst-case reservation was 234 micro-USD. Both manual-selection runs completed: events `run.started`, deltas, `run.completed` (the Anthropic stream also `usage.updated`), one terminal event each; the requested and actual model were equal; the assistant message was persisted `complete`; usage was provider-reported (Luna 73 input and 5 output tokens, Haiku 105 and 4); calculated cost 10 and 13 micro-USD (23 combined); both reservations `settled`, none outstanding; two attempts, no retry. Application-side accounting only: provider billing was not verified.
+- **Cancellation latency (controlled provider, real Uvicorn, production 1-second check):** ten cancels spread over the polling interval, measured from the accepted request to the terminal event read by the client: minimum 0.06 s, median 0.63 s, maximum 1.01 s; to the persisted terminal status (polled): median 0.64 s, maximum 1.03 s. Each run ended `cancelled (cancel_requested)`, its reservation `settled_estimated`, the provider stream closed, no task leaked. These are observations of ten samples on one machine; the guaranteed bound is the design's one-second check plus query and finalization time, not the observed maximum.
+- **Protocol guarantees against D14:** verified by the tests cited in C12 and C8–C9 (ordering, one terminal event after commit, no replay, deltas provisional, disconnect and cancel semantics, deadline, recovery predicates); the generated contract carries the typed union.
+- **R9:** unknown fields are refused at every level (`additionalProperties: false` in the contract; HTTP tests at each nesting level, over ASGI and over a real socket, with no echo and nothing written).
+- **E2E profile:** passed. Hosted CI #37 was reported successful by the owner (3 min 38 s); its jobs were not individually inspected.
 
 **Accepted requirements for Tasks 3.8.3–3.8.4** (recorded at approval, implemented in their tasks; B, D, G and H are implemented by C5–C7):
 
