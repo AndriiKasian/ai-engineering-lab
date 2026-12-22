@@ -56,6 +56,7 @@ from app.infrastructure.llm.router import (
     ManualSelection,
     RoutingPolicy,
 )
+from app.modules.conversations.catalog import ModelCatalog
 from app.modules.conversations.execution import ChatExecutor
 from app.modules.conversations.infrastructure.conversations import (
     NO_POSITION_LIMIT,
@@ -810,6 +811,18 @@ def get_chat_executor(request: Request) -> ChatExecutor:
     return executor
 
 
+async def list_models(
+    request: Request, principal: CurrentChatPrincipal, response: Response
+) -> ModelCatalog:
+    """The models and automatic policies the caller may select, with availability.
+
+    Read from the Model Registry and the configured providers on every call, so
+    it never outlives a change of availability (`Cache-Control: no-store`).
+    """
+    response.headers["Cache-Control"] = NO_STORE
+    return get_chat_executor(request).model_catalog(principal)
+
+
 def get_chat_runtime(request: Request) -> ChatRuntime:
     """The running application's chat services (set by the lifespan)."""
     runtime = getattr(request.app.state, CHAT_RUNTIME_STATE_ATTRIBUTE, None)
@@ -968,6 +981,14 @@ def create_conversations_router(
                 )
             },
         },
+    )
+    router.add_api_route(
+        "/models",
+        list_models,
+        methods=["GET"],
+        response_model=ModelCatalog,
+        tags=["models"],
+        responses=_AUTH_RESPONSES,
     )
     router.add_api_route(
         "/chat/runs/{run_id}",

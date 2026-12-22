@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Pointer-only index of material architectural decisions, technology choices and engineering patterns: where each is recorded, what depends on it, where it was built and what verifies it |
 | Status | Approved structure (architecture documentation audit, 2026-12-17) |
-| Version | 1.9 |
+| Version | 1.10 |
 | Last updated | 2026-12-22 |
 | Related | [ADR index](README.md) · [Architecture](../ARCHITECTURE.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) · [Project Status](../PROJECT_STATUS.md) |
 
@@ -133,3 +133,5 @@
 | DI-117 | Request-scoped SSE execution: ASGI response owning producer, sender and supervisor tasks, bounded queue, deadline, cancel flag, heartbeat and disconnect enforced independent of the client, atomic finalization before the terminal event | Implemented (Task 3.8.3) | [ADR-0009 C12](0009-llm-execution-budget-reservation-and-streaming.md#block-38-implementation-record) | ADR-0009 D9, D14 | 3.8 | `test_blocked_sends_cannot_postpone_the_deadline_or_the_cleanup`, `test_the_terminal_event_is_sent_only_after_the_state_is_committed`, `test_real_socket_backpressure_cannot_postpone_the_deadline` |
 | DI-118 | Production adapter composition through lifecycle factories; `provider-sdks-in-adapters` exempts exactly two composition-root edges | Implemented (Task 3.8.3 fix) | [ADR-0009 C13](0009-llm-execution-budget-reservation-and-streaming.md#block-38-implementation-record) | ADR-0009 D1; Architecture §4.3 | 3.8 | `test_sdk_imports_outside_the_adapters_stay_forbidden`, `test_a_partial_startup_failure_closes_the_clients_already_built` |
 | DI-119 | SSE published in OpenAPI 3.1 as `text/event-stream` with the named union `RunEventUnion` (no `itemSchema`) | Implemented (Task 3.8.3 fix) | [ADR-0009 C14](0009-llm-execution-budget-reservation-and-streaming.md#block-38-implementation-record) | ADR-0004 | 3.8 | `test_openapi_publishes_the_run_events_as_text_event_stream` |
+| DI-120 | Read-only model catalog `GET /api/v1/models` from the Model Registry (per principal kind, availability and safe reason from the shared eligibility rules and provider configuration, no sensitive metadata) | Implemented (Task 3.9.2 prerequisite, awaiting review) | [Architecture §6.1](../ARCHITECTURE.md#61-rest-api-approved-scope) | ADR-0006; ADR-0009 D12; UI specification §5 | 3.9 | `tests/unit/test_model_catalog.py`, `tests/integration/test_model_catalog.py` |
+| DI-121 | TanStack Query installed; one `QueryClient` per session identity, cleared on identity change | Implemented (Task 3.9.2 prerequisite, awaiting review) | [Architecture §5.4](../ARCHITECTURE.md#54-api-contract-integration); [Tech Stack](../TECH_STACK.md) | ADR-0008 | 3.9 | `QueryProvider.test.tsx`, `sessionIdentity.test.tsx` |

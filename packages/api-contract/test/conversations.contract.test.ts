@@ -201,3 +201,56 @@ export type RunStatuses = Expect<
 export type RunMessage = Expect<
   Equal<Schemas["RunStatusView"]["message"], Schemas["MessageView"] | null>
 >;
+
+// --- the model catalog (Task 3.9.2 prerequisite) ----------------------------------
+
+type ListModels = operations["list_models_api_v1_models_get"];
+
+export type ModelsPathOperation = Expect<
+  Equal<NonNullable<paths["/api/v1/models"]["get"]>, ListModels>
+>;
+export type ModelsPathHasOnlyGet = Expect<
+  Equal<
+    | NonNullable<paths["/api/v1/models"]["post"]>
+    | NonNullable<paths["/api/v1/models"]["put"]>
+    | NonNullable<paths["/api/v1/models"]["delete"]>,
+    never
+  >
+>;
+export type ModelsBody = Expect<Equal<JsonResponse<ListModels, 200>, Schemas["ModelCatalog"]>>;
+// Availability is explicit, with a closed set of safe reasons.
+export type ModelAvailability = Expect<Equal<Schemas["CatalogModel"]["available"], boolean>>;
+export type ModelUnavailableReasons = Expect<
+  Equal<
+    Schemas["CatalogModel"]["unavailable_reason"],
+    | "model_not_enabled"
+    | "model_not_allowed"
+    | "provider_not_approved_for_data"
+    | "capability_missing"
+    | "provider_not_configured"
+    | null
+  >
+>;
+export type ModelProviders = Expect<
+  Equal<Schemas["CatalogModel"]["provider"], "openai" | "anthropic">
+>;
+// Only the safe, frontend-facing fields: no price, version or configuration.
+export type ModelFields = Expect<
+  Equal<
+    keyof Schemas["CatalogModel"],
+    | "key"
+    | "provider"
+    | "name"
+    | "available"
+    | "unavailable_reason"
+    | "max_output_tokens"
+    | "context_window_tokens"
+  >
+>;
+export type CatalogFields = Expect<Equal<keyof Schemas["ModelCatalog"], "models" | "policies">>;
+export type CatalogPolicies = Expect<
+  Equal<
+    Schemas["ModelCatalog"]["policies"][number],
+    "rule.cost_first" | "rule.balanced" | "budget.aware"
+  >
+>;

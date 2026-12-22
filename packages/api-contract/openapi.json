@@ -27,6 +27,74 @@
         "title": "AutomaticSelectionIn",
         "type": "object"
       },
+      "CatalogModel": {
+        "additionalProperties": false,
+        "description": "One selectable model and whether it can serve the caller now.",
+        "properties": {
+          "available": {
+            "description": "Whether a run with this model is admissible for the caller now.",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "context_window_tokens": {
+            "title": "Context Window Tokens",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The model key to send as `model_key`: \"<provider>:<model>\".",
+            "title": "Key",
+            "type": "string"
+          },
+          "max_output_tokens": {
+            "description": "The output limit the application grants this caller's kind.",
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The provider's public model name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "model_not_enabled",
+                  "model_not_allowed",
+                  "provider_not_approved_for_data",
+                  "capability_missing",
+                  "provider_not_configured"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A safe code when `available` is false; null otherwise.",
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "key",
+          "provider",
+          "name",
+          "available",
+          "unavailable_reason",
+          "max_output_tokens",
+          "context_window_tokens"
+        ],
+        "title": "CatalogModel",
+        "type": "object"
+      },
       "ChatError": {
         "additionalProperties": false,
         "description": "One chat API error: a stable code and a fixed, safe message.",
@@ -470,6 +538,38 @@
           "created_at"
         ],
         "title": "MessageView",
+        "type": "object"
+      },
+      "ModelCatalog": {
+        "additionalProperties": false,
+        "description": "The caller's selectable models and automatic routing policies.",
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "policies": {
+            "description": "The automatic routing policies the caller may select.",
+            "items": {
+              "enum": [
+                "rule.cost_first",
+                "rule.balanced",
+                "budget.aware"
+              ],
+              "type": "string"
+            },
+            "title": "Policies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models",
+          "policies"
+        ],
+        "title": "ModelCatalog",
         "type": "object"
       },
       "RunCancelView": {
@@ -2038,6 +2138,56 @@
         "summary": "Get Current User",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "description": "The models and automatic policies the caller may select, with availability.\n\nRead from the Model Registry and the configured providers on every call, so\nit never outlives a change of availability (`Cache-Control: no-store`).",
+        "operationId": "list_models_api_v1_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request (`invalid_request`, field locations only)."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "List Models",
+        "tags": [
+          "conversations",
+          "models"
         ]
       }
     },

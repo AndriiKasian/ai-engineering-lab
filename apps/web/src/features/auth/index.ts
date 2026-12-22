@@ -6,3 +6,4 @@ export { CurrentUserProvider } from "./currentUser";
 export { DemoSessionProvider } from "./demoSession";
 export { RequireAuth } from "./RequireAuth";
 export { DEFAULT_RETURN_TO, safeReturnTo } from "./returnTo";
+export { useSessionIdentity } from "./sessionIdentity";

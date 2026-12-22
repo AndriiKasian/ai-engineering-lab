@@ -115,6 +115,7 @@ from app.infrastructure.llm.router import (
     SelectionMode,
 )
 from app.infrastructure.telemetry import RoutingRecord, UsageRecord, record_llm_usage
+from app.modules.conversations.catalog import ModelCatalog, build_catalog
 from app.modules.conversations.infrastructure.attempts import (
     AttemptRow,
     claim_attempt,
@@ -543,6 +544,19 @@ class ChatExecutor:
         self._router = ModelRouter(registry, routing_policy)
         self._policy = policy
         self._clock = clock
+
+    # --- catalog --------------------------------------------------------------
+
+    def model_catalog(self, principal: Principal) -> "ModelCatalog":
+        """The models and routing policies the principal may select, with their
+        present availability (the same checks admission applies)."""
+        kind, _ = _kind(principal)
+        return build_catalog(
+            self._registry,
+            self._router.table,
+            kind,
+            self._gateway.is_configured,
+        )
 
     # --- routing --------------------------------------------------------------
 

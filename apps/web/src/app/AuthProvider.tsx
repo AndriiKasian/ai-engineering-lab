@@ -8,6 +8,8 @@ import {
 } from "@/features/auth";
 import type { AuthConfig } from "@/shared/config";
 
+import { QueryProvider } from "./QueryProvider";
+
 /** Requested scopes: the minimum for login and Refresh Token Rotation. */
 const AUTH_SCOPE = "openid offline_access";
 
@@ -45,6 +47,9 @@ interface AuthProviderProps {
  * - The callback returns to the page's own origin. Locally that origin is
  *   http://localhost:5173, which must be registered in the tenant.
  *
+ * The server-state cache (`QueryProvider`) sits inside the identity providers,
+ * so that it can be replaced whenever the identity changes.
+ *
  * Nothing is fetched while no login has happened: the SDK contacts the tenant
  * on mount only after a login (marker cookie) or on a login callback.
  */
@@ -69,7 +74,9 @@ export function AuthProvider({
     >
       <AuthActionsProvider>
         <CurrentUserProvider>
-          <DemoSessionProvider>{children}</DemoSessionProvider>
+          <DemoSessionProvider>
+            <QueryProvider>{children}</QueryProvider>
+          </DemoSessionProvider>
         </CurrentUserProvider>
       </AuthActionsProvider>
     </Auth0Provider>

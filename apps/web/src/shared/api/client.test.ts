@@ -232,6 +232,7 @@ describe("compile-time contract", () => {
       | "/api/v1/conversations"
       | "/api/v1/conversations/{conversation_id}"
       | "/api/v1/chat/runs/{run_id}"
+      | "/api/v1/models"
     >();
     expectTypeOf<ClientPathsWithMethod<ApiClient, "post">>().toEqualTypeOf<
       | "/api/v1/auth/demo-sessions"

@@ -2,6 +2,7 @@
 // a reserved domain. No hosted tenant is contacted: the tests assert that
 // nothing is fetched at all.
 import { useAuth0 } from "@auth0/auth0-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -61,6 +62,20 @@ describe("AuthProvider", () => {
 
   afterEach(() => {
     clearBrowserState();
+  });
+
+  it("provides the server-state cache inside the identity providers", async () => {
+    function CacheProbe() {
+      const client = useQueryClient();
+      return <p>{client.getQueryCache().getAll().length} cached queries</p>;
+    }
+    render(
+      <AuthProvider config={CONFIG} onRedirectCallback={() => undefined}>
+        <CacheProbe />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByText("0 cached queries")).toBeDefined();
   });
 
   it("starts anonymous without contacting the tenant or storing anything", async () => {

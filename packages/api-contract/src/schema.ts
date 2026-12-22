@@ -177,6 +177,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Models
+         * @description The models and automatic policies the caller may select, with availability.
+         *
+         *     Read from the Model Registry and the configured providers on every call, so
+         *     it never outlives a change of availability (`Cache-Control: no-store`).
+         */
+        get: operations["list_models_api_v1_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -216,6 +239,44 @@ export interface components {
              * @enum {string}
              */
             policy: "rule.cost_first" | "rule.balanced" | "budget.aware";
+        };
+        /**
+         * CatalogModel
+         * @description One selectable model and whether it can serve the caller now.
+         */
+        CatalogModel: {
+            /**
+             * Available
+             * @description Whether a run with this model is admissible for the caller now.
+             */
+            available: boolean;
+            /** Context Window Tokens */
+            context_window_tokens: number;
+            /**
+             * Key
+             * @description The model key to send as `model_key`: "<provider>:<model>".
+             */
+            key: string;
+            /**
+             * Max Output Tokens
+             * @description The output limit the application grants this caller's kind.
+             */
+            max_output_tokens: number;
+            /**
+             * Name
+             * @description The provider's public model name.
+             */
+            name: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openai" | "anthropic";
+            /**
+             * Unavailable Reason
+             * @description A safe code when `available` is false; null otherwise.
+             */
+            unavailable_reason: ("model_not_enabled" | "model_not_allowed" | "provider_not_approved_for_data" | "capability_missing" | "provider_not_configured") | null;
         };
         /**
          * ChatError
@@ -457,6 +518,19 @@ export interface components {
              * @enum {string}
              */
             status: "complete" | "incomplete";
+        };
+        /**
+         * ModelCatalog
+         * @description The caller's selectable models and automatic routing policies.
+         */
+        ModelCatalog: {
+            /** Models */
+            models: components["schemas"]["CatalogModel"][];
+            /**
+             * Policies
+             * @description The automatic routing policies the caller may select.
+             */
+            policies: ("rule.cost_first" | "rule.balanced" | "budget.aware")[];
         };
         /**
          * RunCancelView
@@ -1344,6 +1418,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_models_api_v1_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request (`invalid_request`, field locations only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatErrorResponse"];
+                };
             };
             /** @description Internal error, for example the database failed. */
             500: {
