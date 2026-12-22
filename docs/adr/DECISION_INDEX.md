@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Pointer-only index of material architectural decisions, technology choices and engineering patterns: where each is recorded, what depends on it, where it was built and what verifies it |
 | Status | Approved structure (architecture documentation audit, 2026-12-17) |
-| Version | 1.7 |
+| Version | 1.9 |
 | Last updated | 2026-12-22 |
 | Related | [ADR index](README.md) · [Architecture](../ARCHITECTURE.md) · [Engineering Standards](../ENGINEERING_STANDARDS.md) · [Security](../SECURITY.md) · [Project Status](../PROJECT_STATUS.md) |
 
@@ -30,7 +30,7 @@
 | DI-02 | Definition of Done, block protocol and architecture knowledge check (K1–K4) | Practice | [Engineering Standards §8](../ENGINEERING_STANDARDS.md#8-definition-of-done-and-git-workflow) | [Roadmap §9](../IMPLEMENTATION_ROADMAP.md#9-block-execution-protocol) | Stage 0; 3.6; audit | Closure reports in Project Status |
 | DI-03 | Deterministic gates decide; AI review is advisory; developer-approved exceptions only | Practice | [Engineering Standards §7.2–§7.3](../ENGINEERING_STANDARDS.md#72-deterministic-gates-vs-ai-assisted-review) | Security §9 | Block 0.3 | — |
 | DI-04 | **Architecture Enforcement**: a rule counts as automated only with a negative control | Implemented | [Engineering Standards §7.4](../ENGINEERING_STANDARDS.md#74-architecture-enforcement-as-implemented) | Architecture §4.3, §5.2; Tech Stack §11 | 1.6.1; 2.x; 3.2–3.6 | Import Linter (10 contracts), ESLint rules, recorded probe violations |
-| DI-05 | Frontend feature-boundary rules (`features` ↛ `app`, public `index.ts`) | Accepted (not yet automated) | [Architecture §5.2](../ARCHITECTURE.md#52-dependency-rules-approved) | Engineering Standards §2.2, §7.4; Project Brief §11 | 3.9 | — |
+| DI-05 | Frontend feature-boundary rules (`features` ↛ `app`, public `index.ts`) | Implemented (Task 3.9.1 and fix, awaiting review; cycle detection not automated) | [Architecture §5.2](../ARCHITECTURE.md#52-dependency-rules-approved) | Engineering Standards §2.2, §7.4; Project Brief §11 | 3.9 | `src/lint/featureBoundaries.test.ts` (persistent regression controls) |
 | DI-06 | Proportionate verification: reuse unchanged evidence, never skip mandatory gates | Practice | [Engineering Standards §1](../ENGINEERING_STANDARDS.md#1-general-engineering-principles) | Roadmap §2 | Stage 1–2 | — |
 | DI-07 | Mutation checks as test-quality evidence for material guarantees | Practice | [Engineering Standards §6.1](../ENGINEERING_STANDARDS.md#61-test-types) | ADR-0009 I2–I10 | 2.6; 3.6 | Recorded mutation checks in ADR-0009 |
 | DI-08 | Security controls stay Planned until end-to-end evidence exists; evidence is recorded separately | Practice | [Security §8, §8.1](../SECURITY.md#8-threats-controls-and-verification) | Project Status | Stage 0 → | Security §8.1 rows |

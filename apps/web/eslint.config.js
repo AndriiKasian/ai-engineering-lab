@@ -2,8 +2,11 @@ import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
+import { resolve } from "node:path";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+import { featureBoundaries } from "./src/lint/featureBoundaries.ts";
 
 // Architecture enforcement (Task 1.6.1; Architecture §5.2 and §5.4,
 // Engineering Standards §2.2). Rules match import specifiers: "@/..." aliases
@@ -107,6 +110,21 @@ export default defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/shared/**"],
     rules: architectureRules({ shared: false, apiLayer: false }),
+  },
+  // Feature boundaries (Block 3.9, Task 3.9.1; Architecture §5.2): a path-aware
+  // rule, independent of directory depth, for every `src/features/<name>`.
+  {
+    name: "architecture/features",
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: {
+      architecture: { rules: { "feature-boundaries": featureBoundaries } },
+    },
+    rules: {
+      "architecture/feature-boundaries": [
+        "error",
+        { srcRoot: resolve(import.meta.dirname, "src") },
+      ],
+    },
   },
   {
     name: "architecture/shared",
