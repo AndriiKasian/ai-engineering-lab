@@ -5,6 +5,9 @@ principal and is part of each query, so another owner's conversation is simply
 not found. Statements run in the caller's session and never commit, roll back
 or close it.
 
+A logically deleted conversation (``deleted_at`` set) is invisible to every
+read here, exactly like an unknown or foreign one.
+
 Ordering is deterministic: conversations by ``(created_at, id)`` descending,
 messages by ``position`` (unique per conversation).
 """
@@ -22,19 +25,35 @@ _INSERT_CONVERSATION: Final = text(
     "VALUES (:id, :owner_kind, :owner_id)"
 )
 _CONVERSATION: Final = text(
-    "SELECT id, created_at FROM conversations "
-    "WHERE id = :id AND owner_kind = :owner_kind AND owner_id = :owner_id"
+    "SELECT id, created_at, title FROM conversations "
+    "WHERE id = :id AND owner_kind = :owner_kind AND owner_id = :owner_id "
+    "AND deleted_at IS NULL"
 )
 _CONVERSATIONS_FIRST: Final = text(
-    "SELECT id, created_at FROM conversations "
+    "SELECT id, created_at, title FROM conversations "
     "WHERE owner_kind = :owner_kind AND owner_id = :owner_id "
+    "AND deleted_at IS NULL "
     "ORDER BY created_at DESC, id DESC LIMIT :limit"
 )
 _CONVERSATIONS_AFTER: Final = text(
-    "SELECT id, created_at FROM conversations "
+    "SELECT id, created_at, title FROM conversations "
     "WHERE owner_kind = :owner_kind AND owner_id = :owner_id "
+    "AND deleted_at IS NULL "
     "AND (created_at, id) < (:created_at, :id) "
     "ORDER BY created_at DESC, id DESC LIMIT :limit"
+)
+# Conversation management: both statements touch only the columns the runtime
+# role may update and re-test ownership and deletion state in the statement
+# itself, so a deleted, unknown or foreign conversation changes nothing.
+_RENAME: Final = text(
+    "UPDATE conversations SET title = :title "
+    "WHERE id = :id AND owner_kind = :owner_kind AND owner_id = :owner_id "
+    "AND deleted_at IS NULL RETURNING id, created_at, title"
+)
+_SOFT_DELETE: Final = text(
+    "UPDATE conversations SET deleted_at = now() "
+    "WHERE id = :id AND owner_kind = :owner_kind AND owner_id = :owner_id "
+    "AND deleted_at IS NULL"
 )
 _MESSAGES: Final = text(
     "SELECT id, run_id, role, status, position, content, created_at "
@@ -69,6 +88,7 @@ class Owner:
 class ConversationRow:
     id: uuid.UUID
     created_at: datetime
+    title: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,3 +182,25 @@ async def run_summaries(
         _RUN_SUMMARIES, {"conversation_id": conversation_id, "run_ids": run_ids}
     )
     return [RunSummaryRow(*row) for row in result]
+
+
+async def rename_conversation(
+    session: AsyncSession, conversation_id: uuid.UUID, owner: Owner, title: str
+) -> ConversationRow | None:
+    """Set the title; ``None`` if the conversation is unknown, foreign or deleted."""
+    row = (
+        await session.execute(
+            _RENAME, {"id": conversation_id, "title": title, **_owner(owner)}
+        )
+    ).first()
+    return None if row is None else ConversationRow(*row)
+
+
+async def soft_delete_conversation(
+    session: AsyncSession, conversation_id: uuid.UUID, owner: Owner
+) -> bool:
+    """Mark the conversation deleted; whether this statement changed a row."""
+    result = await session.execute(
+        _SOFT_DELETE, {"id": conversation_id, **_owner(owner)}
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]

@@ -135,7 +135,8 @@ _RUN_OF_OWNER: Final = text(
     "r.requested_model_key, r.requested_policy, r.admitted_at, r.finished_at, "
     "r.cancel_requested_at FROM chat_runs r JOIN conversations c "
     "ON c.id = r.conversation_id WHERE r.id = :id "
-    "AND c.owner_kind = :owner_kind AND c.owner_id = :owner_id"
+    "AND c.owner_kind = :owner_kind AND c.owner_id = :owner_id "
+    "AND c.deleted_at IS NULL"
 )
 _RUN_DECISION: Final = text(
     "SELECT routing_mode, routing_requested_model_key, routing_policy, "
@@ -159,7 +160,7 @@ _RUN_USAGE: Final = text(
 _REQUEST_CANCEL: Final = text(
     "UPDATE chat_runs r SET cancel_requested_at = now() FROM conversations c "
     "WHERE c.id = r.conversation_id AND c.owner_kind = :owner_kind "
-    "AND c.owner_id = :owner_id AND r.id = :id "
+    "AND c.owner_id = :owner_id AND c.deleted_at IS NULL AND r.id = :id "
     "AND r.status IN ('admitted', 'streaming') AND r.cancel_requested_at IS NULL"
 )
 # The claim of a run's attempt (Task 3.8.3 fix): the run row is locked first (the

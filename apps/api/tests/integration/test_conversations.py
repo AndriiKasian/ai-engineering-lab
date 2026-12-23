@@ -196,6 +196,7 @@ def test_tables_owner_privileges_and_no_drift(
             "cancel_requested_at,finished_at,heartbeat_at,status,terminal_code",
         ),
         ("conversations", "INSERT", "id,owner_id,owner_kind"),
+        ("conversations", "UPDATE", "deleted_at,title"),
     ]
     command.check(migrated)
 
@@ -214,6 +215,8 @@ def test_tables_owner_privileges_and_no_drift(
         # Messages, conversations and run attribution cannot be rewritten.
         "UPDATE chat_messages SET content = 'x'",
         "UPDATE conversations SET owner_id = gen_random_uuid()",
+        "UPDATE conversations SET owner_kind = 'demo'",
+        "UPDATE conversations SET created_at = now()",
         "UPDATE chat_runs SET conversation_id = gen_random_uuid()",
         "UPDATE chat_runs SET selection_mode = 'manual'",
         "DELETE FROM chat_messages",

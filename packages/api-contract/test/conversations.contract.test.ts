@@ -33,6 +33,39 @@ export type ConversationPathOperation = Expect<
   Equal<NonNullable<paths["/api/v1/conversations/{conversation_id}"]["get"]>, GetConversation>
 >;
 
+// Conversation management: rename (PATCH) and logical deletion (DELETE).
+type RenameConversation =
+  operations["rename_own_conversation_api_v1_conversations__conversation_id__patch"];
+type DeleteConversation =
+  operations["delete_own_conversation_api_v1_conversations__conversation_id__delete"];
+export type ManagementOperations = Expect<
+  Equal<
+    NonNullable<paths["/api/v1/conversations/{conversation_id}"]["patch"]> |
+      NonNullable<paths["/api/v1/conversations/{conversation_id}"]["delete"]>,
+    RenameConversation | DeleteConversation
+  >
+>;
+export type RenameBodyIsTheTitleOnly = Expect<
+  Equal<Schemas["ConversationRename"], { title: string }>
+>;
+export type RenamedBody = Expect<
+  Equal<JsonResponse<RenameConversation, 200>, Schemas["ConversationView"]>
+>;
+export type TitleIsNullableString = Expect<
+  Equal<Schemas["ConversationView"]["title"], string | null>
+>;
+// Deletion answers 204 without a body, 404 for an unknown, foreign or deleted
+// conversation and 409 while a run is active.
+export type DeletedHasNoBody = Expect<
+  Equal<keyof DeleteConversation["responses"] & (204 | 404 | 409), 204 | 404 | 409>
+>;
+export type DeleteNotFoundBody = Expect<
+  Equal<JsonResponse<DeleteConversation, 404>, Schemas["ChatErrorResponse"]>
+>;
+export type DeleteConflictBody = Expect<
+  Equal<JsonResponse<DeleteConversation, 409>, Schemas["ChatErrorResponse"]>
+>;
+
 // Successful bodies are the published models.
 export type CreatedBody = Expect<
   Equal<JsonResponse<CreateConversation, 201>, Schemas["ConversationView"]>

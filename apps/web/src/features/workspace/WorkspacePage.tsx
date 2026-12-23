@@ -14,6 +14,7 @@ import {
   SheetTrigger,
 } from "@/shared/ui/sheet";
 
+import { SelectedConversationProvider } from "./ConversationActions";
 import { ConversationList } from "./ConversationList";
 import { ConversationPane } from "./ConversationPane";
 import { ModelPicker } from "./ModelPicker";
@@ -65,7 +66,7 @@ function Layout({ client }: { client: ApiClient }) {
   const [drawer, setDrawer] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
   return (
-    <>
+    <SelectedConversationProvider selected={conversationId ?? null}>
       <aside
         aria-label="Conversations"
         className="hidden w-72 shrink-0 border-r border-border bg-sidebar lg:flex lg:flex-col"
@@ -125,7 +126,7 @@ function Layout({ client }: { client: ApiClient }) {
           />
         )}
       </section>
-    </>
+    </SelectedConversationProvider>
   );
 }
 

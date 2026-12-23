@@ -133,6 +133,45 @@ export async function createConversation(
   return data;
 }
 
+/** The label of a conversation that has no saved title. */
+export const DEFAULT_CONVERSATION_TITLE = "Conversation";
+/** The longest title the API accepts, in characters. */
+export const MAX_TITLE_LENGTH = 100;
+
+/** The title to show: the saved one, or the default label. */
+export function conversationTitle(title: string | null | undefined): string {
+  return title ?? DEFAULT_CONVERSATION_TITLE;
+}
+
+/** Save a title (the API trims it and rejects a blank or too long one). */
+export async function renameConversation(
+  client: ApiClient,
+  conversationId: string,
+  title: string,
+): Promise<ConversationView> {
+  const { data, response } = await client.PATCH(
+    "/api/v1/conversations/{conversation_id}",
+    { params: { path: { conversation_id: conversationId } }, body: { title } },
+  );
+  if (data === undefined) throw failure(response);
+  return data;
+}
+
+/**
+ * Remove a conversation from the workspace (logical deletion; `409` while a run
+ * is active). `404` means it is already gone, which is the state wanted.
+ */
+export async function deleteConversation(
+  client: ApiClient,
+  conversationId: string,
+): Promise<void> {
+  const { response } = await client.DELETE(
+    "/api/v1/conversations/{conversation_id}",
+    { params: { path: { conversation_id: conversationId } } },
+  );
+  if (!response.ok && response.status !== 404) throw failure(response);
+}
+
 export function invalidateConversations(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     queryKey: workspaceKeys.conversations,

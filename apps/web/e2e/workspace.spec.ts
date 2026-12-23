@@ -74,6 +74,8 @@ interface Opened {
   setDetail: (detail: unknown) => void;
   /** Requests that reached the (test-owned) cancel endpoint. */
   cancelRequests: () => number;
+  /** The title the test-owned API holds, and whether it was deleted. */
+  state: () => { title: string | null; deleted: boolean };
 }
 
 async function openWorkspace(
@@ -82,6 +84,8 @@ async function openWorkspace(
 ): Promise<Opened> {
   let detail: unknown = options.detail ?? history();
   let cancels = 0;
+  // Conversation management: the test-owned API keeps one title and one flag.
+  const managed = { title: null as string | null, deleted: false };
   await page.route("**/api/v1/auth/demo-sessions", (route) =>
     route.fulfill({
       status: 201,
@@ -97,13 +101,47 @@ async function openWorkspace(
   await page.route(/\/api\/v1\/conversations(\?.*)?$/, (route) =>
     route.fulfill({
       json: {
-        items: [{ id: CONVERSATION, created_at: "2026-12-22T10:00:00Z" }],
+        items: managed.deleted
+          ? []
+          : [
+              {
+                id: CONVERSATION,
+                created_at: "2026-12-22T10:00:00Z",
+                title: managed.title,
+              },
+            ],
         next_cursor: null,
       },
     }),
   );
-  await page.route(`**/api/v1/conversations/${CONVERSATION}?*`, (route) =>
-    route.fulfill({ json: detail }),
+  await page.route(`**/api/v1/conversations/${CONVERSATION}?*`, (route) => {
+    const body = detail as { conversation: object };
+    return route.fulfill({
+      json: {
+        ...body,
+        conversation: { ...body.conversation, title: managed.title },
+      },
+    });
+  });
+  await page.route(
+    `**/api/v1/conversations/${CONVERSATION}`,
+    (route, request) => {
+      if (request.method() === "PATCH") {
+        managed.title = (request.postDataJSON() as { title: string }).title;
+        return route.fulfill({
+          json: {
+            id: CONVERSATION,
+            created_at: "2026-12-22T10:00:00Z",
+            title: managed.title,
+          },
+        });
+      }
+      if (request.method() === "DELETE") {
+        managed.deleted = true;
+        return route.fulfill({ status: 204 });
+      }
+      return route.fallback();
+    },
   );
   await page.route("**/api/v1/chat/runs/*/cancel", (route) => {
     cancels++;
@@ -125,6 +163,7 @@ async function openWorkspace(
       detail = next;
     },
     cancelRequests: () => cancels,
+    state: () => ({ ...managed }),
   };
 }
 
@@ -378,6 +417,91 @@ test("narrow: the conversations drawer opens from the header and selects a conve
   await expect(drawer).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/workspace/${CONVERSATION}$`));
 });
+
+for (const size of sizes) {
+  test(`${size.name}: a conversation is renamed and deleted from its menu`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const opened = await openWorkspace(page);
+    const inWindow = async (locator: ReturnType<Page["locator"]>) => {
+      const box = await locator.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+        size.height,
+      );
+    };
+    // The list is a panel on a wide screen and a drawer on a narrow one.
+    const panel =
+      size.name === "desktop"
+        ? page.getByRole("complementary", { name: "Conversations" })
+        : page.getByRole("dialog", { name: "Conversations" });
+    // On a narrow screen the drawer is opened and closed explicitly, and each
+    // step waits for the drawer's real state (it animates in and out), never for
+    // a guess about it.
+    const openPanel = async () => {
+      if (size.name === "narrow") {
+        await page.getByRole("button", { name: "Conversations" }).click();
+      }
+      await expect(panel).toBeVisible();
+    };
+    const closePanel = async () => {
+      if (size.name === "narrow") {
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+      }
+    };
+
+    // Rename from the list's menu.
+    await openPanel();
+    await panel
+      .getByRole("button", { name: "Actions for Conversation" })
+      .click();
+    await inWindow(page.getByRole("menu"));
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename conversation" });
+    await expect(rename).toBeVisible();
+    await inWindow(rename);
+    await rename.getByLabel("Title").fill("Release notes");
+    await rename.getByRole("button", { name: "Save" }).click();
+    await expect(rename).toBeHidden();
+    expect(opened.state().title).toBe("Release notes");
+    // The saved title is in the list, and no header repeats it.
+    await expect(panel.getByText("Release notes")).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Conversation" })
+        .getByRole("heading", { level: 2 }),
+    ).toHaveCount(0);
+    await closePanel();
+
+    // Delete from the list's menu after a confirmation.
+    await openPanel();
+    const entry = panel.getByRole("button", {
+      name: "Actions for Release notes",
+    });
+    await expect(entry).toBeVisible();
+    await entry.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("does not erase the records");
+    await inWindow(confirm);
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(page).toHaveURL(/\/workspace$/);
+    expect(opened.state().deleted).toBe(true);
+    // Deleting from the drawer leaves the drawer open on the emptied list.
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("No conversations yet")).toBeVisible();
+    // No horizontal overflow after either dialog.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+  });
+}
 
 for (const size of sizes) {
   test(`${size.name}: a message streams in before the stream ends, then the saved answer replaces it`, async ({

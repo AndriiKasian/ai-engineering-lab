@@ -242,6 +242,23 @@
         "title": "ConversationPage",
         "type": "object"
       },
+      "ConversationRename": {
+        "additionalProperties": false,
+        "description": "The rename request: a trimmed, nonblank title without control characters.",
+        "properties": {
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ConversationRename",
+        "type": "object"
+      },
       "ConversationView": {
         "additionalProperties": false,
         "properties": {
@@ -254,11 +271,24 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's title, or null for the default label.",
+            "title": "Title"
           }
         },
         "required": [
           "id",
-          "created_at"
+          "created_at",
+          "title"
         ],
         "title": "ConversationView",
         "type": "object"
@@ -1866,6 +1896,78 @@
       }
     },
     "/api/v1/conversations/{conversation_id}": {
+      "delete": {
+        "description": "Logically delete one of the caller's inactive conversations (``204``).",
+        "operationId": "delete_own_conversation_api_v1_conversations__conversation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "No such conversation for the caller."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "The conversation has a run in progress."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid request (`invalid_request`, field locations only)."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Delete Own Conversation",
+        "tags": [
+          "conversations"
+        ]
+      },
       "get": {
         "description": "Return one of the caller's conversations with a page of its messages.",
         "operationId": "get_own_conversation_api_v1_conversations__conversation_id__get",
@@ -1961,6 +2063,85 @@
           }
         ],
         "summary": "Get Own Conversation",
+        "tags": [
+          "conversations"
+        ]
+      },
+      "patch": {
+        "description": "Rename one of the caller's conversations.",
+        "operationId": "rename_own_conversation_api_v1_conversations__conversation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "No such conversation for the caller."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid title (field locations only)."
+          },
+          "500": {
+            "description": "Internal error, for example the database failed."
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable."
+          }
+        },
+        "security": [
+          {
+            "AccessToken": []
+          },
+          {
+            "DemoSession": []
+          }
+        ],
+        "summary": "Rename Own Conversation",
         "tags": [
           "conversations"
         ]

@@ -137,6 +137,7 @@ MESSAGE_STATUSES: Final = ("complete", "incomplete")
 # A stored message is bounded independently of the request limits (16 KiB per
 # user message at most; assistant text is bounded by the output caps).
 MAX_MESSAGE_BYTES: Final = 262_144
+MAX_TITLE_LENGTH: Final = 100
 ROUTING_POLICIES: Final = ("rule.cost_first", "rule.balanced", "budget.aware")
 
 
@@ -150,14 +151,24 @@ class Conversation(Base):
     Ownership is stated once, here; runs and messages reach it through their
     conversation. ``owner_id`` is the private user's ID or the demo session's ID;
     there is no foreign key across modules (identity owns those tables).
-    Runtime privileges: ``SELECT`` and ``INSERT`` of ``id``, ``owner_kind`` and
-    ``owner_id`` only (``created_at`` is server-set); no update or delete.
+    Runtime privileges: ``SELECT``; ``INSERT`` of ``id``, ``owner_kind`` and
+    ``owner_id`` only (``created_at`` is server-set); ``UPDATE`` of ``title`` and
+    ``deleted_at`` only; no ``DELETE``.
+
+    ``title`` is the owner's optional name (at most 100 characters; ``NULL`` shows
+    the default label). ``deleted_at`` marks a logical deletion: the conversation
+    leaves every user-facing operation, and nothing is physically removed
+    (retention and erasure are Stage 10; ADR-0009 conversation management).
     """
 
     __tablename__ = "conversations"
     __table_args__ = (
         CheckConstraint(
             f"owner_kind IN ({_quoted(OWNER_KINDS)})", name="owner_kind_known"
+        ),
+        CheckConstraint(
+            f"title IS NULL OR char_length(title) BETWEEN 1 AND {MAX_TITLE_LENGTH}",
+            name="title_length",
         ),
         Index(
             "ix_conversations_owner_created",
@@ -174,6 +185,8 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    title: Mapped[str | None] = mapped_column(String(MAX_TITLE_LENGTH))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ChatRun(Base):

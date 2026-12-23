@@ -12,6 +12,7 @@ from starlette.requests import Request
 
 from app.modules.conversations.api import (
     ChatApiError,
+    ConversationRename,
     _decode_cursor,
     _encode_cursor,
     chat_api_error_handler,
@@ -206,3 +207,28 @@ def test_usage_counts_may_be_unknown_but_never_default_to_zero() -> None:
 def test_run_paths_are_chat_paths() -> None:
     assert is_chat_path("/api/v1/chat/runs/abc")
     assert is_chat_path("/api/v1/chat/runs/abc/cancel")
+
+
+@pytest.mark.parametrize(
+    ("given", "saved"),
+    [("  Plan  ", "Plan"), ("é" * 100, "é" * 100), ("a\u00a0b", "a\u00a0b")],
+)
+def test_a_rename_title_is_trimmed_and_bounded_by_characters(
+    given: str, saved: str
+) -> None:
+    assert ConversationRename(title=given).title == saved
+
+
+@pytest.mark.parametrize(
+    "given",
+    ["", "   ", "\t\n ", "x" * 101, "a\nb", "a\x00b", "a\u202eb", 5, None],
+)
+def test_invalid_rename_titles_are_rejected_without_echoing_them(given: Any) -> None:
+    with pytest.raises(ValidationError) as rejected:
+        ConversationRename(title=given)
+    assert "xxxx" not in str(rejected.value.errors(include_input=False))
+
+
+def test_a_rename_refuses_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        ConversationRename.model_validate({"title": "ok", "owner_id": "x"})

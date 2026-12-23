@@ -83,7 +83,8 @@ ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
 RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
 CONVERSATIONS_REVISION = "9c3e6a1b4d82"
 USAGE_PROJECTION_REVISION = "f8de71c2b409"
-HEAD_REVISION = USAGE_PROJECTION_REVISION
+CONVERSATION_MANAGEMENT_REVISION = "d4a7c2e91b35"
+HEAD_REVISION = CONVERSATION_MANAGEMENT_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -301,6 +302,7 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
     assert script.get_bases() == [BASELINE_REVISION]
     revisions = list(script.walk_revisions())  # newest first
     assert [revision.revision for revision in revisions] == [
+        CONVERSATION_MANAGEMENT_REVISION,
         USAGE_PROJECTION_REVISION,
         CONVERSATIONS_REVISION,
         RUNTIME_INSERT_REVISION,
@@ -311,15 +313,16 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
         USERS_REVISION,
         BASELINE_REVISION,
     ]
-    assert revisions[0].down_revision == CONVERSATIONS_REVISION
-    assert revisions[1].down_revision == RUNTIME_INSERT_REVISION
-    assert revisions[2].down_revision == ROUTING_METADATA_REVISION
-    assert revisions[3].down_revision == BUDGET_LEDGER_REVISION
-    assert revisions[4].down_revision == QUOTAS_AUDIT_REVISION
-    assert revisions[5].down_revision == DEMO_SESSIONS_REVISION
-    assert revisions[6].down_revision == USERS_REVISION
-    assert revisions[7].down_revision == BASELINE_REVISION
-    assert revisions[8].down_revision is None
+    assert revisions[0].down_revision == USAGE_PROJECTION_REVISION
+    assert revisions[1].down_revision == CONVERSATIONS_REVISION
+    assert revisions[2].down_revision == RUNTIME_INSERT_REVISION
+    assert revisions[3].down_revision == ROUTING_METADATA_REVISION
+    assert revisions[4].down_revision == BUDGET_LEDGER_REVISION
+    assert revisions[5].down_revision == QUOTAS_AUDIT_REVISION
+    assert revisions[6].down_revision == DEMO_SESSIONS_REVISION
+    assert revisions[7].down_revision == USERS_REVISION
+    assert revisions[8].down_revision == BASELINE_REVISION
+    assert revisions[9].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -592,8 +595,12 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
         "create conversations, chat runs and messages"
     ) in history.stdout
     assert (
-        f"{CONVERSATIONS_REVISION} -> {USAGE_PROJECTION_REVISION} (head), "
+        f"{CONVERSATIONS_REVISION} -> {USAGE_PROJECTION_REVISION}, "
         "add the chat run usage read projection"
+    ) in history.stdout
+    assert (
+        f"{USAGE_PROJECTION_REVISION} -> {CONVERSATION_MANAGEMENT_REVISION} (head), "
+        "add conversation title and logical deletion"
     ) in history.stdout
     assert heads.returncode == 0, heads.stdout
     assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"

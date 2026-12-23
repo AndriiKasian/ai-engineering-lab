@@ -56,7 +56,8 @@ BUDGET_LEDGER_REVISION = "3c7d9e1f5a20"
 ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
 RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
 CONVERSATIONS_REVISION = "9c3e6a1b4d82"
-HEAD_REVISION = "f8de71c2b409"
+USAGE_PROJECTION_REVISION = "f8de71c2b409"
+HEAD_REVISION = "d4a7c2e91b35"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -86,7 +87,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "f8de71c2b409"
+down_revision = "d4a7c2e91b35"
 branch_labels = None
 depends_on = None
 
@@ -268,6 +269,71 @@ def test_the_usage_projection_is_created_and_removed_reversibly(
     assert _tables(migration_env) == tables_at_head
     command.upgrade(config, "head")
     assert _views(migration_env) == {"aiel.chat_run_usage"}
+
+
+def _runtime_column_updates(url: SecretStr) -> str:
+    rows = _query(
+        url,
+        "SELECT string_agg(column_name, ',' ORDER BY column_name) "
+        "FROM information_schema.column_privileges WHERE grantee = 'aiel_app' "
+        "AND table_schema = 'aiel' AND table_name = 'conversations' "
+        "AND privilege_type = 'UPDATE'",
+    )
+    return str(rows[0][0])
+
+
+def test_conversation_management_columns_are_reversible_and_least_privilege(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+    command.upgrade(config, USAGE_PROJECTION_REVISION)
+    _execute(
+        migration_env,
+        "INSERT INTO aiel.conversations (id, owner_kind, owner_id) VALUES "
+        "('00000000-0000-4000-8000-000000000001', 'demo', "
+        "'00000000-0000-4000-8000-0000000000aa')",
+    )
+    before = _query(
+        migration_env,
+        "SELECT id, owner_kind, owner_id, created_at FROM aiel.conversations",
+    )
+    assert _runtime_column_updates(migration_env) == "None"
+
+    command.upgrade(config, "head")
+    # The existing conversation keeps its default label and is not deleted.
+    assert _query(
+        migration_env,
+        "SELECT id, owner_kind, owner_id, created_at, title, deleted_at "
+        "FROM aiel.conversations",
+    ) == [(*before[0], None, None)]
+    # Runtime privileges: UPDATE of exactly these two columns, no DELETE.
+    assert _runtime_column_updates(migration_env) == "deleted_at,title"
+    assert _query(
+        migration_env,
+        "SELECT has_table_privilege('aiel_app', 'aiel.conversations', 'DELETE'), "
+        "has_table_privilege('aiel_app', 'aiel.conversations', 'UPDATE')",
+    ) == [(False, False)]
+    # The title constraint is part of the schema.
+    assert _query(
+        migration_env,
+        "SELECT conname FROM pg_constraint WHERE conrelid = "
+        "'aiel.conversations'::regclass AND conname = 'ck_conversations_title_length'",
+    ) == [("ck_conversations_title_length",)]
+
+    command.downgrade(config, USAGE_PROJECTION_REVISION)
+    assert _versions(migration_env) == [USAGE_PROJECTION_REVISION]
+    # Only the two columns go; the conversation row and its history are intact.
+    assert (
+        _query(
+            migration_env,
+            "SELECT id, owner_kind, owner_id, created_at FROM aiel.conversations",
+        )
+        == before
+    )
+    assert _runtime_column_updates(migration_env) == "None"
+    command.upgrade(config, "head")
+    assert _runtime_column_updates(migration_env) == "deleted_at,title"
+    assert _versions(migration_env) == [HEAD_REVISION]
 
 
 def test_upgrade_at_head_is_a_no_op(migration_env: SecretStr) -> None:
@@ -508,13 +574,21 @@ def test_cli_upgrade_current_and_downgrade(
         "create conversations, chat runs and messages"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {CONVERSATIONS_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {CONVERSATIONS_REVISION} -> {USAGE_PROJECTION_REVISION}, "
         "add the chat run usage read projection"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {USAGE_PROJECTION_REVISION} -> {HEAD_REVISION}, "
+        "add conversation title and logical deletion"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {CONVERSATIONS_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {USAGE_PROJECTION_REVISION}"
+        in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {USAGE_PROJECTION_REVISION} -> {CONVERSATIONS_REVISION}"
         in downgrade.stdout
     )
     assert (

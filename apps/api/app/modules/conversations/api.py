@@ -15,6 +15,11 @@ the run's events stream as ``text/event-stream`` (``streaming.py``).
 - ``GET /api/v1/conversations/{id}``: one conversation with a bounded page of
   its messages (``limit`` 1-100, ``before`` a message position) and summaries of
   the runs those messages belong to.
+- ``PATCH /api/v1/conversations/{id}``: rename (a trimmed, nonblank title of at
+  most 100 characters); returns the updated conversation.
+- ``DELETE /api/v1/conversations/{id}``: logical deletion (``204``); ``409``
+  while a run is active. Nothing is physically removed; a deleted conversation
+  answers ``404`` everywhere, like an unknown or foreign one.
 - ``POST /api/v1/conversations/{id}/runs``: submit a message and stream the run
   (ADR-0009 D14). Every refusal is a normal JSON error before the stream starts.
 - ``GET /api/v1/chat/runs/{run_id}``: the run's authoritative persisted state
@@ -36,6 +41,7 @@ database failures keep the generic ``500``.
 
 import base64
 import binascii
+import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
@@ -46,7 +52,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response,
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import text
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -60,21 +66,26 @@ from app.modules.conversations.catalog import ModelCatalog
 from app.modules.conversations.execution import ChatExecutor
 from app.modules.conversations.infrastructure.conversations import (
     NO_POSITION_LIMIT,
+    ConversationRow,
     Owner,
     get_conversation,
     insert_conversation,
     list_conversations,
     list_messages,
+    rename_conversation,
     run_summaries,
 )
+from app.modules.conversations.infrastructure.models import MAX_TITLE_LENGTH
 from app.modules.conversations.infrastructure.runs import (
     request_cancel,
     run_of_owner,
     run_snapshot,
 )
 from app.modules.conversations.runs import (
+    ConversationDeletionRefusedError,
     RunAdmissionRefusedError,
     RunSubmission,
+    delete_conversation,
 )
 from app.modules.conversations.streaming import (
     ChatRuntime,
@@ -401,6 +412,33 @@ class ConversationView(BaseModel):
 
     id: uuid.UUID
     created_at: datetime
+    title: str | None = Field(
+        description="The owner's title, or null for the default label."
+    )
+
+
+def _view(row: ConversationRow) -> ConversationView:
+    return ConversationView(id=row.id, created_at=row.created_at, title=row.title)
+
+
+class ConversationRename(BaseModel):
+    """The rename request: a trimmed, nonblank title without control characters."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    title: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=MAX_TITLE_LENGTH
+        ),
+    ]
+
+    @field_validator("title")
+    @classmethod
+    def _no_control_characters(cls, value: str) -> str:
+        if any(unicodedata.category(c).startswith("C") for c in value):
+            raise ValueError("control characters are not allowed")
+        return value
 
 
 class ConversationPage(BaseModel):
@@ -537,7 +575,7 @@ def _conversation_creator(
         if created is None:  # pragma: no cover - inserted in this session
             raise RuntimeError("the new conversation is not readable")
         response.headers["Cache-Control"] = NO_STORE
-        return ConversationView(id=created.id, created_at=created.created_at)
+        return _view(created)
 
     return create_conversation
 
@@ -558,7 +596,7 @@ async def list_own_conversations(
     page, more = rows[:limit], len(rows) > limit
     response.headers["Cache-Control"] = NO_STORE
     return ConversationPage(
-        items=[ConversationView(id=r.id, created_at=r.created_at) for r in page],
+        items=[_view(r) for r in page],
         next_cursor=_encode_cursor(page[-1].created_at, page[-1].id) if more else None,
     )
 
@@ -591,14 +629,55 @@ async def get_own_conversation(
     page.reverse()  # oldest first within the page
     response.headers["Cache-Control"] = NO_STORE
     return ConversationDetail(
-        conversation=ConversationView(
-            id=conversation.id, created_at=conversation.created_at
-        ),
+        conversation=_view(conversation),
         # Validated through the response models: the database constraints and
         # these literals must agree, or the response fails closed.
         messages=[MessageView.model_validate(asdict(m)) for m in page],
         runs=[RunSummary.model_validate(asdict(r)) for r in runs],
         next_before=page[0].position if more and page else None,
+    )
+
+
+async def rename_own_conversation(
+    request: Request,
+    conversation_id: uuid.UUID,
+    body: ConversationRename,
+    principal: CurrentChatPrincipal,
+    response: Response,
+) -> ConversationView:
+    """Rename one of the caller's conversations."""
+    async with get_database(request).session_factory() as session, session.begin():
+        renamed = await rename_conversation(
+            session, conversation_id, _owner(principal), body.title
+        )
+    if renamed is None:
+        raise _not_found()
+    response.headers["Cache-Control"] = NO_STORE
+    return _view(renamed)
+
+
+async def delete_own_conversation(
+    request: Request,
+    conversation_id: uuid.UUID,
+    principal: CurrentChatPrincipal,
+) -> Response:
+    """Logically delete one of the caller's inactive conversations (``204``)."""
+    try:
+        await delete_conversation(
+            get_database(request).session_factory,
+            _owner(principal),
+            conversation_id,
+        )
+    except ConversationDeletionRefusedError as refused:
+        if refused.code == "conversation_run_active":
+            raise ChatApiError(
+                status.HTTP_409_CONFLICT,
+                "conversation_run_active",
+                "The conversation has a run in progress. Try again when it ends.",
+            ) from None
+        raise _not_found() from None
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": NO_STORE}
     )
 
 
@@ -938,6 +1017,29 @@ def create_conversations_router(
         responses={
             **_AUTH_RESPONSES,
             404: _error_doc("No such conversation for the caller."),
+        },
+    )
+    router.add_api_route(
+        "/conversations/{conversation_id}",
+        rename_own_conversation,
+        methods=["PATCH"],
+        response_model=ConversationView,
+        responses={
+            **_AUTH_RESPONSES,
+            404: _error_doc("No such conversation for the caller."),
+            422: _error_doc("Invalid title (field locations only)."),
+        },
+    )
+    router.add_api_route(
+        "/conversations/{conversation_id}",
+        delete_own_conversation,
+        methods=["DELETE"],
+        status_code=status.HTTP_204_NO_CONTENT,
+        response_class=Response,
+        responses={
+            **_AUTH_RESPONSES,
+            404: _error_doc("No such conversation for the caller."),
+            409: _error_doc("The conversation has a run in progress."),
         },
     )
     router.add_api_route(

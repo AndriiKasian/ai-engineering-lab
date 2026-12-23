@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-HEAD_REVISION = "f8de71c2b409"
+HEAD_REVISION = "d4a7c2e91b35"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "f8de71c2b409"
+down_revision = "d4a7c2e91b35"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "f8de71c2b409"
+down_revision = "d4a7c2e91b35"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "f8de71c2b409"
+down_revision = "d4a7c2e91b35"
 branch_labels = None
 depends_on = None
 

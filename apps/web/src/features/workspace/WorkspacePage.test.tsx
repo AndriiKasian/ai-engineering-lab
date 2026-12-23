@@ -37,7 +37,7 @@ const NEW = "33333333-3333-4333-8333-333333333333";
 type Handler = (request: Request) => Response | Promise<Response>;
 
 function conversation(id: string, created = "2026-12-22T10:00:00Z") {
-  return { id, created_at: created };
+  return { id, created_at: created, title: null };
 }
 
 function message(
@@ -1883,6 +1883,10 @@ describe("layout and keyboard access", () => {
     );
     await user.tab();
     expect(document.activeElement).toBe(sidebar().getByRole("link"));
+    await user.tab();
+    expect(document.activeElement).toBe(
+      sidebar().getByRole("button", { name: "Actions for Conversation" }),
+    );
     await user.tab();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Conversations" }),

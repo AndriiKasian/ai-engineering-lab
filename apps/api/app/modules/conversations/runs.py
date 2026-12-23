@@ -18,7 +18,8 @@ submission goes through:
 4. **Admission** (``ChatExecutor.admit``, transaction 1): the executor verifies
    the decision by replay and checks the provider is configured; then, first in
    the transaction, this module's prelude takes the owner's advisory lock and
-   re-checks, in this order, idempotency, the conversation's active run, the
+   re-checks, in this order, that the conversation is still the owner's and not
+   deleted (``conversation_not_found``), idempotency, the conversation's active run, the
    owner's active-run limit and the context boundary
    (``conversation_changed`` if any message was added since the snapshot); it
    inserts the run and the user message, and the executor consumes the run
@@ -28,6 +29,12 @@ submission goes through:
 A uniqueness violation that slips past the lock (a writer without it) is mapped
 after the rollback, idempotency first: an existing run with the same key wins
 over ``run_in_progress`` and ``conversation_changed``.
+
+Deletion (``delete_conversation``) takes the same owner lock first, so it and
+admission of one owner are serialized: it rechecks ownership, deletion state and
+active runs inside its transaction, then sets ``deleted_at``. Whichever commits
+first decides: a run admitted first makes deletion ``conversation_run_active``;
+a deletion first makes admission ``conversation_not_found``.
 
 No provider call happens here, and no transaction spans routing or execution.
 Execution and streaming are Task 3.8.3.
@@ -61,6 +68,7 @@ from app.modules.conversations.execution import (
 from app.modules.conversations.infrastructure.conversations import (
     Owner,
     get_conversation,
+    soft_delete_conversation,
 )
 from app.modules.conversations.infrastructure.runs import (
     NewRun,
@@ -209,6 +217,41 @@ def _constraint(error: IntegrityError) -> str | None:
     return diagnostic if isinstance(diagnostic, str) else None
 
 
+class ConversationDeletionRefusedError(Exception):
+    """The deletion is refused; ``code`` is ``conversation_not_found`` (unknown,
+    foreign or already deleted: one answer) or ``conversation_run_active``."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+async def delete_conversation(
+    session_factory: async_sessionmaker[AsyncSession],
+    owner: Owner,
+    conversation_id: uuid.UUID,
+) -> None:
+    """Logically delete one of the owner's conversations without an active run.
+
+    One transaction, the owner's advisory lock first (the order admission
+    uses), then the recheck of ownership and deletion state, the refusal of any
+    ``admitted`` or ``streaming`` run (a stale one included: deletion never
+    recovers or settles runs; the existing recovery triggers do that), and the
+    update. Messages, runs, attempts, usage, reservations and quota counters are
+    not touched.
+    """
+    async with session_factory() as session, session.begin():
+        await lock_owner(session, owner)
+        if await get_conversation(session, conversation_id, owner) is None:
+            raise ConversationDeletionRefusedError("conversation_not_found")
+        if await active_run_in_conversation(session, conversation_id):
+            raise ConversationDeletionRefusedError("conversation_run_active")
+        if not await soft_delete_conversation(session, conversation_id, owner):
+            raise ConversationDeletionRefusedError(  # pragma: no cover - locked
+                "conversation_not_found"
+            )
+
+
 class ChatRunAdmission:
     """Admits runs; execution and streaming follow in Task 3.8.3."""
 
@@ -301,6 +344,9 @@ class ChatRunAdmission:
             if attempt.run_id != run_id or attempt.attempt_number != 1:
                 raise RuntimeError("attempt does not belong to the new run")
             await lock_owner(session, owner)
+            # Under the lock: a deletion committed since the snapshot wins.
+            if await get_conversation(session, conversation_id, owner) is None:
+                raise RunAdmissionRefusedError("conversation_not_found")
             existing = await run_by_key(
                 session, conversation_id, submission.client_request_id
             )

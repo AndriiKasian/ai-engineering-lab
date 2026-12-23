@@ -6,7 +6,8 @@ import type { ApiClient } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
 
 import { formatDateTime } from "./format";
-import { conversationsQuery } from "./queries";
+import { ConversationActions } from "./ConversationActions";
+import { conversationsQuery, conversationTitle } from "./queries";
 import { focusRing } from "./styles";
 
 /** The caller's conversations, newest first, with keyset pagination. */
@@ -68,12 +69,12 @@ export function ConversationList({
     <div>
       <ul aria-label="Conversations" className="space-y-0.5">
         {items.map((conversation) => (
-          <li key={conversation.id}>
+          <li key={conversation.id} className="relative">
             <NavLink
               to={`/workspace/${conversation.id}`}
               onClick={onNavigate}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${focusRing} ${
+                `flex items-center gap-3 rounded-lg py-2 pr-11 pl-3 text-sm transition-colors ${focusRing} ${
                   isActive
                     ? "bg-surface-elevated text-foreground"
                     : "text-muted-foreground hover:bg-surface hover:text-foreground"
@@ -85,7 +86,9 @@ export function ConversationList({
                 className="size-4 shrink-0 text-primary-text"
               />
               <span className="min-w-0">
-                <span className="block truncate font-medium">Conversation</span>
+                <span className="block truncate font-medium">
+                  {conversationTitle(conversation.title)}
+                </span>
                 <time
                   dateTime={conversation.created_at}
                   className="block truncate text-xs text-muted-foreground"
@@ -94,6 +97,13 @@ export function ConversationList({
                 </time>
               </span>
             </NavLink>
+            <div className="absolute inset-y-0 right-1 flex items-center">
+              <ConversationActions
+                client={client}
+                conversationId={conversation.id}
+                title={conversation.title}
+              />
+            </div>
           </li>
         ))}
       </ul>
