@@ -169,6 +169,7 @@ export function ConversationPane({
                   key={message.id}
                   message={message}
                   run={history.runs.get(message.run_id)}
+                  usage={state.usageByRun[message.run_id]}
                 />
               ))}
               <PendingExchange

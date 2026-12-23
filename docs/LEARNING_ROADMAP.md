@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical, project-specific source for learning objectives, required depth, stage mapping and knowledge verification, and (§10) the current learning checkpoint |
 | Status | Approved (Stage 0, Block 0.1); model selection and routing competencies approved 2026-12-05; learning strategy and design emphases approved 2026-12-14 |
-| Version | 1.4 |
-| Last updated | 2026-12-22 |
+| Version | 1.5 |
+| Last updated | 2026-12-23 |
 | Baseline | Approved Learning Roadmap v1.1 (2026-12-01) and Project Brief v2.0 §11 (2026-12-01); Automatic Model Routing scope ([Project Brief §5.11](PROJECT_BRIEF.md#511-model-selection-and-routing)) |
 | Related | [Project Brief](PROJECT_BRIEF.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) · [Project Status](PROJECT_STATUS.md) |
 
@@ -162,11 +162,11 @@ Actual progress, kept apart from the curriculum in §§1–9, which it does not 
 
 | Field | Value |
 |---|---|
-| Recorded | 2026-12-20 (OPT-12); updated 2026-12-22 (AIEL-3.8.5-CLOSE), Owner-approved |
+| Recorded | 2026-12-20 (OPT-12); updated 2026-12-23 (AIEL-3.9-CLOSE), Owner-authorized |
 | Stage | Stage 3 — LLM Engineering |
-| Block | Block 3.8 — completed 2026-12-22 (Architect accepted Task 3.8.5; Owner approved this checkpoint) |
-| Covered | Admission and idempotency; PostgreSQL Advisory Locks; SSE fundamentals, with WebSocket and polling compared; SSE lifecycle and termination; run lifecycle and state transitions |
-| Next topic | Block 3.9 — Workspace LLM-only Chat (next implementation block; no learning topic is scheduled here) |
+| Block | Block 3.9 — completed 2026-12-23 (Architect accepted Tasks 3.9.3 and 3.9.4; Owner authorized this update) |
+| Covered | Admission and idempotency; PostgreSQL Advisory Locks; SSE fundamentals, with WebSocket and polling compared; SSE lifecycle and termination; run lifecycle and state transitions (Block 3.8). SSE parsing; the streaming lifecycle; idempotency of run creation; cancellation; status reconciliation (Block 3.9; the topics named in the closure tasks; no other Block 3.9 topic is claimed) |
+| Next topic | Block 3.10 — Integrated Verification & M1 (next implementation block; no learning topic is scheduled here) |
 | Depth | P (Practical) for every covered topic. Independent D-level (Depth) mastery is not claimed and was not assessed |
 | Resume | Owner decides |
 | Pace | One topic at a time |

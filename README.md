@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stages 0, 1 and 2 are complete; Stage 3 — LLM Engineering is in progress (Blocks 3.1–3.6 of 10 completed). Stage 1 — Application Foundation delivered:
+> **Status:** Stages 0, 1 and 2 are complete; Stage 3 — LLM Engineering is in progress (Blocks 3.1–3.9 of 10 completed). Stage 1 — Application Foundation delivered:
 > - **backend** (`apps/api`): FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint, the asynchronous database engine and sessions, the Alembic migration foundation (empty baseline revision) and least-privilege runtime and migration roles;
 > - **local PostgreSQL 18 + pgvector stack** (`infra/`);
 > - **frontend** (`apps/web`): React, TypeScript and Vite, React Router, and the accessible application shell with four primary destinations (Workspace functional, the others visibly unavailable) and loading, empty and error states;
@@ -11,15 +11,17 @@ An AI Knowledge & Research Assistant built as an applied AI engineering portfoli
 >
 > Stage 2 — Identity & Access is complete: Auth0 sign-in in the frontend (verified against the hosted development tenant), access-token validation, the `users` table, private principals and the first authenticated endpoint, `GET /api/v1/me`; a separate, anonymous public demo session; persistent quota enforcement with issuance limits; insert-only security audit records; and isolation tests of these mechanisms. Nothing is deployed, and completing Stage 2 is not a production deployment approval. No business features exist yet; the capabilities below are planned. Current progress: [Project Status](docs/PROJECT_STATUS.md).
 >
-> Stage 3 so far is backend infrastructure without a user-facing chat:
+> Stage 3 so far is the LLM backend and a first user-facing, LLM-only chat:
 > - a Model Registry with dated pricing;
 > - an LLM Gateway with OpenAI and Anthropic adapters;
 > - token and cost accounting;
 > - an atomic budget ledger;
 > - paid execution of single chat attempts with claim, settlement, conservative retry and recovery;
-> - a controlled live inference verification, after which three models are execution-enabled.
+> - a controlled live inference verification, after which three models are execution-enabled;
+> - the Model Router (Block 3.7), persisted conversations and chat runs with SSE streaming, cancellation and recovery (Block 3.8);
+> - the Workspace chat in the browser (Block 3.9, completed 2026-12-23): conversations, model and routing selection from the registry's catalog, streamed answers shown as safe Markdown, a stop action, recovery of interrupted runs, and the measured token usage and run time of an answer.
 >
-> No model is approved for private data. The Model Router (Block 3.7) is implemented (Block 3.7, completed and accepted 2026-12-17). Not yet implemented: persisted chat runs, chat endpoints and SSE streaming (Block 3.8), and the Workspace chat (Block 3.9). No chat API exists yet.
+> No model is approved for private data, so only the public demo session can run chats today. There is no document or retrieval feature yet: the chat is LLM-only.
 
 ## Planned capabilities
 

@@ -13,6 +13,7 @@ import {
 } from "@/shared/api";
 
 import { workspaceKeys } from "./queries";
+import { usageOfCompleted, type RunUsage } from "./usage";
 import type { Choice } from "./selection";
 
 /**
@@ -122,6 +123,11 @@ export interface ChatRunState {
    * (`discardUnresolved`).
    */
   readonly unresolved: boolean;
+  /**
+   * The provider-reported token usage of runs that completed in this view, by run
+   * ID (from the terminal event). Kept across submissions, in memory only.
+   */
+  readonly usageByRun: Readonly<Record<string, RunUsage>>;
 }
 
 const IDLE: ChatRunState = {
@@ -137,6 +143,7 @@ const IDLE: ChatRunState = {
   stalled: false,
   recovered: false,
   unresolved: false,
+  usageByRun: {},
 };
 
 /**
@@ -495,7 +502,8 @@ export class ChatRunController {
   }
 
   #replace(state: ChatRunState): void {
-    this.#state = state;
+    // What was learned about earlier runs of this view outlives one submission.
+    this.#state = { ...state, usageByRun: this.#state.usageByRun };
     this.#notify();
   }
 
@@ -655,9 +663,16 @@ export class ChatRunController {
         return false;
       case "usage.updated":
         return false; // provisional and not shown
-      case "run.completed":
+      case "run.completed": {
+        const usage = usageOfCompleted(event.data.usage);
+        if (usage !== null) {
+          this.#patch({
+            usageByRun: { ...this.#state.usageByRun, [event.run_id]: usage },
+          });
+        }
         this.#end(generation, "completed", null, event.data.message);
         return true;
+      }
       case "run.cancelled":
         this.#end(generation, "cancelled", event.data.code, event.data.message);
         return true;

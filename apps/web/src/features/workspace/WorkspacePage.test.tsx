@@ -612,7 +612,7 @@ describe("conversation history", () => {
     ).toBeDefined();
   });
 
-  it("renders untrusted content as text, never as markup", async () => {
+  it("never runs markup: your message is plain text, an answer is safe Markdown", async () => {
     const hostile =
       '<img src="x" onerror="alert(1)"><script>alert(2)</script>**bold**';
     setup({
@@ -628,8 +628,18 @@ describe("conversation history", () => {
     renderAt(`/workspace/${A}`);
 
     const messages = await screen.findByRole("list", { name: "Messages" });
-    expect(within(messages).getAllByText(hostile)).toHaveLength(2);
-    expect(messages.querySelector("img, script, strong")).toBeNull();
+    const articles = within(messages).getAllByRole("article");
+    const mine = nth(articles, 0);
+    const answer = nth(articles, 1);
+    // your message: exactly what you wrote, no Markdown
+    expect(within(mine).getByText(hostile)).toBeDefined();
+    expect(mine.querySelector("strong")).toBeNull();
+    // the answer: the HTML is text, nothing executable is created, emphasis works
+    expect(answer.textContent).toContain(
+      '<img src="x" onerror="alert(1)"><script>alert(2)</script>',
+    );
+    expect(messages.querySelector("img, script, iframe, [onerror]")).toBeNull();
+    expect(answer.querySelector("strong")?.textContent).toBe("bold");
   });
 });
 
@@ -906,10 +916,18 @@ class Feed {
     };
   }
 
-  completed(content: string): void {
+  completed(content: string, usage: [number, number] | null = null): void {
     this.event("run.completed", {
       message: this.finalMessage(content),
-      usage: null,
+      usage:
+        usage === null
+          ? null
+          : {
+              input_tokens: usage[0],
+              cached_input_tokens: 0,
+              output_tokens: usage[1],
+              reasoning_tokens: 0,
+            },
     });
   }
 
@@ -1183,7 +1201,7 @@ describe("sending a message", () => {
     expect(posts("/runs")).toHaveLength(0);
   });
 
-  it("shows markup in an answer as text", async () => {
+  it("renders an answer's Markdown as it arrives, and never its HTML", async () => {
     const feed = new Feed();
     const view = await open({ run: viaFeed(feed) });
     await view.user.type(view.box, "Hi");
@@ -1191,16 +1209,91 @@ describe("sending a message", () => {
       within(view.form).getByRole("button", { name: "Send" }),
     );
     feed.started();
-    feed.delta('<img src=x onerror="alert(1)"> **not bold**');
+    feed.delta('<img src=x onerror="alert(1)"> **not');
 
     const list = view.messages();
+    // an unfinished construct is shown as far as it parses, and the HTML as text
     expect(
-      await within(list).findByText(
-        /<img src=x onerror="alert\(1\)"> \*\*not bold\*\*/,
-      ),
+      await within(list).findByText(/<img src=x onerror="alert\(1\)">/),
     ).toBeDefined();
-    expect(list.querySelector("img")).toBeNull();
-    expect(list.querySelector("strong")).toBeNull();
+    expect(list.querySelector("img, script, [onerror]")).toBeNull();
+    feed.delta(" bold**, `code` and a [link](https://example.com/x).");
+
+    expect(await within(list).findByText("not bold")).toBeDefined();
+    expect(list.querySelector("strong")?.textContent).toBe("not bold");
+    expect(list.querySelector("code")?.textContent).toBe("code");
+    const link = list.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("https://example.com/x");
+    expect(link?.getAttribute("rel")).toContain("noopener");
+  });
+});
+
+describe("usage shown with an answer", () => {
+  it("shows the provider-reported tokens and the run time, and no cost", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      detail: () =>
+        jsonResponse(
+          posts("/runs").length > 0
+            ? saved("Hi", "Hello there")
+            : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("Hello");
+
+    feed.completed("Hello there", [1234, 56]);
+
+    const footer = await screen.findByText(
+      "1,234 input · 56 output tokens (reported by the provider) · run time 5.0 s",
+    );
+    expect(footer).toBeDefined();
+    // nothing the API did not state: no cost, no estimate
+    expect(view.messages().textContent).not.toMatch(/\$|usd|cost|estimat/i);
+  });
+
+  it("shows only the run time when the tokens are not known, and nothing when the run has not finished", async () => {
+    setup({
+      list: () => jsonResponse({ items: [conversation(A)], next_cursor: null }),
+      detail: () =>
+        jsonResponse(
+          detail(
+            [
+              message("m1", 1, "user", "Q1", { run_id: "run-1" }),
+              message("m2", 2, "assistant", "A1", { run_id: "run-1" }),
+              message("m3", 3, "user", "Q2", { run_id: "run-2" }),
+              message("m4", 4, "assistant", "A2", { run_id: "run-2" }),
+            ],
+            [run(), run({ id: "run-2", finished_at: null })],
+          ),
+        ),
+    });
+    renderAt(`/workspace/${A}`);
+
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(within(list).getAllByText("run time 5.0 s")).toHaveLength(1);
+    expect(list.textContent).not.toMatch(/tokens|\$|cost/i);
+  });
+
+  it("shows no usage line for an answer without usable data", async () => {
+    setup({
+      list: () => jsonResponse({ items: [conversation(A)], next_cursor: null }),
+      detail: () =>
+        jsonResponse(
+          detail(
+            [message("m1", 1, "assistant", "A1", { run_id: "run-1" })],
+            [run({ finished_at: "garbage" })],
+          ),
+        ),
+    });
+    renderAt(`/workspace/${A}`);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(list.textContent).not.toMatch(/run time|tokens/);
   });
 });
 

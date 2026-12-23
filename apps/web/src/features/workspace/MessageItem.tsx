@@ -1,6 +1,7 @@
 import { Bot, LoaderCircle } from "lucide-react";
 
 import { formatDateTime } from "./format";
+import { Markdown } from "./Markdown";
 import {
   modelLabelFromKey,
   policyPresentation,
@@ -8,19 +9,24 @@ import {
   terminalReason,
 } from "./presentation";
 import type { MessageView, RunSummary } from "./queries";
+import { runTimeText, usageText, type RunUsage } from "./usage";
 import type { ChatRunState } from "./useChatRun";
 
 /**
  * One persisted message. The content is untrusted (a user's text or a model's
- * answer): it is rendered as text only, so markup in it is shown, never run.
- * Markdown rendering of validated answers comes with streaming (Task 3.9.3).
+ * answer). Your own message is shown as the text you wrote; an answer is
+ * rendered as safe Markdown (`Markdown`: no HTML, no images, safe links only), so
+ * markup in either is shown or neutralized, never run.
  */
 export function MessageItem({
   message,
   run,
+  usage,
 }: {
   message: MessageView;
   run: RunSummary | undefined;
+  /** The provider-reported token usage, if this view learned it. */
+  usage?: RunUsage | undefined;
 }) {
   const assistant = message.role === "assistant";
   const when = formatDateTime(message.created_at);
@@ -51,10 +57,18 @@ export function MessageItem({
           </span>
           <time dateTime={message.created_at}>{when}</time>
         </header>
-        <p className="mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {message.content}
-        </p>
-        {assistant ? <AnswerDetails message={message} run={run} /> : null}
+        {assistant ? (
+          <div className="mt-1">
+            <Markdown text={message.content} />
+          </div>
+        ) : (
+          <p className="mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {message.content}
+          </p>
+        )}
+        {assistant ? (
+          <AnswerDetails message={message} run={run} usage={usage} />
+        ) : null}
       </article>
     </li>
   );
@@ -63,9 +77,11 @@ export function MessageItem({
 function AnswerDetails({
   message,
   run,
+  usage,
 }: {
   message: MessageView;
   run: RunSummary | undefined;
+  usage: RunUsage | undefined;
 }) {
   const incomplete = message.status === "incomplete";
   const why = run?.terminal_code
@@ -74,6 +90,17 @@ function AnswerDetails({
   const reason = run?.routing_reason
     ? routingReasonLabel(run.routing_reason)
     : undefined;
+  // Measured, never estimated: the provider's token counts (known for answers
+  // received in this view) and the server's own run time. No cost is shown: the
+  // API states none.
+  const runTime =
+    run === undefined ? null : runTimeText(run.admitted_at, run.finished_at);
+  const measured = [
+    usage === undefined
+      ? null
+      : `${usageText(usage)} (reported by the provider)`,
+    runTime === null ? null : `run time ${runTime}`,
+  ].filter((part) => part !== null);
   return (
     <footer className="mt-2 space-y-1 text-xs text-muted-foreground">
       {incomplete ? (
@@ -96,6 +123,7 @@ function AnswerDetails({
             : ""}
         </p>
       ) : null}
+      {measured.length > 0 ? <p>{measured.join(" · ")}</p> : null}
     </footer>
   );
 }
@@ -230,9 +258,9 @@ export function PendingExchange({
               {model === null ? null : <span>{model}</span>}
             </header>
             {state.text === "" ? null : (
-              <p className="mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
-                {state.text}
-              </p>
+              <div className="mt-1">
+                <Markdown text={state.text} />
+              </div>
             )}
             <div className="mt-2 space-y-1 text-xs text-muted-foreground">
               {progress === null ? null : (

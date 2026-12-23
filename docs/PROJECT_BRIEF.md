@@ -259,7 +259,7 @@ This section is a concise summary of approved architectural constraints. Detaile
   - `features` must not depend on `app`.
   - Cross-module access must go through public module APIs.
   - Circular dependencies and prohibited deep imports are not allowed.
-  - Boundaries are enforced through automated checks in CI. The `shared` rules, the API and contract entry points and network access are automated today; the `features` rules are enforced by review until Block 3.9, which adds their automated checks ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)).
+  - Boundaries are enforced through automated checks in CI. The `shared` rules, the API and contract entry points and network access are automated today; the `features` rules have been automated since Task 3.9.1 ([Architecture §5.2](ARCHITECTURE.md#52-dependency-rules-approved)).
 - **Repository:** monorepo with `apps/web`, `apps/api`, `packages/api-contract`, `evaluations`, `infra`, `scripts`, `docs`, `.claude`, `.github/workflows`; folders created as needed; `corepack pnpm` for JavaScript, `uv` for Python.
 - **Contracts:** FastAPI/Pydantic → OpenAPI → generated TypeScript package; separately typed SSE events.
 - **Data:** PostgreSQL for relational data, pgvector and full-text search; object storage for original files.

@@ -4,8 +4,8 @@
 |---|---|
 | Purpose | Canonical source for enforceable engineering standards, testing strategy, quality gates, Definition of Done and exception handling |
 | Status | Approved (Stage 0, Block 0.3); accessibility target (WCAG 2.2 Level AA) added and accepted with the UI Design Specification (2026-12-07); OpenAPI export command recorded in Task 1.5.1 (2026-12-08); contract regeneration and drift-check commands recorded in Task 1.5.2 (2026-12-08); typed API client conventions recorded in Task 1.5.3 and refined in Task 1.5.5 (2026-12-08); architecture enforcement recorded in Task 1.6.1 (2026-12-08); test execution, browser smoke tests and the integration role model and guard recorded in Task 1.6.2 (2026-12-08); security and dependency checks recorded in Task 1.6.3 (2026-12-08); continuous integration recorded in Task 1.6.4 and the development workflow and ruleset in Task 1.6.5 (2026-12-08); browser-to-API test recorded in Task 1.7.2 (2026-12-08); LLM retry policy, cancellation wording, budget-contract usage, development-database change procedure, mutation checks, documentation conventions and closure checks K1–K4 recorded in the architecture documentation audit (2026-12-17) |
-| Version | 1.35 |
-| Last updated | 2026-12-22 |
+| Version | 1.36 |
+| Last updated | 2026-12-23 |
 | Related | [Architecture](ARCHITECTURE.md) · [Tech Stack](TECH_STACK.md) · [Security](SECURITY.md) · [ADRs](adr/README.md) · [Implementation Roadmap](IMPLEMENTATION_ROADMAP.md) |
 
 **Applicability:** application code exists from Stage 1 (backend foundation in `apps/api`). Each standard applies from the stage in which the related code is introduced (see the enforcement matrix in [§7](#7-architecture-enforcement-and-quality-gates)). Architecture decisions are defined in [Architecture](ARCHITECTURE.md) and are referenced, not repeated, here. Security controls are defined in [Security](SECURITY.md).
@@ -38,7 +38,7 @@
 - Non-null assertions must not be used on API or stream data.
 - Generated TypeScript types and the typed HTTP client provide **compile-time** safety only; they do not validate HTTP response payloads at runtime.
 - Runtime validation is required at untrusted boundaries where security, correctness or contract risk justifies it — for example SSE event payloads, URL parameters, `localStorage` and data rendered or acted on with security impact. Ordinary API responses are not re-validated at runtime without such a reason.
-- SSE runtime validation: the server-side event contract and protocol guarantees are defined in Block 3.8; frontend runtime validation of SSE payloads is implemented in Task 3.9.3 (pending review) with explicit guards over the generated types and no validation dependency: the contract's objects are closed, so unknown properties, a wrong event name, a foreign run, a sequence gap and a start other than `run.started` with sequence 1 are rejected ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)).
+- SSE runtime validation: the server-side event contract and protocol guarantees are defined in Block 3.8; frontend runtime validation of SSE payloads is implemented in Task 3.9.3 (accepted) with explicit guards over the generated types and no validation dependency: the contract's objects are closed, so unknown properties, a wrong event name, a foreign run, a sequence gap and a start other than `run.started` with sequence 1 are rejected ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)).
 
 ### 2.2 Architecture and imports
 
@@ -68,6 +68,7 @@ Follow [Architecture §5.3](ARCHITECTURE.md#53-state-management-approved):
 - Provisional content must be visibly distinct from validated final content and must never be presented as verified.
 - The cancel action must call the explicit cancellation API. Closing the run's own stream is a disconnect, not the cancel action. In Stage 3 request-task execution a disconnect does end the run server-side as `cancelled (client_disconnected)`, unless a terminal state is already committed ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14). Neither proves that provider work or billing stopped ([Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)).
 - Stream events are applied at most once per `sequence`; duplicates and stale events are ignored.
+- A paid run creation is never repeated automatically. An admission of unknown outcome stays unresolved until a confirmed admission or an explicit discard; the user may resend the identical request (same `client_request_id` and payload). Reconciliation reads are bounded in count and in time, and running out of time is never reported as the run having ended ([Architecture §5.3](ARCHITECTURE.md#53-state-management-approved)).
 - Streaming code is tested with controlled `ReadableStream`s fed by hand, so that text can be observed before the stream ends. A buffered mock response (for example a Playwright route) exercises the parser and the interface in a real browser but does not show network streaming, and is reported as such.
 
 ### 2.5 Rendering untrusted content
@@ -80,7 +81,7 @@ Accepted in [Architecture §6.5](ARCHITECTURE.md#65-provisional-vs-validated-fin
 - Links must be restricted to safe protocols (`http`, `https`); external links open without opener access.
 - Untrusted Markdown must not automatically load external images or other remote resources.
 - Source previews and tool results are rendered as text, not as HTML.
-- These rules are implemented with the approved rendering stack; no additional library is introduced solely for them.
+- These rules are implemented with the approved rendering stack; no additional library is introduced solely for them. **Implemented for assistant answers in Task 3.9.4 (accepted):** `react-markdown` without plugins and without HTML support, an allow-list of elements (headings rendered at level 3 and below, paragraphs, lists, emphasis, inline code, code blocks, links, line breaks), links restricted to absolute `http`, `https` and `mailto` URLs and opened with `noopener noreferrer`, images never loaded (only their description is shown), and tests of hostile input at every prefix of a streamed answer. A user's own message stays plain text.
 - Detailed rules: [Security §5](SECURITY.md#5-application-security).
 
 ### 2.6 Accessibility, responsiveness and performance

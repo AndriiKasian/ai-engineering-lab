@@ -59,7 +59,7 @@ type EventSpec =
   | ["run.started"]
   | ["message.delta", string]
   | ["usage.updated"]
-  | ["run.completed", string]
+  | ["run.completed", string, "no-usage"?]
   | ["run.cancelled", string | null]
   | ["run.failed", string | null, string?];
 
@@ -72,7 +72,10 @@ function payload(spec: EventSpec): unknown {
     case "usage.updated":
       return { input_tokens: 1, output_tokens: 2, provisional: true };
     case "run.completed":
-      return { message: finalMessage(spec[1]), usage };
+      return {
+        message: finalMessage(spec[1]),
+        usage: spec[2] === "no-usage" ? null : usage,
+      };
     case "run.cancelled":
       return {
         code: "cancel_requested",
@@ -453,6 +456,69 @@ describe("a run that streams to completion", () => {
       text: "Partial",
       ending: { code: "provider_timeout", incomplete: true },
     });
+  });
+});
+
+describe("usage", () => {
+  it("keeps the provider-reported usage of a completed run, by run, across submissions", async () => {
+    const feed1 = new Feed();
+    const feed2 = new Feed();
+    let call = 0;
+    const { client } = stubClient({
+      run: (request) => feedRoute(++call === 1 ? feed1 : feed2)(request, call),
+    });
+    const { controller } = controllerFor(client);
+
+    controller.submit({ message: "One", selection: MANUAL });
+    feed1.send(["run.started"], ["run.completed", "First"]);
+    await until(() => state(controller).settled);
+    expect(state(controller).usageByRun).toEqual({
+      [RUN]: { inputTokens: 1, outputTokens: 2 },
+    });
+
+    controller.submit({ message: "Two", selection: MANUAL });
+    expect(state(controller).usageByRun[RUN]).toBeDefined(); // not lost by a new submission
+    feed2.send(["run.started"]);
+    await until(() => state(controller).phase === "streaming");
+    expect(state(controller).usageByRun[RUN]).toEqual({
+      inputTokens: 1,
+      outputTokens: 2,
+    });
+  });
+
+  it("invents nothing: no usage in the event, none recorded; stopped and failed runs add none", async () => {
+    const none = new Feed();
+    const a = stubClient({ run: feedRoute(none) });
+    const first = controllerFor(a.client);
+    first.controller.submit({ message: "Hi", selection: MANUAL });
+    none.send(["run.started"], ["run.completed", "Done", "no-usage"]);
+    await until(() => state(first.controller).settled);
+    expect(state(first.controller).usageByRun).toEqual({});
+
+    for (const terminal of [
+      ["run.cancelled", "Part"],
+      ["run.failed", "Part", "provider_error"],
+    ] as EventSpec[]) {
+      const feed = new Feed();
+      const made = stubClient({ run: feedRoute(feed) });
+      const parts = controllerFor(made.client);
+      parts.controller.submit({ message: "Hi", selection: MANUAL });
+      feed.send(["run.started"], terminal);
+      await until(() => state(parts.controller).settled);
+      expect(state(parts.controller).usageByRun, terminal[0]).toEqual({});
+    }
+  });
+
+  it("is not carried to another conversation or identity", async () => {
+    const feed = new Feed();
+    const { client } = stubClient({ run: feedRoute(feed) });
+    const { controller } = controllerFor(client);
+    controller.submit({ message: "Hi", selection: MANUAL });
+    feed.send(["run.started"], ["run.completed", "Done"]);
+    await until(() => state(controller).settled);
+
+    controller.dispose();
+    expect(state(controller).usageByRun).toEqual({});
   });
 });
 

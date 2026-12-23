@@ -498,3 +498,104 @@ test("a stop request is sent once and the stream decides the end", async ({
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   expect(opened.cancelRequests()).toBe(1);
 });
+
+for (const size of sizes) {
+  test(`${size.name}: an answer's Markdown renders safely while it streams, and its usage is shown after`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await installRunFeed(page);
+    const opened = await openWorkspace(page, {
+      detail: { ...saved("", ""), messages: [], runs: [] },
+      messages: false,
+    });
+    await page
+      .getByRole("textbox", { name: "Message" })
+      .fill("Show formatting");
+    await page.getByRole("button", { name: "Send" }).click();
+    await push(page, STARTED);
+
+    const longLine = `const value = "${"x".repeat(240)}";`;
+    const answer = [
+      "## A title",
+      "",
+      "- first",
+      "- **second**",
+      "",
+      "```",
+      longLine,
+      "```",
+      "",
+      "A [link](https://example.com/docs) and [bad](javascript:alert(1)).",
+      "",
+      '<script>window.__injected = true</script><img src="https://evil.example/p.png">',
+    ].join("\n");
+    // in two parts: the second construct is unfinished when the first part shows
+    await push(page, frame(2, "message.delta", { text: answer.slice(0, 60) }));
+    await expect(page.getByRole("heading", { name: "A title" })).toBeVisible();
+    await push(page, frame(3, "message.delta", { text: answer.slice(60) }));
+
+    const list = page.getByRole("list", { name: "Messages" });
+    await expect(
+      list.locator("li", { hasText: "second" }).first(),
+    ).toBeVisible();
+    await expect(list.locator("strong")).toHaveText("second");
+    await expect(list.getByRole("link", { name: "link" })).toHaveAttribute(
+      "href",
+      "https://example.com/docs",
+    );
+    await expect(list.getByRole("link", { name: "link" })).toHaveAttribute(
+      "rel",
+      /noopener/,
+    );
+    // an unsafe link keeps its words and loses its destination
+    await expect(list.getByText("bad", { exact: true })).toBeVisible();
+    await expect(list.locator('a[href^="javascript"]')).toHaveCount(0);
+    // the HTML is text: nothing was created or run, and no image was requested
+    await expect(list.locator("script, img")).toHaveCount(0);
+    await expect(
+      list.getByText("<script>window.__injected = true</script>"),
+    ).toBeVisible();
+    expect(await page.evaluate(() => "__injected" in window)).toBe(false);
+    // the page has one h1 still
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+    // a long code line scrolls inside its block; the page does not overflow
+    const metrics = await list.locator("pre").evaluate((pre) => ({
+      scrolls: pre.scrollWidth > pre.clientWidth,
+      page:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    }));
+    expect(metrics.scrolls).toBe(true);
+    expect(metrics.page).toBeLessThanOrEqual(0);
+
+    opened.setDetail(saved("Show formatting", "Saved"));
+    await push(
+      page,
+      frame(4, "run.completed", {
+        message: {
+          id: "55555555-5555-4555-8555-555555555555",
+          role: "assistant",
+          status: "complete",
+          position: 2,
+          content: "Saved",
+          created_at: WHEN,
+        },
+        usage: {
+          input_tokens: 1234,
+          cached_input_tokens: 0,
+          output_tokens: 56,
+          reasoning_tokens: 0,
+        },
+      }),
+    );
+
+    await expect(
+      page.getByText(
+        "1,234 input · 56 output tokens (reported by the provider) · run time 0.0 s",
+      ),
+    ).toBeVisible();
+    await expect(list).not.toContainText(/\$|usd|cost/i);
+  });
+}
