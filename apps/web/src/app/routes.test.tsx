@@ -23,6 +23,7 @@ import {
 import { stubApi } from "@/testing/api";
 import { resetAuth0 } from "@/testing/auth0";
 
+import { QueryProvider } from "./QueryProvider";
 import { routes } from "./routes";
 
 // The SDK is replaced by the test-owned stand-in: authenticated by default
@@ -39,7 +40,9 @@ function renderAt(path: string, routeObjects: RouteObject[] = routes) {
     <AuthActionsProvider>
       <CurrentUserProvider>
         <DemoSessionProvider>
-          <RouterProvider router={router} />
+          <QueryProvider>
+            <RouterProvider router={router} />
+          </QueryProvider>
         </DemoSessionProvider>
       </CurrentUserProvider>
     </AuthActionsProvider>,
@@ -104,10 +107,11 @@ describe("routes", () => {
     renderAt("/workspace");
 
     const main = await screen.findByRole("main");
+    await screen.findByRole("heading", { level: 1, name: "Workspace" });
     expect(main.querySelector("h1")?.textContent).toBe("Workspace");
   });
 
-  it.each(["/does-not-exist", "/workspace/unknown", "/documents"])(
+  it.each(["/does-not-exist", "/workspace/unknown/extra", "/documents"])(
     "shows Not Found for %s inside the root layout",
     async (path) => {
       const router = renderAt(path);

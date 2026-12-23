@@ -31,6 +31,7 @@ import {
 import { stubApi } from "@/testing/api";
 import { resetAuth0 } from "@/testing/auth0";
 
+import { QueryProvider } from "./QueryProvider";
 import { routes } from "./routes";
 
 // The SDK is replaced by the test-owned stand-in: authenticated by default
@@ -82,7 +83,9 @@ function renderAt(path: string, routeObjects: RouteObject[] = routes) {
     <AuthActionsProvider>
       <CurrentUserProvider>
         <DemoSessionProvider>
-          <RouterProvider router={router} />
+          <QueryProvider>
+            <RouterProvider router={router} />
+          </QueryProvider>
         </DemoSessionProvider>
       </CurrentUserProvider>
     </AuthActionsProvider>,
@@ -116,6 +119,9 @@ function withRoute(
       : route,
   );
 }
+
+// The Workspace route (Task 3.9.2 selects the conversation in the address).
+const WORKSPACE_PATH = "workspace/:conversationId?";
 
 // Synthetic, non-functional marker that must never be rendered (not a credential).
 const SECRET = "Synthetic-Failure-Detail-5d21e8"; // gitleaks:allow
@@ -551,7 +557,7 @@ describe("states", () => {
     });
     renderAt(
       "/does-not-exist",
-      withRoute(undefined, "workspace", { loader: () => pending }),
+      withRoute(undefined, WORKSPACE_PATH, { loader: () => pending }),
     );
     await findShell();
     expect(screen.queryByText(/Loading/)).toBeNull();
@@ -577,7 +583,7 @@ describe("states", () => {
     expect(screen.queryByText(/Loading/)).toBeNull();
   });
 
-  it("shows an honest empty Workspace without controls", async () => {
+  it("shows an honest empty Workspace with only working controls", async () => {
     renderAt("/workspace");
     await findShell();
 
@@ -585,15 +591,14 @@ describe("states", () => {
     expect(
       main.getByRole("heading", { level: 1, name: "Workspace" }),
     ).toBeDefined();
-    expect(main.getByText("No conversations yet")).toBeDefined();
-    expect(main.queryAllByRole("button")).toHaveLength(0);
-    expect(main.queryAllByRole("link")).toHaveLength(0);
-    expect(main.queryAllByRole("textbox")).toHaveLength(0);
+    expect(await main.findByText("No conversations yet")).toBeDefined();
+    expect(main.getByText("Select or create a conversation")).toBeDefined();
+    // Creating a conversation works; nothing offers to send a message.
     expect(
-      screen
-        .getByRole("main")
-        .querySelector("input, select, textarea, button, a"),
-    ).toBeNull();
+      main.getByRole("button", { name: "New conversation" }),
+    ).toBeDefined();
+    expect(main.queryByRole("textbox")).toBeNull();
+    expect(main.queryByRole("button", { name: "Send" })).toBeNull();
     expect(screen.queryByText(/Loading/)).toBeNull();
   });
 
@@ -604,7 +609,7 @@ describe("states", () => {
     "handles a Workspace %s error inside the shell",
     async (_kind, extra) => {
       consoleError.mockImplementation(() => undefined);
-      renderAt("/workspace", withRoute(undefined, "workspace", extra));
+      renderAt("/workspace", withRoute(undefined, WORKSPACE_PATH, extra));
 
       const main = within(await screen.findByRole("main"));
       expect(

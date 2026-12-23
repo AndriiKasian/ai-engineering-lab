@@ -2,6 +2,8 @@ import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
+import { createApiClient } from "@/shared/api";
+
 import {
   CurrentUserContext,
   type CurrentUserState,
@@ -15,10 +17,15 @@ import { useSessionIdentity } from "./sessionIdentity";
 function identity(user: CurrentUserState, demo: DemoSessionState): string {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <CurrentUserContext.Provider
-      value={{ state: user, retry: () => undefined }}
+      value={{ state: user, retry: () => undefined, client: createApiClient() }}
     >
       <DemoSessionContext.Provider
-        value={{ state: demo, start: () => undefined, end: () => undefined }}
+        value={{
+          state: demo,
+          start: () => undefined,
+          end: () => undefined,
+          client: null,
+        }}
       >
         {children}
       </DemoSessionContext.Provider>

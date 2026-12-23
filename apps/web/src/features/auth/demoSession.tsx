@@ -8,7 +8,11 @@ import {
   type ReactNode,
 } from "react";
 
-import { createApiClient, createAuthenticatedApiClient } from "@/shared/api";
+import {
+  AccessTokenError,
+  createApiClient,
+  createAuthenticatedApiClient,
+} from "@/shared/api";
 
 import {
   DemoSessionContext,
@@ -141,9 +145,34 @@ export function DemoSessionProvider({ children }: { children: ReactNode }) {
     };
   }, [expiresAt, discard]);
 
+  // One client for the provider's lifetime; it reads the token when a request
+  // is made, and fails without sending anything once the token is discarded.
+  const getToken = useCallback(() => {
+    const token = tokenRef.current;
+    return token === null
+      ? Promise.reject(new AccessTokenError(false))
+      : Promise.resolve(token);
+  }, []);
+  const client = useMemo(
+    () =>
+      // The callback reads the ref only when a request is made, never while
+      // rendering; the rule cannot see that through the factory call.
+      // eslint-disable-next-line react-hooks/refs
+      createAuthenticatedApiClient({
+        authorizationScheme: "Demo",
+        getAccessToken: getToken,
+      }),
+    [getToken],
+  );
+
   const value = useMemo(
-    () => ({ state: visible, start, end }),
-    [visible, start, end],
+    () => ({
+      state: visible,
+      start,
+      end,
+      client: visible.status === "active" ? client : null,
+    }),
+    [visible, start, end, client],
   );
   return (
     <DemoSessionContext.Provider value={value}>

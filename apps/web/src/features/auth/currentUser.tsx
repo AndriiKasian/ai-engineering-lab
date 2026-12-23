@@ -177,7 +177,10 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       ? loaded.state
       : LOADING;
 
-  const value = useMemo(() => ({ state, retry }), [state, retry]);
+  const value = useMemo(
+    () => ({ state, retry, client }),
+    [state, retry, client],
+  );
   return (
     <CurrentUserContext.Provider value={value}>
       {children}

@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 
+import type { ApiClient } from "@/shared/api";
+
 /**
  * The public demo session as the interface sees it (Block 2.5). The token is
  * not part of it: it stays inside `DemoSessionProvider`.
@@ -23,6 +25,13 @@ export interface DemoSessionValue {
   readonly start: () => void;
   /** Discard the session locally (the server-side session is not revoked). */
   readonly end: () => void;
+  /**
+   * An API client that carries the demo session token (`Authorization: Demo`),
+   * or `null` unless the session is `active`. The token itself stays inside the
+   * provider and is read at the moment of each request, so ending the session
+   * stops it at once.
+   */
+  readonly client: ApiClient | null;
 }
 
 export const DemoSessionContext = createContext<DemoSessionValue | null>(null);

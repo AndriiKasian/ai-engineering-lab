@@ -1,6 +1,8 @@
 import type { components } from "@aiel/api-contract";
 import { createContext, useContext } from "react";
 
+import type { ApiClient } from "@/shared/api";
+
 /** The application user, as the API returns it (generated contract type). */
 export type CurrentUser = components["schemas"]["CurrentUserResponse"];
 
@@ -27,6 +29,12 @@ export interface CurrentUserValue {
   readonly state: CurrentUserState;
   /** Load the application user again after a failure. */
   readonly retry: () => void;
+  /**
+   * The API client that carries this session's access token (a fresh token for
+   * every request, never stored). Meant for requests made while `state` is
+   * `ready`; `useAuthorizedClient` returns it only then.
+   */
+  readonly client: ApiClient;
 }
 
 export const CurrentUserContext = createContext<CurrentUserValue | null>(null);

@@ -16,8 +16,18 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-export const currentUserResponse: ApiHandler = () =>
-  jsonResponse({ user_id: SYNTHETIC_USER_ID });
+export const currentUserResponse: ApiHandler = (request) => {
+  // The Workspace (Task 3.9.2) reads its own lists; a test that does not care
+  // about them gets honest empty ones. Everything else stays the user.
+  const { pathname } = new URL(request.url);
+  if (pathname === "/api/v1/conversations") {
+    return jsonResponse({ items: [], next_cursor: null });
+  }
+  if (pathname === "/api/v1/models") {
+    return jsonResponse({ models: [], policies: [] });
+  }
+  return jsonResponse({ user_id: SYNTHETIC_USER_ID });
+};
 
 /** Replace the global fetch; returns the mock, which records the requests. */
 export function stubApi(handler: ApiHandler = currentUserResponse) {

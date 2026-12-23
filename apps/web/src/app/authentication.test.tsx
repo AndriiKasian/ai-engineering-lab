@@ -29,6 +29,7 @@ import {
   setAuth0,
 } from "@/testing/auth0";
 
+import { QueryProvider } from "./QueryProvider";
 import { routes } from "./routes";
 
 vi.mock("@auth0/auth0-react", () => import("@/testing/auth0"));
@@ -47,7 +48,9 @@ function renderAt(path: string) {
     <AuthActionsProvider>
       <CurrentUserProvider>
         <DemoSessionProvider>
-          <RouterProvider router={router} />
+          <QueryProvider>
+            <RouterProvider router={router} />
+          </QueryProvider>
         </DemoSessionProvider>
       </CurrentUserProvider>
     </AuthActionsProvider>,
@@ -439,7 +442,12 @@ describe("application identity", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Workspace" }),
     ).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The identity was requested twice; the Workspace then reads its own data.
+    const identityRequests = fetchMock.mock.calls.filter(
+      ([request]) =>
+        new URL((request as Request).url).pathname === "/api/v1/me",
+    );
+    expect(identityRequests).toHaveLength(2);
   });
 
   it.each([

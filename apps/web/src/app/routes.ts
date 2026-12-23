@@ -1,12 +1,12 @@
 import { redirect, type RouteObject } from "react-router";
 
 import { RequireAuth } from "@/features/auth";
+import { WorkspacePage } from "@/features/workspace";
 
 import { AppShell } from "./AppShell";
 import { NotFoundPage } from "./NotFoundPage";
 import { RootErrorBoundary } from "./RootErrorBoundary";
 import { RouteErrorBoundary } from "./RouteErrorBoundary";
-import { WorkspacePage } from "./WorkspacePage";
 
 // Central route configuration. Production passes it to createBrowserRouter
 // (main.tsx); tests pass the same objects to createMemoryRouter. Further
@@ -39,7 +39,10 @@ export const routes: RouteObject[] = [
           },
           {
             Component: RequireAuth,
-            children: [{ path: "workspace", Component: WorkspacePage }],
+            children: [
+              // The selected conversation is part of the address (Task 3.9.2).
+              { path: "workspace/:conversationId?", Component: WorkspacePage },
+            ],
           },
           { path: "*", Component: NotFoundPage },
         ],

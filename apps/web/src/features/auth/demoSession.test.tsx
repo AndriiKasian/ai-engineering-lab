@@ -11,6 +11,7 @@ import {
   vi,
 } from "vitest";
 
+import { AccessTokenError, type createApiClient } from "@/shared/api";
 import { jsonResponse, stubApi, type ApiHandler } from "@/testing/api";
 import { resetAuth0, setAuth0 } from "@/testing/auth0";
 
@@ -318,5 +319,51 @@ describe("private access takes precedence", () => {
     renderProvider();
 
     expect(state()).toBe("idle");
+  });
+});
+
+describe("the API client of the session (Task 3.9.2)", () => {
+  function ClientProbe({ onClient }: { onClient: (client: unknown) => void }) {
+    const { client } = useDemoSession();
+    onClient(client);
+    return null;
+  }
+
+  it("exists only while the session is active, and carries the Demo token", async () => {
+    const fetchMock = stubApi(demoApi);
+    let seen: ReturnType<typeof createApiClient> | null = null;
+    render(
+      <DemoSessionProvider>
+        <Probe />
+        <ClientProbe
+          onClient={(client) => {
+            seen = client as ReturnType<typeof createApiClient> | null;
+          }}
+        />
+      </DemoSessionProvider>,
+    );
+    expect(seen).toBeNull();
+
+    click("Start");
+    await vi.waitFor(() => {
+      expect(state()).toBe(`active ${EXPIRES_AT}`);
+    });
+    const client = seen as unknown as ReturnType<typeof createApiClient>;
+    expect(client).not.toBeNull();
+    fetchMock.mockClear();
+    await client.GET("/api/v1/auth/demo-sessions/current");
+
+    const [request] = fetchMock.mock.calls[0] as [Request];
+    expect(request.headers.get("Authorization")).toBe(`Demo ${TOKEN}`);
+    expect(document.body.textContent).not.toContain(TOKEN);
+
+    click("End");
+    expect(seen).toBeNull();
+    fetchMock.mockClear();
+    // A request made with the old client after the end sends nothing at all.
+    await expect(
+      client.GET("/api/v1/auth/demo-sessions/current"),
+    ).rejects.toBeInstanceOf(AccessTokenError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

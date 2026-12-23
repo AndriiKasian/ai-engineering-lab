@@ -16,6 +16,11 @@ import { useSessionIdentity } from "@/features/auth";
  * is the authentication feature's own (`useSessionIdentity`); no token is
  * involved. The cache lives in memory only: nothing is persisted.
  *
+ * The provider is keyed by the cache's generation, so the whole tree below it is
+ * mounted anew with each new cache; mounted observers (`useQuery`) therefore never keep
+ * the previous identity's data, and component state below it is not carried
+ * over to another identity either.
+ *
  * Defaults: no automatic retry (every failure is shown as an explicit error
  * state, never retried silently) and no refetch on window focus (a fetch is an
  * explicit act); queries are stale at once, so data is re-read whenever a view
@@ -25,16 +30,28 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const identity = useSessionIdentity();
   const [held, setHeld] = useState(() => ({
     identity,
+    generation: 0,
     client: createQueryClient(),
   }));
   let current = held;
   if (held.identity !== identity) {
     // A new identity gets a new cache during render (React's pattern for state
-    // derived from a changed value), so no frame serves the previous one.
-    current = { identity, client: createQueryClient() };
+    // derived from a changed value), so no frame serves the previous one. The
+    // one exception is arriving from "nobody" (the application starting, or a
+    // sign-in completing): no query that needs an identity runs for nobody, so
+    // the same cache is kept and the application is not remounted (which would
+    // discard the shell's state in the middle of signing in).
+    current =
+      held.identity === NOBODY
+        ? { ...held, identity }
+        : {
+            identity,
+            generation: held.generation + 1,
+            client: createQueryClient(),
+          };
     setHeld(current);
   }
-  const { client } = current;
+  const { client, generation } = current;
 
   useEffect(
     () => () => {
@@ -44,8 +61,17 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     [client],
   );
 
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  // The key remounts everything below when a new cache is made: a query
+  // observer binds to the client it was created with, so a new client alone
+  // would leave mounted observers showing the previous identity's cache.
+  return (
+    <QueryClientProvider key={generation} client={client}>
+      {children}
+    </QueryClientProvider>
+  );
 }
+
+const NOBODY = "none";
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
