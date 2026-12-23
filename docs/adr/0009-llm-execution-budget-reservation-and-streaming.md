@@ -472,7 +472,9 @@ The decisions, guarantees and limitations are recorded in the [Block 3.7 impleme
 
 **Implementation note (Block 3.8, 2026-12-18):** Task 3.8.1 (approved) implemented the persistence of conversations, runs and messages, the combined chat principal, the chat error envelope and the conversation endpoints (C1–C4). Task 3.8.2 (approved) implemented run admission: the request contract and body limit, idempotency with the fingerprint, the owner limits, context assembly and atomic transaction 1 (C5–C7). Task 3.8.3 (accepted) implemented the run route, request-scoped SSE streaming and atomic finalization (C12–C14). Task 3.8.4 (accepted) implemented run status, cancellation, stale-run recovery and the usage projection (C8–C11). Task 3.8.5 recorded the closure verification (C15). See the [Block 3.8 implementation record](#block-38-implementation-record).
 
-- **Endpoints (Proposed):**
+**Status of the details marked "proposed" in this decision (Block 3.10 reconciliation; no decision or semantic is changed):** every detail below was confirmed and implemented: the endpoints, idempotency, the run lifecycle, the event schemas and order, partial output, explicit cancellation with its supervisor polling, own-stream disconnect and the absence of proof of stopped billing in Block 3.8 (the server; records C1–C15 below), and the SSE client, its runtime validation, reconciliation through the run status and the Workspace in Block 3.9 ([Architecture §5.3](../ARCHITECTURE.md#53-state-management-approved)). The heading keeps its original wording so that links to it stay valid.
+
+- **Endpoints (accepted; implemented in Block 3.8):**
 
   | Endpoint | Purpose |
   |---|---|
@@ -497,7 +499,7 @@ The decisions, guarantees and limitations are recorded in the [Block 3.7 impleme
 
   The envelope has `type`, `run_id`, a monotonically increasing `sequence`, a timestamp and `data`. The schemas are published as OpenAPI components and included in the generated contract. Retrieval, citation and tool events are not emitted in LLM-only chat.
 - **Provisional versus persisted output:** deltas are provisional. Only the persisted message is the record.
-- **Partial output (Proposed):** for a cancelled or failed run, partial text received so far is persisted as an assistant message with status `incomplete`. It is shown labelled as stopped or failed, and excluded from future context assembly.
+- **Partial output (accepted; implemented in Block 3.8):** for a cancelled or failed run, partial text received so far is persisted as an assistant message with status `incomplete`. It is shown labelled as stopped or failed, and excluded from future context assembly.
 - **Explicit cancellation:** the cancel endpoint records `cancel_requested_at`.
 - **Polled detection (clarified at the Task 3.9.3 review; no change to the implementation):** the streaming request's supervisor reads the flag on a one-second timer, in its own task, even when the provider is silent. It does not read it on every provider event. One second is the polling period, not a guaranteed end-to-end latency (see below).
 - **Cancel checks are short database operations (accepted refinement):** each check takes a pooled connection, runs one read of the cancel flag outside any explicit transaction, and returns the connection immediately. No connection or transaction is held while the provider executes. Checks run at most once per second per active run, so a cancel is normally seen within about one polling period of being recorded, plus query time, provider-stream shutdown and the committed finalization; no latency is guaranteed. On seeing it, the supervisor stops the work it controls and the run finalizes `cancelled` with the usage observed so far, settled as estimated unless final usage was received.

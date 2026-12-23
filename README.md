@@ -2,7 +2,7 @@
 
 An AI Knowledge & Research Assistant built as an applied AI engineering portfolio project: grounded question answering over private engineering documents with verifiable citations, bounded agentic research, measured evaluations and AI security by design.
 
-> **Status:** Stages 0, 1 and 2 are complete; Stage 3 — LLM Engineering is in progress (Blocks 3.1–3.9 of 10 completed). Stage 1 — Application Foundation delivered:
+> **Status:** Stages 0, 1 and 2 are complete; Stage 3 — LLM Engineering is technically complete (Blocks 3.1–3.10; the M1 acceptance criteria were verified on 2026-12-23, pending Architect acceptance). Stage 1 — Application Foundation delivered:
 > - **backend** (`apps/api`): FastAPI application factory, typed and validated settings, an unauthenticated `GET /health` availability endpoint, the asynchronous database engine and sessions, the Alembic migration foundation (empty baseline revision) and least-privilege runtime and migration roles;
 > - **local PostgreSQL 18 + pgvector stack** (`infra/`);
 > - **frontend** (`apps/web`): React, TypeScript and Vite, React Router, and the accessible application shell with four primary destinations (Workspace functional, the others visibly unavailable) and loading, empty and error states;
