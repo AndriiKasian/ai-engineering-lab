@@ -142,6 +142,15 @@ class CommitReviewedTest(unittest.TestCase):
         self.reviewed_change()
         return self.review(self.export("docs/a.md", "docs/new file.md"), review_id)
 
+    def deletion_review(self, review_id: str = "R1") -> str:
+        """A mixed review: one addition, one modification and one deletion."""
+        self.reviewed_change()
+        (self.root / "docs/old name.md").unlink()
+        return self.review(
+            self.export("docs/a.md", "docs/new file.md", "docs/old name.md"),
+            review_id,
+        )
+
     def run_cli(
         self,
         digest: str,
@@ -442,15 +451,27 @@ class CommitReviewedTest(unittest.TestCase):
         self.assert_blocked(2, digest)
 
     def test_unsupported_changes_are_refused(self) -> None:
-        def deletion() -> bytes:
-            (self.root / "docs/old name.md").unlink()
-            return self.export("docs/old name.md")
+        def file_replaced_by_symlink() -> bytes:
+            (self.root / "docs/a.md").unlink()
+            (self.root / "docs/a.md").symlink_to("tool.sh")
+            return self.export("docs/a.md")
 
         def rename() -> bytes:
             (self.root / "docs/old name.md").rename(self.root / "docs/renamed.md")
             self.git("add", "-A", "docs")
             patch = self.git("diff", "--cached", "-M", "HEAD").encode()
             self.git("reset", "-q")
+            self.assertIn(b"\nrename from docs/old name.md\n", patch)
+            return patch
+
+        def copy() -> bytes:
+            shutil.copy2(self.root / "docs/old name.md", self.root / "docs/copied.md")
+            self.git("add", "-A", "docs")
+            patch = self.git(
+                "diff", "--cached", "-C", "--find-copies-harder", "HEAD"
+            ).encode()
+            self.git("reset", "-q")
+            self.assertIn(b"\ncopy from docs/old name.md\n", patch)
             return patch
 
         def symlink() -> bytes:
@@ -489,8 +510,9 @@ class CommitReviewedTest(unittest.TestCase):
             return self.export(*names)
 
         cases: dict[str, Callable[[], bytes]] = {
-            "deletion": deletion,
+            "regular file replaced by a symlink": file_replaced_by_symlink,
             "rename": rename,
+            "copy": copy,
             "symlink": symlink,
             "binary": binary,
             "not utf-8": not_utf8,
@@ -505,6 +527,165 @@ class CommitReviewedTest(unittest.TestCase):
                 self.reset_fixture()
                 digest = self.review(build())
                 self.assert_blocked(4, digest)
+
+    # --- reviewed deletions --------------------------------------------------------------------
+
+    def test_preview_of_a_mixed_review_with_a_deletion_changes_nothing(self) -> None:
+        digest = self.deletion_review()
+        before = self.snapshot()
+        code, out, err = self.run_cli(digest)
+        self.assertEqual((code, err), (0, ""))
+        for line in (
+            "  A 100644 docs/new file.md",
+            "  M 100644 docs/a.md",
+            "  D 000000 docs/old name.md",
+            "PREVIEW OK: nothing staged or committed",
+        ):
+            self.assertIn(line, out)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.temp_dirs(), [])
+
+    def test_commit_mixed_additions_modifications_and_deletions(self) -> None:
+        digest = self.deletion_review()
+        code, out, err = self.run_cli(digest, commit=True)
+        self.assertEqual((code, err), (0, ""))
+        head = self.git("rev-parse", "HEAD").strip()
+        self.assertIn(f"COMMITTED {head} parent {self.base}", out)
+        changed = self.git(
+            "diff-tree", "-r", "--no-commit-id", "--name-status", "-z", self.base, "HEAD"
+        ).split("\0")[:-1]
+        self.assertEqual(
+            sorted(changed),
+            ["A", "D", "M", "docs/a.md", "docs/new file.md", "docs/old name.md"],
+        )
+        self.assertEqual(
+            self.git("ls-tree", "-r", "--name-only", "HEAD", "--", "docs/old name.md"),
+            "",
+        )
+        self.assertFalse((self.root / "docs/old name.md").exists())
+        # the tree is the base tree with the file removed and the other two applied
+        index = self.root / ".git" / "test-index"
+        env = {**ENV, "GIT_INDEX_FILE": str(index)}
+        for args in (
+            ("read-tree", self.base),
+            ("rm", "-q", "--cached", "--", "docs/old name.md"),
+        ):
+            subprocess.run(["git", *args], cwd=self.root, check=True, env=env)
+        for rel in ("docs/a.md", "docs/new file.md"):
+            subprocess.run(
+                ["git", "add", "--", rel], cwd=self.root, check=True, env=env
+            )
+        expected = subprocess.run(
+            ["git", "write-tree"],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        ).stdout.strip()
+        index.unlink()
+        self.assertEqual(self.git("rev-parse", "HEAD^{tree}").strip(), expected)
+        self.git("diff", "--cached", "--quiet")
+        self.assertEqual(
+            self.git("status", "--porcelain=v1", "-z").split("\0")[:2],
+            [" M unrelated.txt", "?? notes untracked.md"],
+        )
+        self.assertEqual((self.root / "unrelated.txt").read_text(), "u 2\n")
+        self.assertEqual(self.temp_dirs(), [])
+
+    def test_a_move_without_rename_headers_is_two_reviewed_changes(self) -> None:
+        # Documented limitation: without rename metadata this is not a rename to the
+        # tool; the deletion and the addition are each reviewed and committed.
+        (self.root / "docs/old name.md").rename(self.root / "docs/moved.md")
+        patch = self.export("docs/old name.md", "docs/moved.md")
+        self.assertNotIn(b"rename from", patch)
+        digest = self.review(patch)
+        code, out, _ = self.run_cli(digest, commit=True)
+        self.assertEqual(code, 0, out)
+        changed = self.git(
+            "diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-status",
+            "-z", self.base, "HEAD",
+        ).split("\0")[:-1]
+        self.assertEqual(sorted(changed), ["A", "D", "docs/moved.md", "docs/old name.md"])
+
+    def test_a_deleted_executable_file_is_supported(self) -> None:
+        (self.root / "tool.sh").unlink()
+        digest = self.review(self.export("tool.sh"))
+        self.assertIn("  D 000000 tool.sh", self.run_cli(digest)[1])
+        self.assertEqual(self.run_cli(digest, commit=True)[0], 0)
+        self.assertEqual(self.git("ls-tree", "HEAD", "tool.sh"), "")
+
+    def test_a_deleted_path_that_exists_again_blocks_execution(self) -> None:
+        def file() -> None:
+            self.write("docs/old name.md", "back again\n")
+
+        def directory() -> None:
+            (self.root / "docs/old name.md").mkdir()
+
+        def directory_with_content() -> None:
+            (self.root / "docs/old name.md").mkdir()
+            self.write("docs/old name.md/inner.txt", "x\n")
+
+        def symlink() -> None:
+            (self.root / "docs/old name.md").symlink_to("a.md")
+
+        def dangling_symlink() -> None:
+            (self.root / "docs/old name.md").symlink_to("does-not-exist")
+
+        cases = {
+            "file": file,
+            "directory": directory,
+            "directory with content": directory_with_content,
+            "symlink": symlink,
+            "dangling symlink": dangling_symlink,
+        }
+        for label, restore_path in cases.items():
+            with self.subTest(label):
+                self.reset_fixture()
+                digest = self.deletion_review()
+                restore_path()
+                # the preview refuses, and so does --commit, both without a trace
+                before = self.snapshot()
+                code, out, _ = self.run_cli(digest)
+                self.assertEqual(code, 3, out)
+                self.assertNotIn("PREVIEW OK", out)
+                self.assertEqual(self.snapshot(), before)
+                self.assert_blocked(3, digest)
+                self.git("diff", "--cached", "--quiet")
+                self.assertEqual(self.temp_dirs(), [])
+
+    def test_the_deleted_file_must_be_the_reviewed_regular_file(self) -> None:
+        # deleting a tracked symlink, or a file whose mode is not regular, is refused
+        (self.root / "link").symlink_to("docs/a.md")
+        self.git("add", "link")
+        self.git("commit", "-qm", "add a symlink")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        (self.root / "link").unlink()
+        digest = self.review(self.export("link"))
+        self.assert_blocked(4, digest)
+
+    def test_a_tampered_review_with_a_deletion_is_refused(self) -> None:
+        digest = self.deletion_review()
+        patch = (self.root / ".local/reviews/R1.diff").read_bytes()
+        (self.root / ".local/reviews/R1.diff").write_bytes(patch + b"\n")
+        self.assert_blocked(3, digest)
+
+    def test_editing_a_file_beside_the_deletion_still_blocks(self) -> None:
+        digest = self.deletion_review()
+        self.write("docs/a.md", "alpha 3\nbeta\n")
+        self.assert_blocked(3, digest)
+
+    def test_failed_commit_of_a_deletion_restores_the_index(self) -> None:
+        digest = self.deletion_review()
+        self.install_hook("pre-commit", "echo hook-says-no >&2\nexit 1")
+        before = self.snapshot(exact_index=False)
+        code, out, _ = self.run_cli(digest, commit=True)
+        self.assertEqual(code, 6)
+        self.assertIn("index restored", out)
+        self.assertEqual(self.snapshot(exact_index=False), before)
+        self.git("diff", "--cached", "--quiet")
+        self.assertFalse((self.root / "docs/old name.md").exists())
+        self.assertEqual(self.temp_dirs(), [])
 
     # --- failure and recovery ------------------------------------------------------------------
 

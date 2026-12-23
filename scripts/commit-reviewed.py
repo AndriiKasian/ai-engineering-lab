@@ -12,7 +12,7 @@ SHA-256 must be supplied separately and match its bytes. The expected result is
 built from HEAD and the review in a disposable index; every reviewed path must
 equal that result in the working tree (bytes and executable bit), so extra edits
 inside or outside the reviewed hunks block the run. Only text additions and
-modifications of regular files are supported. Then exactly the reviewed paths are
+modifications of regular files, and deletions of regular files, are supported. Then exactly the reviewed paths are
 staged, the staged tree is compared with the expected tree, `git commit` runs
 with the repository's own hooks and signing configuration, and the new commit's
 parent, tree and index are checked. Unrelated tracked and untracked changes are
@@ -21,14 +21,17 @@ fingerprinted before and after and are never touched.
 Refused: wrong HEAD or digest, detached HEAD, an ongoing merge, rebase,
 cherry-pick, revert or bisect, staged changes or index entries marked
 skip-worktree or assume-unchanged, core.fileMode=false, sparse checkout, split
-index, deletions, renames, type changes, symlinks, submodules, binary or
+index, renames and copies written as such in the review (rename or copy
+headers), type changes, symlinks, submodules, binary or
 non-UTF-8 files, new paths ignored by Git, filter, ident or encoding attributes, and CLAUDE.md,
 docs/benchmarks, .git, .local and secret-bearing paths. If the commit fails
 (hook, signing, identity) and nothing else touched the index, the script
 restores its own staging; otherwise it leaves the index as found and says so. It
 never retries and never reverts a commit that may have completed (exit 7).
 
-Limits: another process that changes the repository between the final check and
+Limits: a move written as an independent deletion and addition (no rename
+header) is not detected as a rename; it is checked and committed as those two
+reviewed changes. Another process that changes the repository between the final check and
 the commit is detected only afterwards; a commit hook can still change what is
 committed, which is reported, not undone; the object database gains
 unreachable blobs and trees from verification.
@@ -286,9 +289,14 @@ def parse_changes(raw: bytes, scope: Any) -> list[Change]:
             scope.check_allowed_syntax(path)
         except scope.ScopeError:
             raise Stop(UNSUPPORTED, f"unsafe or protected path: {path!r}") from None
-        if status not in ("A", "M"):
+        if status not in ("A", "M", "D"):
             raise Stop(UNSUPPORTED, f"unsupported change {status}: {path}")
-        if new_mode not in _REGULAR or old_mode not in (*_REGULAR, "000000"):
+        if status == "D":
+            # A deletion removes a regular file: it had a regular mode, has none now.
+            supported = old_mode in _REGULAR and new_mode == "000000"
+        else:
+            supported = new_mode in _REGULAR and old_mode in (*_REGULAR, "000000")
+        if not supported:
             raise Stop(
                 UNSUPPORTED, f"not a regular file ({old_mode} -> {new_mode}): {path}"
             )
@@ -319,6 +327,14 @@ def expected_result(review: bytes, scope: Any) -> tuple[str, list[Change]]:
             index=index,
         )
         tree = git("write-tree", index=index).decode().strip()
+    # The comparison above uses --no-renames, so an explicit rename or copy in the
+    # review would look like a deletion plus an addition. Explicit rename and copy
+    # headers are refused here (git apply --summary reads, never applies). A move
+    # written as an independent deletion and addition has no such header and is
+    # not detected: it is reviewed and committed as those two changes.
+    summary = git("apply", "--summary", "-", data=review).decode(errors="replace")
+    if any(line.startswith((" rename ", " copy ")) for line in summary.splitlines()):
+        raise Stop(UNSUPPORTED, "renames and copies are not supported")
     changes = parse_changes(raw, scope)
     for change in changes:
         if change.status == "A":
@@ -331,6 +347,8 @@ def expected_result(review: bytes, scope: Any) -> tuple[str, list[Change]]:
             if ignored == 0:
                 raise Stop(UNSUPPORTED, f"new path is ignored by Git: {change.path}")
     for change in changes:
+        if change.status == "D":
+            continue  # nothing to read: the path is removed
         blob = git("cat-file", "blob", change.oid)
         if len(blob) > MAX_BLOB or b"\0" in blob:
             raise Stop(UNSUPPORTED, f"binary or oversized file: {change.path}")
@@ -395,6 +413,17 @@ def check_worktree(changes: Sequence[Change]) -> None:
     for change in changes:
         no_symlink_parents(change.path)
         full = ROOT / change.path
+        if change.status == "D":
+            # lstat never follows a link, so a file, a directory, a symlink and a
+            # dangling symlink at the deleted path are all found and refused.
+            try:
+                full.lstat()
+            except FileNotFoundError:
+                continue
+            raise Stop(
+                BLOCKED,
+                f"reviewed deletion but the path exists in the working tree: {change.path}",
+            )
         try:
             fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except OSError:
