@@ -38,7 +38,7 @@
 - Non-null assertions must not be used on API or stream data.
 - Generated TypeScript types and the typed HTTP client provide **compile-time** safety only; they do not validate HTTP response payloads at runtime.
 - Runtime validation is required at untrusted boundaries where security, correctness or contract risk justifies it — for example SSE event payloads, URL parameters, `localStorage` and data rendered or acted on with security impact. Ordinary API responses are not re-validated at runtime without such a reason.
-- SSE runtime validation: the server-side event contract and protocol guarantees are defined in Block 3.8; frontend runtime validation of SSE payloads is implemented in Block 3.9, where the mechanism is chosen ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)).
+- SSE runtime validation: the server-side event contract and protocol guarantees are defined in Block 3.8; frontend runtime validation of SSE payloads is implemented in Task 3.9.3 (pending review) with explicit guards over the generated types and no validation dependency: the contract's objects are closed, so unknown properties, a wrong event name, a foreign run, a sequence gap and a start other than `run.started` with sequence 1 are rejected ([Architecture §13](ARCHITECTURE.md#13-deferred-decisions)).
 
 ### 2.2 Architecture and imports
 
@@ -68,6 +68,7 @@ Follow [Architecture §5.3](ARCHITECTURE.md#53-state-management-approved):
 - Provisional content must be visibly distinct from validated final content and must never be presented as verified.
 - The cancel action must call the explicit cancellation API. Closing the run's own stream is a disconnect, not the cancel action. In Stage 3 request-task execution a disconnect does end the run server-side as `cancelled (client_disconnected)`, unless a terminal state is already committed ([ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D14). Neither proves that provider work or billing stopped ([Architecture §6.4](ARCHITECTURE.md#64-streaming-lifecycle-cancellation-and-errors)).
 - Stream events are applied at most once per `sequence`; duplicates and stale events are ignored.
+- Streaming code is tested with controlled `ReadableStream`s fed by hand, so that text can be observed before the stream ends. A buffered mock response (for example a Playwright route) exercises the parser and the interface in a real browser but does not show network streaming, and is reported as such.
 
 ### 2.5 Rendering untrusted content
 

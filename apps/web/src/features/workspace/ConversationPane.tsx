@@ -6,9 +6,10 @@ import type { ApiClient } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
 
 import { Composer } from "./Composer";
-import { MessageItem } from "./MessageItem";
+import { MessageItem, PendingExchange } from "./MessageItem";
 import { ApiRequestError, conversationQuery, historyOf } from "./queries";
 import type { Choice } from "./selection";
+import { useChatRun } from "./useChatRun";
 
 /**
  * One conversation: its stored history in its own scrolling area, and the
@@ -28,13 +29,40 @@ export function ConversationPane({
     () => (query.data ? historyOf(query.data.pages) : null),
     [query.data],
   );
+  const run = useChatRun(client, conversationId);
+  const { state } = run;
+  const { recover } = run;
+
+  // A run that the saved conversation shows as active (after a reload, or when
+  // the conversation is opened) is followed through its status, not replayed.
+  const activeRunId = useMemo(() => {
+    if (history === null) return null;
+    for (const summary of history.runs.values()) {
+      if (summary.status === "admitted" || summary.status === "streaming") {
+        return summary.id;
+      }
+    }
+    return null;
+  }, [history]);
+  useEffect(() => {
+    if (activeRunId !== null) recover(activeRunId);
+  }, [activeRunId, recover]);
+
   const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
   const newest = history?.messages.at(-1)?.id;
   // Open at the newest message; loading older ones does not move the view.
   useEffect(() => {
     const element = scroller.current;
     if (element !== null) element.scrollTop = element.scrollHeight;
   }, [newest]);
+  // While an answer arrives, stay at its end unless the reader scrolled away.
+  useEffect(() => {
+    const element = scroller.current;
+    if (element !== null && following.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [state.text, state.phase, state.message, state.settled]);
 
   if (query.isPending) {
     return (
@@ -91,7 +119,16 @@ export function ConversationPane({
 
   return (
     <>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          following.current =
+            element.scrollHeight - element.scrollTop - element.clientHeight <
+            80;
+        }}
+      >
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 py-6">
           {query.hasNextPage ? (
             <Button
@@ -112,7 +149,7 @@ export function ConversationPane({
               Older messages could not be loaded.
             </p>
           ) : null}
-          {history.messages.length === 0 ? (
+          {history.messages.length === 0 && state.phase === "idle" ? (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <MessageSquareDashed
                 aria-hidden="true"
@@ -122,7 +159,7 @@ export function ConversationPane({
                 This conversation has no messages yet
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Messages will appear here once they can be sent.
+                Write a message below to start.
               </p>
             </div>
           ) : (
@@ -134,13 +171,23 @@ export function ConversationPane({
                   run={history.runs.get(message.run_id)}
                 />
               ))}
+              <PendingExchange
+                state={state}
+                savedUser={savedFor(history.messages, state.runId, "user")}
+                savedAnswer={savedFor(
+                  history.messages,
+                  state.runId,
+                  "assistant",
+                )}
+                onRefresh={run.refresh}
+              />
             </ol>
           )}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-2 pb-4">
         <div className="mx-auto w-full max-w-3xl">
-          <Composer client={client} choice={choice} />
+          <Composer client={client} choice={choice} run={run} />
         </div>
       </div>
     </>
@@ -152,5 +199,17 @@ function Centered({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
       {children}
     </div>
+  );
+}
+
+/** Whether the saved history already holds this run's message of that role. */
+function savedFor(
+  messages: readonly { run_id: string; role: string }[],
+  runId: string | null,
+  role: "user" | "assistant",
+): boolean {
+  return (
+    runId !== null &&
+    messages.some((m) => m.run_id === runId && m.role === role)
   );
 }

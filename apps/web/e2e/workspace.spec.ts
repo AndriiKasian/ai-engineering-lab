@@ -69,7 +69,19 @@ function history() {
   };
 }
 
-async function openWorkspace(page: Page) {
+interface Opened {
+  /** Replace what the conversation read answers (as after a run is saved). */
+  setDetail: (detail: unknown) => void;
+  /** Requests that reached the (test-owned) cancel endpoint. */
+  cancelRequests: () => number;
+}
+
+async function openWorkspace(
+  page: Page,
+  options: { detail?: unknown; messages?: boolean } = {},
+): Promise<Opened> {
+  let detail: unknown = options.detail ?? history();
+  let cancels = 0;
   await page.route("**/api/v1/auth/demo-sessions", (route) =>
     route.fulfill({
       status: 201,
@@ -91,14 +103,159 @@ async function openWorkspace(page: Page) {
     }),
   );
   await page.route(`**/api/v1/conversations/${CONVERSATION}?*`, (route) =>
-    route.fulfill({ json: history() }),
+    route.fulfill({ json: detail }),
   );
+  await page.route("**/api/v1/chat/runs/*/cancel", (route) => {
+    cancels++;
+    return route.fulfill({
+      status: 202,
+      json: { run_id: RUN_ID, status: "streaming", cancel_requested: true },
+    });
+  });
   await page.goto(`/workspace/${CONVERSATION}`);
   await page.getByRole("button", { name: "Explore the demo" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Workspace" }),
   ).toBeVisible();
-  await expect(page.getByRole("list", { name: "Messages" })).toBeVisible();
+  if (options.messages ?? true) {
+    await expect(page.getByRole("list", { name: "Messages" })).toBeVisible();
+  }
+  return {
+    setDetail: (next) => {
+      detail = next;
+    },
+    cancelRequests: () => cancels,
+  };
+}
+
+const RUN_ID = "44444444-4444-4444-8444-444444444444";
+const WHEN = "2026-12-23T10:00:00Z";
+
+/** The conversation as the API saves it after a run. */
+function saved(user: string, answer: string, answerStatus = "complete") {
+  return {
+    conversation: { id: CONVERSATION, created_at: WHEN },
+    messages: [
+      {
+        id: "66666666-6666-4666-8666-666666666666",
+        run_id: RUN_ID,
+        role: "user",
+        status: "complete",
+        position: 1,
+        content: user,
+        created_at: WHEN,
+      },
+      {
+        id: "55555555-5555-4555-8555-555555555555",
+        run_id: RUN_ID,
+        role: "assistant",
+        status: answerStatus,
+        position: 2,
+        content: answer,
+        created_at: WHEN,
+      },
+    ],
+    runs: [
+      {
+        id: RUN_ID,
+        status: answerStatus === "complete" ? "completed" : "cancelled",
+        terminal_code: answerStatus === "complete" ? null : "cancel_requested",
+        selection_mode: "manual",
+        requested_model_key: "openai:gpt-6-luna",
+        requested_policy: null,
+        model_key: "openai:gpt-6-luna",
+        routing_reason: "manual_selection",
+        admitted_at: WHEN,
+        finished_at: WHEN,
+      },
+    ],
+    next_before: null,
+  };
+}
+
+/**
+ * Replace the run response with a stream the test feeds by hand, in the page.
+ * Everything else still goes through the page's routes. The response body is a
+ * real `ReadableStream` read by the application's real parser in Chromium, so
+ * text can be seen before the stream ends; it is not a network stream (a
+ * Playwright route cannot stream), so it says nothing about proxies or
+ * buffering between the browser and the API.
+ */
+async function installRunFeed(page: Page) {
+  await page.addInitScript(() => {
+    interface Feed {
+      push: (text: string) => void;
+      close: () => void;
+      requests: number;
+    }
+    const feed: Feed = {
+      push: () => undefined,
+      close: () => undefined,
+      requests: 0,
+    };
+    Object.defineProperty(window, "__runFeed", { value: feed });
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      if (
+        request.method === "POST" &&
+        new URL(request.url).pathname.endsWith("/runs")
+      ) {
+        feed.requests++;
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            feed.push = (text) => {
+              controller.enqueue(encoder.encode(text));
+            };
+            feed.close = () => {
+              controller.close();
+            };
+            request.signal.addEventListener("abort", () => {
+              controller.error(new DOMException("aborted", "AbortError"));
+            });
+          },
+        });
+        return Promise.resolve(
+          new Response(stream, {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+        );
+      }
+      return original(input, init);
+    };
+  });
+}
+
+/** One SSE frame of the run's stream, as the server writes it. */
+function frame(sequence: number, type: string, data: unknown): string {
+  return `event: ${type}\ndata: ${JSON.stringify({
+    run_id: RUN_ID,
+    sequence,
+    timestamp: WHEN,
+    type,
+    data,
+  })}\n\n`;
+}
+
+const STARTED = frame(1, "run.started", {
+  model_key: "openai:gpt-6-luna",
+  decision: {
+    mode: "manual",
+    requested_model_key: "openai:gpt-6-luna",
+    policy: null,
+    reason: "manual_selection",
+  },
+});
+
+function push(page: Page, text: string) {
+  return page.evaluate((chunk) => {
+    (
+      window as unknown as { __runFeed: { push: (t: string) => void } }
+    ).__runFeed.push(chunk);
+  }, text);
 }
 
 const sizes = [
@@ -220,4 +377,124 @@ test("narrow: the conversations drawer opens from the header and selects a conve
   await drawer.getByRole("link").click();
   await expect(drawer).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/workspace/${CONVERSATION}$`));
+});
+
+for (const size of sizes) {
+  test(`${size.name}: a message streams in before the stream ends, then the saved answer replaces it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await installRunFeed(page);
+    const opened = await openWorkspace(page, {
+      detail: { ...saved("", ""), messages: [], runs: [] },
+      messages: false,
+    });
+
+    await page.getByRole("textbox", { name: "Message" }).fill("Say hello");
+    await page.getByRole("button", { name: "Send" }).click();
+    const list = page.getByRole("list", { name: "Messages" });
+    await expect(list.getByText("Say hello")).toBeVisible();
+
+    await push(page, STARTED);
+    await expect(page.getByText("Generating…")).toBeVisible();
+    await expect(
+      page.getByRole("article", { name: "Assistant, in progress" }),
+    ).toContainText("GPT-6 Luna");
+
+    // text is on screen while the stream is still open
+    await push(page, frame(2, "message.delta", { text: "Hel" }));
+    await expect(page.getByText("Hel", { exact: true })).toBeVisible();
+    await push(
+      page,
+      frame(3, "message.delta", { text: "lo " + "word ".repeat(80) }),
+    );
+    await expect(page.getByText(/^Hello word/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop" })).toBeEnabled();
+
+    // the narrow layout holds while text arrives
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const composer = await page
+      .getByRole("form", { name: "Message composer" })
+      .boundingBox();
+    expect((composer?.y ?? 0) + (composer?.height ?? 0)).toBeLessThanOrEqual(
+      size.height + 1,
+    );
+
+    opened.setDetail(saved("Say hello", "Hello, saved."));
+    await push(
+      page,
+      frame(4, "run.completed", {
+        message: {
+          id: "55555555-5555-4555-8555-555555555555",
+          role: "assistant",
+          status: "complete",
+          position: 2,
+          content: "Hello, saved.",
+          created_at: WHEN,
+        },
+        usage: null,
+      }),
+    );
+
+    await expect(page.getByText("Hello, saved.")).toHaveCount(1);
+    await expect(list.getByText("Say hello")).toHaveCount(1);
+    await expect(page.locator("[data-provisional]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __runFeed: { requests: number } }).__runFeed
+            .requests,
+      ),
+    ).toBe(1);
+  });
+}
+
+test("a stop request is sent once and the stream decides the end", async ({
+  page,
+}) => {
+  await installRunFeed(page);
+  const opened = await openWorkspace(page, {
+    detail: { ...saved("", ""), messages: [], runs: [] },
+    messages: false,
+  });
+  await page
+    .getByRole("textbox", { name: "Message" })
+    .fill("Long answer please");
+  await page.getByRole("button", { name: "Send" }).click();
+  await push(page, STARTED);
+  await push(page, frame(2, "message.delta", { text: "Part" }));
+  await expect(page.getByText("Part", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText(/Stopping…/).first()).toBeVisible();
+  expect(opened.cancelRequests()).toBe(1);
+
+  opened.setDetail(saved("Long answer please", "Partial", "incomplete"));
+  await push(
+    page,
+    frame(3, "run.cancelled", {
+      code: "cancel_requested",
+      message: {
+        id: "55555555-5555-4555-8555-555555555555",
+        role: "assistant",
+        status: "incomplete",
+        position: 2,
+        content: "Partial",
+        created_at: WHEN,
+      },
+    }),
+  );
+
+  await expect(page.getByText("Partial", { exact: true })).toBeVisible();
+  await expect(page.getByRole("note")).toContainText(
+    "Incomplete answer: stopped",
+  );
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  expect(opened.cancelRequests()).toBe(1);
 });

@@ -130,6 +130,9 @@ interface Setup {
   create?: Handler;
   detail?: Handler;
   models?: Handler;
+  run?: Handler;
+  status?: Handler;
+  cancel?: Handler;
 }
 
 const requests: Request[] = [];
@@ -149,6 +152,15 @@ function setup(handlers: Setup = {}) {
     }
     if (key === "GET /api/v1/models") {
       return (handlers.models ?? (() => jsonResponse(CATALOG)))(request);
+    }
+    if (request.method === "POST" && pathname.endsWith("/runs")) {
+      return (handlers.run ?? fallback)(request);
+    }
+    if (request.method === "POST" && pathname.endsWith("/cancel")) {
+      return (handlers.cancel ?? fallback)(request);
+    }
+    if (key.startsWith("GET /api/v1/chat/runs/")) {
+      return (handlers.status ?? fallback)(request);
     }
     if (key.startsWith("GET /api/v1/conversations/")) {
       return (handlers.detail ?? fallback)(request);
@@ -773,7 +785,8 @@ describe("model and routing selection", () => {
 });
 
 describe("composer", () => {
-  it("does not pretend to send: the controls are disabled and say why, briefly", async () => {
+  it("keeps sending disabled until there is a message and a usable model, and sends nothing meanwhile", async () => {
+    const user = userEvent.setup();
     setup({
       list: () => jsonResponse({ items: [conversation(A)], next_cursor: null }),
       detail: () => jsonResponse(detail([])),
@@ -781,17 +794,16 @@ describe("composer", () => {
     renderAt(`/workspace/${A}`);
 
     const form = await screen.findByRole("form", { name: "Message composer" });
-    expect(
-      within(form).getByRole("textbox", { name: "Message" }),
-    ).toHaveProperty("disabled", true);
+    const box = within(form).getByRole("textbox", { name: "Message" });
     const send = within(form).getByRole("button", { name: "Send" });
-    expect(send).toHaveProperty("disabled", true);
-    expect(send.getAttribute("aria-describedby")).toBe("send-unavailable");
-    expect(document.getElementById("send-unavailable")?.textContent).toContain(
-      "Sending isn't available yet",
-    );
+    expect(box).toHaveProperty("disabled", false);
+    expect(send).toHaveProperty("disabled", true); // nothing written yet
+    await user.type(box, "   ");
+    expect(send).toHaveProperty("disabled", true); // only whitespace
+    await user.type(box, "Hello");
+    expect(send).toHaveProperty("disabled", false);
     // No implementation talk in the interface.
-    expect(form.textContent).not.toMatch(/task|streaming|3\.9/i);
+    expect(form.textContent).not.toMatch(/task|3\.9|not available yet/i);
     expect(
       requests.some((r) => r.method === "POST" && r.url.includes("/runs")),
     ).toBe(false);
@@ -813,6 +825,931 @@ describe("composer", () => {
     );
 
     expect(within(form).getByText("Using Cost optimized")).toBeDefined();
+  });
+});
+
+// --- sending a message (Task 3.9.3) ------------------------------------------------------
+
+const RUN_ID = "44444444-4444-4444-8444-444444444444";
+const ANSWER_ID = "55555555-5555-4555-8555-555555555555";
+const USER_ID = "66666666-6666-4666-8666-666666666666";
+const WHEN = "2026-12-23T10:00:00Z";
+const encoder = new TextEncoder();
+
+/** A hand-fed event stream: the body of the run response. */
+class Feed {
+  readonly response: Response;
+  #controller!: ReadableStreamDefaultController<Uint8Array>;
+  #sequence = 0;
+
+  constructor() {
+    this.response = new Response(
+      new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          this.#controller = controller;
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    );
+  }
+
+  bind(signal: AbortSignal): void {
+    signal.addEventListener("abort", () => {
+      try {
+        this.#controller.error(new DOMException("aborted", "AbortError"));
+      } catch {
+        // already closed
+      }
+    });
+  }
+
+  event(type: string, data: unknown): void {
+    const body = {
+      run_id: RUN_ID,
+      sequence: ++this.#sequence,
+      timestamp: WHEN,
+      type,
+      data,
+    };
+    this.#controller.enqueue(
+      encoder.encode(`event: ${type}\ndata: ${JSON.stringify(body)}\n\n`),
+    );
+  }
+
+  started(model = "openai:gpt-6-luna"): void {
+    this.event("run.started", {
+      model_key: model,
+      decision: {
+        mode: "manual",
+        requested_model_key: model,
+        policy: null,
+        reason: "manual_selection",
+      },
+    });
+  }
+
+  delta(text: string): void {
+    this.event("message.delta", { text });
+  }
+
+  finalMessage(
+    content: string,
+    status: "complete" | "incomplete" = "complete",
+  ) {
+    return {
+      id: ANSWER_ID,
+      role: "assistant",
+      status,
+      position: 2,
+      content,
+      created_at: WHEN,
+    };
+  }
+
+  completed(content: string): void {
+    this.event("run.completed", {
+      message: this.finalMessage(content),
+      usage: null,
+    });
+  }
+
+  cancelled(content: string | null): void {
+    this.event("run.cancelled", {
+      code: "cancel_requested",
+      message:
+        content === null ? null : this.finalMessage(content, "incomplete"),
+    });
+  }
+
+  failed(content: string | null, code = "provider_error"): void {
+    this.event("run.failed", {
+      code,
+      message:
+        content === null ? null : this.finalMessage(content, "incomplete"),
+    });
+  }
+
+  end(): void {
+    this.#controller.close();
+  }
+}
+
+const viaFeed =
+  (feed: Feed): Handler =>
+  (request) => {
+    feed.bind(request.signal);
+    return feed.response;
+  };
+
+/** The saved run a conversation read returns after the run ended. */
+const savedRun = (overrides: Record<string, unknown> = {}) =>
+  run({
+    id: RUN_ID,
+    model_key: "openai:gpt-6-luna",
+    requested_model_key: "openai:gpt-6-luna",
+    ...overrides,
+  });
+
+const saved = (
+  user: string,
+  answer: string | null,
+  overrides = {},
+  answerStatus: "complete" | "incomplete" = "complete",
+) =>
+  detail(
+    [
+      message(USER_ID, 1, "user", user, { run_id: RUN_ID }),
+      ...(answer === null
+        ? []
+        : [
+            message(ANSWER_ID, 2, "assistant", answer, {
+              run_id: RUN_ID,
+              status: answerStatus,
+            }),
+          ]),
+    ],
+    [savedRun(overrides)],
+  );
+
+const posts = (suffix: string) =>
+  requests.filter(
+    (r) => r.method === "POST" && new URL(r.url).pathname.endsWith(suffix),
+  );
+
+async function bodyOf(request: Request | undefined): Promise<unknown> {
+  if (request === undefined) throw new Error("no request");
+  return (await request.clone().json()) as unknown;
+}
+
+async function open(handlers: Setup) {
+  const user = userEvent.setup();
+  setup({
+    list: () =>
+      jsonResponse({
+        items: [conversation(A), conversation(B)],
+        next_cursor: null,
+      }),
+    detail: () => jsonResponse(detail([], [])),
+    ...handlers,
+  });
+  renderAt(`/workspace/${A}`);
+  const form = await screen.findByRole("form", { name: "Message composer" });
+  // wait for the catalog: a model is chosen once it has loaded
+  await waitFor(() => {
+    expect(form.textContent).toMatch(/Using |No model available/);
+  });
+  return {
+    user,
+    form,
+    box: within(form).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message",
+    }),
+    messages: () => screen.getByRole("list", { name: "Messages" }),
+    provisional: () => document.querySelector("[data-provisional]"),
+  };
+}
+
+describe("sending a message", () => {
+  it("streams the answer into the conversation and replaces it with the saved one", async () => {
+    const feed = new Feed();
+    let finished = false;
+    const view = await open({
+      run: viaFeed(feed),
+      detail: () =>
+        jsonResponse(
+          finished ? saved("Hi there", "Hello, friend.") : detail([], []),
+        ),
+    });
+
+    await view.user.type(view.box, "Hi there");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    // your message is shown at once, as sending
+    const list = view.messages();
+    expect(within(list).getByText("Hi there")).toBeDefined();
+    expect(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    ).toHaveProperty(
+      "disabled",
+      true, // no run to stop yet
+    );
+    expect(await within(list).findByText("Connecting…")).toBeDefined();
+
+    feed.started();
+    expect(await within(list).findByText("Generating…")).toBeDefined();
+    // the model that actually runs, by its name
+    expect(
+      within(list).getByRole("article", { name: "Assistant, in progress" })
+        .textContent,
+    ).toContain("GPT-6 Luna");
+    // the draft left the box once the server took the message
+    await waitFor(() => {
+      expect(view.box.value).toBe("");
+    });
+
+    feed.delta("Hel");
+    feed.delta("lo, ");
+    expect(await within(list).findByText("Hello,")).toBeDefined();
+    // not finished: the text is there before the stream ends
+    expect(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    ).toHaveProperty("disabled", false);
+
+    finished = true;
+    feed.completed("Hello, friend.");
+
+    await waitFor(() => {
+      expect(list.querySelector("[data-provisional]")).toBeNull();
+    });
+    // the saved answer, once, and your message, once
+    expect(within(list).getAllByText("Hello, friend.")).toHaveLength(1);
+    expect(within(list).getAllByText("Hi there")).toHaveLength(1);
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toBeDefined();
+    expect(posts("/runs")).toHaveLength(1);
+  });
+
+  it("sends the message, a fresh request ID and the chosen model, nothing else", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+
+    await view.user.type(view.box, "  Hello  ");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    await waitFor(() => {
+      expect(posts("/runs")).toHaveLength(1);
+    });
+    const request = posts("/runs")[0];
+    expect(new URL(request?.url ?? "http://x").pathname).toBe(
+      `/api/v1/conversations/${A}/runs`,
+    );
+    const body = (await bodyOf(request)) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual([
+      "client_request_id",
+      "message",
+      "selection",
+    ]);
+    expect(body.message).toBe("Hello");
+    expect(body.client_request_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.selection).toEqual({
+      mode: "manual",
+      model_key: "openai:gpt-6-luna",
+    });
+  });
+
+  it("sends the chosen automatic policy under its identifier", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+    const listbox = await openPicker(view.user);
+    await view.user.click(
+      within(listbox).getByRole("option", { name: /Balanced/ }),
+    );
+
+    await view.user.type(view.box, "Route me");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    await waitFor(() => {
+      expect(posts("/runs")).toHaveLength(1);
+    });
+    expect(
+      ((await bodyOf(posts("/runs")[0])) as { selection: unknown }).selection,
+    ).toEqual({
+      mode: "automatic",
+      policy: "rule.balanced",
+    });
+  });
+
+  it("sends once however the submission is repeated", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+    await view.user.type(view.box, "Only once");
+    const send = within(view.form).getByRole("button", { name: "Send" });
+
+    // the same instant: two clicks and two Enter presses, no re-render between them
+    send.click();
+    send.click();
+    view.box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    await view.user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(posts("/runs")).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(posts("/runs")).toHaveLength(1);
+  });
+
+  it("sends with Enter, keeps a new line for Shift+Enter, and ignores composition", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+    await view.user.type(view.box, "line one{Shift>}{Enter}{/Shift}line two");
+    expect(view.box.value).toBe("line one\nline two");
+    expect(posts("/runs")).toHaveLength(0);
+
+    await view.user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(posts("/runs")).toHaveLength(1);
+    });
+    expect(
+      ((await bodyOf(posts("/runs")[0])) as { message: string }).message,
+    ).toBe("line one\nline two");
+  });
+
+  it("cannot send to an unavailable model, or without a message", async () => {
+    const view = await open({
+      models: () =>
+        jsonResponse({
+          ...CATALOG,
+          models: CATALOG.models.map((m) => ({
+            ...m,
+            available: false,
+            unavailable_reason: "model_not_enabled",
+          })),
+        }),
+    });
+    await view.user.type(view.box, "Hello");
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toHaveProperty("disabled", true);
+    await view.user.keyboard("{Enter}");
+    expect(posts("/runs")).toHaveLength(0);
+  });
+
+  it("shows markup in an answer as text", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta('<img src=x onerror="alert(1)"> **not bold**');
+
+    const list = view.messages();
+    expect(
+      await within(list).findByText(
+        /<img src=x onerror="alert\(1\)"> \*\*not bold\*\*/,
+      ),
+    ).toBeDefined();
+    expect(list.querySelector("img")).toBeNull();
+    expect(list.querySelector("strong")).toBeNull();
+  });
+});
+
+describe("a submission that is refused or unconfirmed", () => {
+  it("keeps the draft and says why when the API refuses", async () => {
+    const view = await open({
+      run: () =>
+        new Response(
+          JSON.stringify({
+            error: { code: "quota_exceeded", message: "x", retry_after: 30 },
+          }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "Retry-After": "30",
+            },
+          },
+        ),
+    });
+    await view.user.type(view.box, "Keep me");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    const alert = await within(view.form).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "You have reached the limit for messages",
+    );
+    expect(alert.textContent).toContain("30 seconds");
+    expect(view.box.value).toBe("Keep me");
+    expect(view.provisional()).toBeNull();
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toHaveProperty("disabled", false);
+  });
+
+  it("shows the reason for a refused model, in words", async () => {
+    const view = await open({
+      run: () =>
+        new Response(
+          JSON.stringify({
+            error: { code: "provider_not_configured", message: "x" },
+          }),
+          {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    const alert = await within(view.form).findByRole("alert");
+    expect(alert.textContent).toMatch(
+      /selected model can't be used.*temporarily unavailable/i,
+    );
+    expect(alert.textContent).not.toContain("provider_not_configured");
+  });
+
+  it("says the outcome is unknown after a network failure, reads the conversation and does not resend", async () => {
+    let reads = 0;
+    const view = await open({
+      run: () => {
+        throw new TypeError("network error");
+      },
+      detail: () => {
+        reads++;
+        return jsonResponse(detail([], []));
+      },
+    });
+    await view.user.type(view.box, "Did it go?");
+    const before = reads;
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    const alert = await within(view.form).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "couldn't confirm that your message was sent",
+    );
+    await waitFor(() => {
+      expect(reads).toBeGreaterThan(before);
+    });
+    expect(posts("/runs")).toHaveLength(1);
+    expect(view.box.value).toBe("Did it go?");
+  });
+
+  it("follows the run of an earlier attempt instead of starting a second one", async () => {
+    let attempt = 0;
+    const view = await open({
+      run: () => {
+        attempt++;
+        return attempt === 1
+          ? new Response("bad gateway", { status: 502 })
+          : new Response(
+              JSON.stringify({
+                error: { code: "run_exists", message: "x", run_id: RUN_ID },
+              }),
+              { status: 409, headers: { "Content-Type": "application/json" } },
+            );
+      },
+      status: () =>
+        jsonResponse({
+          id: RUN_ID,
+          conversation_id: A,
+          status: "completed",
+          terminal_code: null,
+          selection_mode: "manual",
+          requested_model_key: "openai:gpt-6-luna",
+          requested_policy: null,
+          decision: null,
+          message: message(ANSWER_ID, 2, "assistant", "It did go through.", {
+            run_id: RUN_ID,
+          }),
+          usage: null,
+          cost_exceeded_reservation: false,
+          cancel_requested: false,
+          admitted_at: WHEN,
+          finished_at: WHEN,
+        }),
+    });
+    await view.user.type(view.box, "Hello?");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    await within(view.form).findByRole("alert");
+    // sending anything else is not possible until the user decides
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toHaveProperty("disabled", true);
+    expect(view.box.readOnly).toBe(true);
+    await view.user.click(
+      within(view.form).getByRole("button", {
+        name: "Send the same message again",
+      }),
+    ); // the user's explicit resend
+
+    expect(await screen.findByText("It did go through.")).toBeDefined();
+    const ids = await Promise.all(
+      posts("/runs").map(
+        async (r) =>
+          ((await bodyOf(r)) as { client_request_id: string })
+            .client_request_id,
+      ),
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]); // one logical submission
+    expect(view.box.value).toBe(""); // the message was taken by the server
+  });
+});
+
+describe("a run that loses its stream", () => {
+  it("reads the saved result from the run status", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      status: () =>
+        jsonResponse({
+          id: RUN_ID,
+          conversation_id: A,
+          status: "completed",
+          terminal_code: null,
+          selection_mode: "manual",
+          requested_model_key: "openai:gpt-6-luna",
+          requested_policy: null,
+          decision: null,
+          message: message(ANSWER_ID, 2, "assistant", "Saved answer", {
+            run_id: RUN_ID,
+          }),
+          usage: null,
+          cost_exceeded_reservation: false,
+          cancel_requested: false,
+          admitted_at: WHEN,
+          finished_at: WHEN,
+        }),
+      detail: () =>
+        jsonResponse(
+          posts("/runs").length > 0
+            ? saved("Hi", "Saved answer")
+            : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("Partial te");
+    expect(await screen.findByText("Partial te")).toBeDefined();
+
+    feed.end(); // no terminal event
+
+    expect(await screen.findByText("Saved answer")).toBeDefined();
+    expect(screen.queryByText("Partial te")).toBeNull();
+    expect(view.provisional()).toBeNull();
+    expect(posts("/runs")).toHaveLength(1);
+  });
+
+  it("shows when it is checking, and offers a manual check when it gives up", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      status: () => new Response("down", { status: 503 }),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    await screen.findByText("Generating…");
+    feed.end();
+
+    expect(await screen.findByText(/connection was lost/i)).toBeDefined();
+    // (the bounded reading is exercised with short delays in the hook's tests)
+    expect(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    ).toBeDefined();
+  });
+});
+
+describe("stopping a run", () => {
+  it("requests it once, stays pending, and shows the stopped answer the server saved", async () => {
+    const feed = new Feed();
+    let finished = false;
+    const view = await open({
+      run: viaFeed(feed),
+      cancel: () =>
+        jsonResponse(
+          { run_id: RUN_ID, status: "streaming", cancel_requested: true },
+          202,
+        ),
+      detail: () =>
+        jsonResponse(
+          finished
+            ? saved(
+                "Tell me",
+                "Partial",
+                { status: "cancelled", terminal_code: "cancel_requested" },
+                "incomplete",
+              )
+            : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Tell me");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("Part");
+    await screen.findByText("Part");
+
+    const stop = within(view.form).getByRole("button", { name: "Stop" });
+    await view.user.click(stop);
+    await view.user.click(stop);
+    await screen.findByText(/Stopping…/);
+
+    // the request was accepted, which is not the end: the stream is still read
+    feed.delta("ial");
+    expect(await screen.findByText("Partial")).toBeDefined();
+    expect(posts("/cancel")).toHaveLength(1);
+    expect(new URL(posts("/cancel")[0]?.url ?? "http://x").pathname).toBe(
+      `/api/v1/chat/runs/${RUN_ID}/cancel`,
+    );
+
+    finished = true;
+    feed.cancelled("Partial");
+    await waitFor(() => {
+      expect(view.provisional()).toBeNull();
+    });
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toContain("Incomplete answer: stopped");
+    expect(screen.queryByText(/Stopping…/)).toBeNull();
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toBeDefined();
+  });
+
+  it("says so when the answer finished before it could be stopped", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      cancel: () =>
+        jsonResponse(
+          { run_id: RUN_ID, status: "streaming", cancel_requested: true },
+          202,
+        ),
+      detail: () =>
+        jsonResponse(
+          posts("/runs").length > 0 ? saved("Hi", "Whole") : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    await screen.findByText("Generating…");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    );
+    await waitFor(() => {
+      expect(posts("/cancel")).toHaveLength(1);
+    });
+
+    feed.completed("Whole");
+
+    expect(
+      await screen.findByText(
+        "The answer finished before it could be stopped.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("says a run that failed first ended before it could be stopped, as the failure it was", async () => {
+    const feed = new Feed();
+    let finished = false;
+    const view = await open({
+      run: viaFeed(feed),
+      cancel: () =>
+        jsonResponse(
+          { run_id: RUN_ID, status: "streaming", cancel_requested: true },
+          202,
+        ),
+      detail: () =>
+        jsonResponse(
+          finished
+            ? saved(
+                "Hi",
+                "Partial text",
+                { status: "failed", terminal_code: "incomplete_output" },
+                "incomplete",
+              )
+            : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("Partial text");
+    await screen.findByText("Partial text");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    );
+    await waitFor(() => {
+      expect(posts("/cancel")).toHaveLength(1);
+    });
+
+    finished = true;
+    feed.failed("Partial text", "provider_timeout");
+
+    // once the saved conversation holds the run: its partial answer keeps the
+    // failure label and reason the server committed, and the stop request is
+    // explained as having come too late
+    await waitFor(() => {
+      expect(view.provisional()).toBeNull();
+    });
+    expect(
+      screen.getByText("The run failed before it could be stopped."),
+    ).toBeDefined();
+    expect(screen.getByText("Partial text")).toBeDefined();
+    const notes = screen.getAllByRole("note").map((n) => n.textContent);
+    expect(
+      notes.some((n) => n.startsWith("Incomplete answer: the run failed")),
+    ).toBe(true);
+    // nothing presents the failed run as stopped or cancelled
+    expect(screen.queryByText(/Stopping…/)).toBeNull();
+    expect(notes.filter((n) => /\bstopped\b|\bcancel/i.test(n))).toEqual([
+      "The run failed before it could be stopped.",
+    ]);
+  });
+
+  it("does not claim a stop that failed", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      cancel: () => new Response("down", { status: 500 }),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    await screen.findByText("Generating…");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Stop" }),
+    );
+
+    const alert = await within(view.form).findByRole("alert");
+    expect(alert.textContent).toContain("Stopping could not be requested");
+    expect(alert.textContent).not.toMatch(/stopped|cancelled/i);
+    expect(screen.queryByText(/Stopping…/)).toBeNull();
+  });
+});
+
+describe("results the server committed", () => {
+  it("does not keep provisional text when the stopped run saved no answer", async () => {
+    const feed = new Feed();
+    const view = await open({
+      run: viaFeed(feed),
+      cancel: () =>
+        jsonResponse(
+          { run_id: RUN_ID, status: "streaming", cancel_requested: true },
+          202,
+        ),
+      detail: () =>
+        jsonResponse(
+          posts("/runs").length > 0
+            ? saved("Hi", null, {
+                status: "cancelled",
+                terminal_code: "cancel_requested",
+              })
+            : detail([], []),
+        ),
+    });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("Words that were never saved");
+    await screen.findByText("Words that were never saved");
+
+    feed.cancelled(null);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Words that were never saved")).toBeNull();
+    });
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toContain("No text was produced");
+    expect(view.provisional()).toBeNull();
+  });
+});
+
+describe("an unresolved submission", () => {
+  it("blocks other messages and offers an explicit resend or discard", async () => {
+    const view = await open({
+      run: () => {
+        throw new TypeError("network error");
+      },
+    });
+    await view.user.type(view.box, "Did it go?");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+
+    const alert = await within(view.form).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "couldn't confirm that your message was sent",
+    );
+    expect(view.box.readOnly).toBe(true);
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toHaveProperty("disabled", true);
+    await view.user.keyboard("{Enter}");
+    expect(posts("/runs")).toHaveLength(1);
+
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Discard it" }),
+    );
+
+    expect(view.box.readOnly).toBe(false);
+    expect(view.box.value).toBe("Did it go?"); // the draft stays with the user
+    expect(within(view.form).queryByRole("alert")).toBeNull();
+    expect(
+      within(view.form).getByRole("button", { name: "Send" }),
+    ).toHaveProperty("disabled", false);
+    expect(posts("/runs")).toHaveLength(1); // nothing was sent again
+  });
+});
+
+describe("opening and leaving a conversation with a run", () => {
+  it("follows a run that is still active in the saved conversation", async () => {
+    let reads = 0;
+    await open({
+      detail: () =>
+        jsonResponse(
+          reads++ < 1
+            ? detail(
+                [message(USER_ID, 1, "user", "Question", { run_id: RUN_ID })],
+                [savedRun({ status: "streaming", finished_at: null })],
+              )
+            : saved("Question", "Answer after reload"),
+        ),
+      status: () =>
+        jsonResponse({
+          id: RUN_ID,
+          conversation_id: A,
+          status: "completed",
+          terminal_code: null,
+          selection_mode: "manual",
+          requested_model_key: "openai:gpt-6-luna",
+          requested_policy: null,
+          decision: null,
+          message: message(ANSWER_ID, 2, "assistant", "Answer after reload", {
+            run_id: RUN_ID,
+          }),
+          usage: null,
+          cost_exceeded_reservation: false,
+          cancel_requested: false,
+          admitted_at: WHEN,
+          finished_at: WHEN,
+        }),
+    });
+
+    expect(await screen.findByText("Answer after reload")).toBeDefined();
+    expect(screen.getByText("Question")).toBeDefined();
+    expect(posts("/runs")).toHaveLength(0); // nothing was sent: the run was only followed
+    expect(
+      requests.filter(
+        (r) =>
+          r.method === "GET" &&
+          new URL(r.url).pathname === `/api/v1/chat/runs/${RUN_ID}`,
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("ends the stream when the conversation is left, and shows nothing of it in the next one", async () => {
+    const feed = new Feed();
+    const view = await open({ run: viaFeed(feed) });
+    await view.user.type(view.box, "Hi");
+    await view.user.click(
+      within(view.form).getByRole("button", { name: "Send" }),
+    );
+    feed.started();
+    feed.delta("In the first conversation");
+    await screen.findByText("In the first conversation");
+    const sent = posts("/runs")[0];
+
+    await view.user.click(
+      sidebar().getAllByRole("link")[1] ??
+        (() => {
+          throw new Error("no link");
+        })(),
+    );
+
+    expect(sent?.signal.aborted).toBe(true);
+    await screen.findByRole("form", { name: "Message composer" });
+    expect(screen.queryByText("In the first conversation")).toBeNull();
+    expect(screen.queryByText("Generating…")).toBeNull();
+    expect(
+      within(screen.getByRole("form", { name: "Message composer" })).getByRole(
+        "button",
+        { name: "Send" },
+      ),
+    ).toBeDefined();
   });
 });
 
