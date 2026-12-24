@@ -88,6 +88,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Own Collections
+         * @description List the caller's collections, newest first.
+         */
+        get: operations["list_own_collections_api_v1_collections_get"];
+        put?: never;
+        /**
+         * Create Collection
+         * @description Create a collection for a private user.
+         */
+        post: operations["create_collection_api_v1_collections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{collection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Own Collection
+         * @description Return one of the caller's collections.
+         */
+        get: operations["get_own_collection_api_v1_collections__collection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename Own Collection
+         * @description Rename one of the caller's collections (private users only).
+         */
+        patch: operations["rename_own_collection_api_v1_collections__collection_id__patch"];
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -316,6 +364,47 @@ export interface components {
             error: components["schemas"]["ChatError"];
         };
         /**
+         * CollectionName
+         * @description A collection name: trimmed, 1-100 characters, no control characters.
+         */
+        CollectionName: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * CollectionPage
+         * @description A page of the caller's collections, newest first.
+         */
+        CollectionPage: {
+            /** Items */
+            items: components["schemas"]["CollectionView"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor of the next page, or null on the last page.
+             */
+            next_cursor: string | null;
+        };
+        /** CollectionView */
+        CollectionView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * ConversationDetail
          * @description A conversation and one page of its messages, oldest first in the page.
          */
@@ -462,6 +551,28 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * KnowledgeError
+         * @description One knowledge API error: a stable code and a fixed, safe message.
+         */
+        KnowledgeError: {
+            /** Code */
+            code: string;
+            /**
+             * Fields
+             * @description Locations of invalid request fields; never their values.
+             */
+            fields?: string[] | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * KnowledgeErrorResponse
+         * @description The knowledge error envelope.
+         */
+        KnowledgeErrorResponse: {
+            error: components["schemas"]["KnowledgeError"];
         };
         /**
          * ManualSelectionIn
@@ -1121,6 +1232,257 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_own_collections_api_v1_collections_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionPage"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request or cursor (`invalid_request`, `invalid_cursor`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_collection_api_v1_collections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A demo session cannot change collections. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Invalid request or cursor (`invalid_request`, `invalid_cursor`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_own_collection_api_v1_collections__collection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such collection for the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Invalid request or cursor (`invalid_request`, `invalid_cursor`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Internal error, for example the database failed. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rename_own_collection_api_v1_collections__collection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionView"];
+                };
+            };
+            /** @description Missing, malformed or invalid credentials (Identity's response; challenge `Bearer, Demo`, or the scheme's own challenge). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A demo session cannot change collections. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description No such collection for the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
+                };
+            };
+            /** @description Invalid request or cursor (`invalid_request`, `invalid_cursor`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeErrorResponse"];
                 };
             };
             /** @description Internal error, for example the database failed. */

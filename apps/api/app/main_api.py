@@ -53,6 +53,10 @@ from app.modules.identity import (
     create_identity_router,
     create_key_set_http_client,
 )
+from app.modules.knowledge import (
+    create_knowledge_router,
+    install_knowledge_error_handlers,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -245,4 +249,6 @@ def create_app(
         )
     )
     publish_run_event_schema(application)
+    install_knowledge_error_handlers(application)
+    application.include_router(create_knowledge_router())
     return application

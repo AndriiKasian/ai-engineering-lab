@@ -57,7 +57,8 @@ ROUTING_METADATA_REVISION = "7a1c4e9b2d60"
 RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
 CONVERSATIONS_REVISION = "9c3e6a1b4d82"
 USAGE_PROJECTION_REVISION = "f8de71c2b409"
-HEAD_REVISION = "d4a7c2e91b35"
+CONVERSATION_MANAGEMENT_REVISION = "d4a7c2e91b35"
+HEAD_REVISION = "e5b8d3a1c746"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -78,6 +79,11 @@ HEAD_TABLES = {
     "aiel.conversations",
     "aiel.chat_runs",
     "aiel.chat_messages",
+    # Block 4.2.
+    "aiel.collections",
+    "aiel.documents",
+    "aiel.document_versions",
+    "aiel.chunks",
 }
 
 # A revision that creates a table and then fails on a missing table whose name
@@ -87,7 +93,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "d4a7c2e91b35"
+down_revision = "e5b8d3a1c746"
 branch_labels = None
 depends_on = None
 
@@ -259,7 +265,7 @@ def test_the_usage_projection_is_created_and_removed_reversibly(
 
     command.upgrade(config, CONVERSATIONS_REVISION)
     assert _views(migration_env) == set()
-    command.upgrade(config, HEAD_REVISION)
+    command.upgrade(config, USAGE_PROJECTION_REVISION)
     assert _views(migration_env) == {"aiel.chat_run_usage"}
     tables_at_head = _tables(migration_env)
     command.downgrade(config, CONVERSATIONS_REVISION)
@@ -334,6 +340,80 @@ def test_conversation_management_columns_are_reversible_and_least_privilege(
     command.upgrade(config, "head")
     assert _runtime_column_updates(migration_env) == "deleted_at,title"
     assert _versions(migration_env) == [HEAD_REVISION]
+
+
+KNOWLEDGE_TABLES = {
+    "aiel.collections",
+    "aiel.documents",
+    "aiel.document_versions",
+    "aiel.chunks",
+}
+
+
+def test_the_knowledge_schema_is_reversible_and_keeps_existing_data(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+    command.upgrade(config, CONVERSATION_MANAGEMENT_REVISION)
+    _execute(
+        migration_env,
+        "INSERT INTO aiel.conversations (id, owner_kind, owner_id, title) VALUES "
+        "('00000000-0000-4000-8000-000000000001', 'demo', "
+        "'00000000-0000-4000-8000-0000000000aa', 'kept')",
+    )
+    before = _query(
+        migration_env, "SELECT id, owner_kind, owner_id, title FROM aiel.conversations"
+    )
+    tables_before = _tables(migration_env)
+    assert not KNOWLEDGE_TABLES & tables_before
+
+    command.upgrade(config, HEAD_REVISION)
+    assert _tables(migration_env) == tables_before | KNOWLEDGE_TABLES
+    assert (
+        _query(
+            migration_env,
+            "SELECT id, owner_kind, owner_id, title FROM aiel.conversations",
+        )
+        == before
+    )
+    # The runtime role: collections only, with column-level INSERT and UPDATE.
+    assert _query(
+        migration_env,
+        "SELECT table_name, privilege_type, string_agg(column_name, ',' "
+        "ORDER BY column_name) FROM information_schema.column_privileges "
+        "WHERE grantee = 'aiel_app' AND table_schema = 'aiel' AND table_name IN "
+        "('collections', 'documents', 'document_versions', 'chunks') "
+        "AND privilege_type IN ('INSERT', 'UPDATE') GROUP BY 1, 2 ORDER BY 1, 2",
+    ) == [
+        ("collections", "INSERT", "id,name,owner_id,owner_kind"),
+        ("collections", "UPDATE", "name,updated_at"),
+    ]
+    # No cascade on any foreign key of the new tables.
+    assert _query(
+        migration_env,
+        "SELECT conrelid::regclass::text, confdeltype FROM pg_constraint "
+        "WHERE contype = 'f' AND conrelid IN ('aiel.documents'::regclass, "
+        "'aiel.document_versions'::regclass, 'aiel.chunks'::regclass) "
+        "ORDER BY 1, 2",
+    ) == [
+        ("chunks", "a"),
+        ("documents", "a"),
+        ("documents", "a"),
+        ("document_versions", "a"),
+    ]
+
+    command.downgrade(config, CONVERSATION_MANAGEMENT_REVISION)
+    assert _versions(migration_env) == [CONVERSATION_MANAGEMENT_REVISION]
+    assert _tables(migration_env) == tables_before
+    assert (
+        _query(
+            migration_env,
+            "SELECT id, owner_kind, owner_id, title FROM aiel.conversations",
+        )
+        == before
+    )
+    command.upgrade(config, "head")
+    assert _tables(migration_env) == tables_before | KNOWLEDGE_TABLES
 
 
 def test_upgrade_at_head_is_a_no_op(migration_env: SecretStr) -> None:
@@ -578,14 +658,23 @@ def test_cli_upgrade_current_and_downgrade(
         "add the chat run usage read projection"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {USAGE_PROJECTION_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {USAGE_PROJECTION_REVISION} -> "
+        f"{CONVERSATION_MANAGEMENT_REVISION}, "
         "add conversation title and logical deletion"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {CONVERSATION_MANAGEMENT_REVISION} -> {HEAD_REVISION}, "
+        "create the knowledge schema: collections, documents, versions and chunks"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {USAGE_PROJECTION_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {CONVERSATION_MANAGEMENT_REVISION}"
         in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {CONVERSATION_MANAGEMENT_REVISION} -> "
+        f"{USAGE_PROJECTION_REVISION}" in downgrade.stdout
     )
     assert (
         f"Running downgrade {USAGE_PROJECTION_REVISION} -> {CONVERSATIONS_REVISION}"

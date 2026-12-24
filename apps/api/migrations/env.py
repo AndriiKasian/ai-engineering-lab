@@ -30,7 +30,8 @@ from sqlalchemy import Connection
 import app.infrastructure.telemetry.audit
 import app.infrastructure.telemetry.usage
 import app.modules.conversations.infrastructure.models
-import app.modules.identity.infrastructure.models  # noqa: F401
+import app.modules.identity.infrastructure.models
+import app.modules.knowledge.infrastructure.models  # noqa: F401
 from app.infrastructure.database.base import metadata
 from app.infrastructure.database.migrations import (
     MIGRATION_DIALECT,

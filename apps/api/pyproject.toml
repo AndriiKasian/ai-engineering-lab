@@ -121,6 +121,7 @@ source_modules = [
     "app.openapi_export",
     "app.api",
     "app.modules.conversations",
+    "app.modules.knowledge",
 ]
 forbidden_modules = [
     "app.modules.identity.infrastructure",
@@ -146,6 +147,37 @@ source_modules = [
 ]
 forbidden_modules = ["app.modules.conversations.infrastructure"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "knowledge-internals-private"
+name = "Knowledge persistence is private to the knowledge module"
+type = "forbidden"
+# Block 4.2 (ADR-0010 D1): consumers use app.modules.knowledge.
+source_modules = [
+    "app.main_api",
+    "app.openapi_export",
+    "app.api",
+    "app.modules.identity",
+    "app.modules.conversations",
+]
+forbidden_modules = ["app.modules.knowledge.infrastructure"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "knowledge-independent-of-other-modules"
+name = "Knowledge depends on no other domain module except the identity public interface"
+type = "forbidden"
+# Conversations may consume knowledge later (Architecture §4.3); never the
+# reverse, and identity never depends on a domain module that uses it.
+source_modules = ["app.modules.knowledge"]
+forbidden_modules = ["app.modules.conversations"]
+
+[[tool.importlinter.contracts]]
+id = "identity-without-knowledge"
+name = "Identity does not depend on the knowledge module"
+type = "forbidden"
+source_modules = ["app.modules.identity"]
+forbidden_modules = ["app.modules.knowledge"]
 
 [[tool.importlinter.contracts]]
 id = "identity-without-conversations"

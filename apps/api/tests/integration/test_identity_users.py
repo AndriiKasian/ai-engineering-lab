@@ -28,7 +28,7 @@ from tests.support.identity import SYNTHETIC_ISSUER
 
 BASELINE_REVISION = "73f479f7159c"
 USERS_REVISION = "c80d1a7929f1"
-HEAD_REVISION = "d4a7c2e91b35"
+HEAD_REVISION = "e5b8d3a1c746"
 OTHER_ISSUER = "https://aiel-other-tenant.auth.example/"
 SUBJECT = "auth0|synthetic-user-1"
 

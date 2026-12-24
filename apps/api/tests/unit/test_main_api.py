@@ -569,7 +569,7 @@ def test_the_unmodified_tree_keeps_every_contract(tmp_path: Path) -> None:
     result = _lint_imports(tmp_path)
 
     assert result.returncode == 0, result.stdout
-    assert "Contracts: 10 kept, 0 broken." in result.stdout
+    assert "Contracts: 13 kept, 0 broken." in result.stdout
 
 
 @pytest.mark.parametrize(
