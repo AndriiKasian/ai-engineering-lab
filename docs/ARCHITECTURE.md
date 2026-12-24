@@ -694,7 +694,7 @@ Accepted principles:
 |---|---|
 | Users, demo sessions, quota counters; budget windows, reservations and reservation scopes (the only financial state) | identity |
 | Collections, documents, document versions, chunks, embeddings | knowledge |
-| Ingestion jobs and step state | ingestion (on shared jobs infrastructure) |
+| Ingestion processing and step state | ingestion. The generic `jobs` queue and the object storage port are shared infrastructure ([ADR-0010](adr/0010-document-ingestion-and-durable-jobs.md) D1) |
 | Conversations (the only place ownership is stated), chat runs, messages, chat citations, chat attempts with their routing decision (`chat_attempts` since Block 3.6, routing columns Block 3.7; `conversations`, `chat_runs`, `chat_messages` since Block 3.8, [ADR-0009 C2](adr/0009-llm-execution-budget-reservation-and-streaming.md#block-38-implementation-record); citations Stage 6) | conversations |
 | Agent runs, tool executions | research |
 | Evaluation datasets, runs, results | evaluations |
@@ -717,15 +717,21 @@ The final schema, constraints and indexes are defined before migrations in the r
 - A deleted document or version is never resurrected by a stale ingestion job.
 - Activation verifies the current state at commit time: document and version not deleted, version newer than the currently active one, and the job still holding a valid lease and fencing token ([§8.1](#81-model-approved)). If any check fails, nothing is activated.
 
-**Conceptual version lifecycle** (exact states and the version-selection and concurrency algorithm are **Deferred** to Stage 4):
+**Version lifecycle.** The Stage 4 states, transitions and invariants are **decided** in [ADR-0010 D2](adr/0010-document-ingestion-and-durable-jobs.md#d2--entities-version-lifecycle-and-invariants-approved-column-details-proposed): version numbers are allocated monotonically per document, a document has at most one active version belonging to it, `deleted` is terminal, and **Stage 4 ends at an explicit `parsed` state**; `indexed`, `active`, `inactive` and `superseded` and the activation algorithm are Stage 5. The diagram below is the **conceptual full lifecycle**; `parsed` (between `processing` and `indexed`) is a state of its own:
 
 ```mermaid
 stateDiagram-v2
     [*] --> uploaded
-    uploaded --> processing: ingestion job claimed
-    processing --> indexed: chunks and embeddings persisted
+    uploaded --> processing: claimed job starts (fenced)
+    uploaded --> retry_pending: lease expired before processing began, attempts remain
+    uploaded --> failed: lease expired before processing began, attempts exhausted
+    processing --> parsed: text extracted and chunks persisted (end of Stage 4)
+    parsed --> indexed: embeddings persisted (Stage 5)
+    parsed --> deleted
     processing --> retry_pending: step failed, retries remain
     retry_pending --> processing: bounded retry
+    retry_pending --> retry_pending: lease expired, attempts remain
+    retry_pending --> failed: lease expired, attempts exhausted
     processing --> failed: retries exhausted or invalid input
     failed --> retry_pending: explicit manual retry
     indexed --> active: activation guard passes
@@ -741,7 +747,7 @@ stateDiagram-v2
     deleted --> [*]
 ```
 
-`processing` covers parsing, the parsed state and indexing. `deleted` is terminal: work still running for a deleted version cannot move it back into any other state.
+`processing` covers parsing; `parsed` is persisted before any embedding exists. `deleted` is terminal: work still running for a deleted version cannot move it back into any other state.
 
 ### 7.4 Source and citation provenance
 
@@ -754,7 +760,7 @@ stateDiagram-v2
 
 - Transactions stay within one module's tables wherever possible ([§4.7](#47-transaction-ownership)).
 - Database and object storage cannot share a transaction. **Accepted:** write the object first under a new opaque key, then commit the database record; orphaned objects are removed by a cleanup job.
-- Orphan cleanup must not delete objects still being registered: it applies a grace period, rechecks database references immediately before deleting and is idempotent. Exact intervals are **Deferred** to Stage 4.
+- Orphan cleanup must not delete objects still being registered: it applies a grace period, rechecks database references immediately before deleting and is idempotent. **Decided** in [ADR-0010 D4](adr/0010-document-ingestion-and-durable-jobs.md#d4--upload-storage-and-registration-approved-mechanisms-proposed): a 15-minute grace period (longer than the 120 s upload deadline) and a per-key advisory lock shared by registration and cleanup. Registration verifies under the lock that the final regular file exists; cleanup rechecks references and unlinks under the same lock, so a reference to a missing object is never committed. Only bounded local metadata and unlink operations run under the transaction. Abandoned temporary files are handled separately, and storage keys are never reused.
 - Job enqueueing is transactional with the state change that requires it.
 
 ### 7.6 Authorized deletion and cleanup
@@ -770,7 +776,7 @@ stateDiagram-v2
 - Durable jobs stored in PostgreSQL; executed by a separate worker process from the same codebase. No external queue framework.
 - **At-least-once execution:** a job may run more than once. Atomic claiming prevents two workers from claiming the same available job, but it does not guarantee exactly-once execution, and after a lease expires a stale worker may still be running.
 - **Atomic claiming and lease ownership:** a claim grants a time-limited lease; the worker renews it with heartbeats.
-- **Stale-job recovery:** a job whose lease expired becomes claimable again.
+- **Stale-job recovery:** a job whose lease expired becomes claimable again. A guarded expiry transition re-queues it (with backoff) or fails it, together with its version state, and only a queued job is claimed ([ADR-0010 D3](adr/0010-document-ingestion-and-durable-jobs.md#d3--durable-jobs-approved-parameters-mechanism-proposed)).
 - **Fencing:** every claim issues a new fencing token (or an equivalent mechanism). Result commits and state transitions are accepted only if the token is still current, so a stale worker cannot commit results.
 - **Idempotent processing:** every job and pipeline step can run more than once without duplicate effects.
 - **Bounded retries and explicit failure states:** retries use backoff; a job that exhausts retries enters an explicit failed state with a recorded reason and can be retried explicitly.
@@ -779,13 +785,14 @@ stateDiagram-v2
 ### 8.2 Ingestion job behavior
 
 - Pipeline steps: validate → extract → normalize → chunk → batch embed → persist → activate.
+- **Stage 4 runs the first four steps** (validate → extract → normalize → chunk) and persists the version as `parsed` with its chunks; batch embedding, indexing and activation are Stage 5 ([ADR-0010](adr/0010-document-ingestion-and-durable-jobs.md)).
 - Step progress is persisted, so a retry resumes or safely recomputes; re-running a step for a version replaces that version's chunks and embeddings rather than appending (idempotency).
 - Partial failures (storage read failure, provider error, database error) fail the step, keep the previous active version intact and leave the job retryable.
 - Version activation is the final step. It happens only after all chunks and embeddings for the version are persisted, and only if the activation guard in [§7.3](#73-document-versioning-and-activation-approved-behavior) passes.
 
 ### 8.3 Deferred details
 
-Job table schema, claiming and locking mechanism (for example row locking with skip-locked semantics), lease and heartbeat intervals, fencing implementation, backoff policy and concurrency limits are **Deferred** to Stage 4.
+**Decided** (design, 2026-12-24; implementation Block 4.3) in [ADR-0010 D3](adr/0010-document-ingestion-and-durable-jobs.md#d3--durable-jobs-approved-parameters-mechanism-proposed): the `jobs` table; a job-only atomic `SKIP LOCKED` claim of due queued jobs with attempts remaining; expired running jobs recovered by a separate guarded transition that applies the backoff or fails the job and the version atomically; a 60 s lease renewed every 10 s; a monotonically increasing fencing token that manual retry never resets; three attempts in total with 5 s and 30 s backoff; database time only; fenced result commits that verify job ownership, an unexpired lease and the right target state (non-deleted for ingestion, deleted for cleanup); one global lock order; and a separate least-privilege `aiel_worker` database role with explicit column grants. Worker concurrency limits are chosen in Block 4.3.
 
 ## 9. AI architecture
 
@@ -1184,8 +1191,8 @@ Accepted principles are stated in the sections referenced; only their mechanisms
 | Automated frontend feature-boundary rules (`features` ↛ `app`, public `index.ts` only) with negative controls ([§5.2](#52-dependency-rules-approved)) | Implemented in Task 3.9.1 (accepted); cycle detection still open |
 | Identity provider selection and local development setup | **Decided:** Auth0, one hosted Free development tenant ([ADR-0008](adr/0008-auth0-managed-identity-provider.md), Block 2.1); production tenant and environment separation Stage 10 |
 | Budget reservation and reconciliation mechanism; audit persistence schema and access ([§11.3](#113-usage-quotas-and-security-audit)) | Quota counters and audit schema implemented in Block 2.6; reservation and reconciliation mechanism **decided** in [ADR-0009](adr/0009-llm-execution-budget-reservation-and-streaming.md) D6–D7 (accepted 2026-12-15; implemented in Block 3.6); audit access reviewed in Stage 9 |
-| Job schema, claiming and locking, lease, heartbeat, fencing, backoff and concurrency ([§8](#8-background-processing)) | Stage 4 |
-| Version-selection and activation concurrency algorithm; orphan-cleanup grace period ([§7.3](#73-document-versioning-and-activation-approved-behavior), [§7.5](#75-consistency-boundaries)) | Stage 4 |
+| Job schema, claiming and locking, lease, heartbeat, fencing, backoff and concurrency ([§8](#8-background-processing)) | **Decided** (design) in [ADR-0010 D3](adr/0010-document-ingestion-and-durable-jobs.md#d3--durable-jobs-approved-parameters-mechanism-proposed); implementation Block 4.3; worker concurrency limits Block 4.3 |
+| Version states and numbering, orphan-cleanup grace period ([§7.3](#73-document-versioning-and-activation-approved-behavior), [§7.5](#75-consistency-boundaries)) | **Decided** (design) in [ADR-0010 D2, D4](adr/0010-document-ingestion-and-durable-jobs.md). The activation concurrency algorithm remains **Deferred** to Stage 5 |
 | Knowledge search contract mechanism and its vector-index performance ([§4.5](#45-cross-module-communication-and-data-access)) | Stage 5 and ADR |
 | Exact identifier lookup mechanism; full-text configuration for mixed Russian and English content | Stage 5 |
 | HNSW parameters; reranking approach | Stage 5–6, based on measurements |

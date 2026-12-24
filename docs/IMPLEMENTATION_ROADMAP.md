@@ -232,6 +232,7 @@ Every stage additionally requires: all required checks actually run and passing,
 - **Objective:** secure, durable, versioned document ingestion.
 - **Deliverables:** collections; schema; secure upload and storage; PDF/Markdown/TXT parsing; normalization and chunking; durable jobs and worker; versioning; Documents UI; tests.
 - **Acceptance:** documents reach a parsed state before indexing.
+- **Approved block breakdown (2026-12-24; [ADR-0010 D7](adr/0010-document-ingestion-and-durable-jobs.md)):** 4.1 Ingestion Architecture & Design (2 h); 4.2 Knowledge Schema & Collections (3 h); 4.3 Durable Jobs & Background Worker (3.5 h); 4.4 Secure Upload, Storage & Versioning (3.5 h); 4.5 Parsing, Normalization & Chunking (4 h); 4.6 Documents & Collections UI (2.5 h); 4.7 Integrated Verification (1.5 h). The stage total is unchanged at 20 h; this is an operational breakdown, not a change to the approved roadmap. The Documents UI is desktop-first on the existing basic responsive navigation, with no separate mobile-optimization workstream. The stage ends at an explicit `parsed` version state; embeddings, indexing and activation are Stage 5.
 - **Brief reference:** [§5.1](PROJECT_BRIEF.md#51-knowledge-sources-and-documents), [§5.2](PROJECT_BRIEF.md#52-ingestion).
 - **Depends on:** Stage 3.
 
