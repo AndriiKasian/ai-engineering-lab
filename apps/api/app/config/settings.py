@@ -85,6 +85,12 @@ _RULE_MESSAGES: dict[str, str] = {
     "migration_database_url_format": (
         f"AIEL_MIGRATION_DATABASE_URL {_DATABASE_URL_SHAPE}"
     ),
+    "worker_database_url_format": (f"AIEL_WORKER_DATABASE_URL {_DATABASE_URL_SHAPE}"),
+    "worker_setting_range": (
+        "AIEL_WORKER_CONCURRENCY must be an integer from 1 to 16 and "
+        "AIEL_WORKER_POLL_INTERVAL_SECONDS, AIEL_WORKER_RECOVERY_INTERVAL_SECONDS "
+        "and AIEL_WORKER_SHUTDOWN_TIMEOUT_SECONDS integers from 1 to 3600"
+    ),
     "auth_issuer_format": (
         "AIEL_AUTH_ISSUER must be an https://host/ URL with a lowercase host, "
         "no port, user information, path, query or fragment, and a trailing slash"
@@ -251,6 +257,29 @@ class Settings(BaseSettings):
     # falling back to ``database_url`` (ADR-0005).
     migration_database_url: SecretStr | None = Field(
         default=None, validation_alias="AIEL_MIGRATION_DATABASE_URL"
+    )
+
+    # Secret: credentials of the background-worker role (ADR-0010 D3). Optional
+    # here and never used by the API; the worker process requires it at its own
+    # composition root, without falling back to ``database_url``.
+    worker_database_url: SecretStr | None = Field(
+        default=None, validation_alias="AIEL_WORKER_DATABASE_URL"
+    )
+    # Worker runtime (Block 4.3). Positive integers; the initial values are one
+    # job at a time, a 1 s queue poll, a 5 s recovery sweep and a 30 s bounded
+    # wait for in-flight jobs at shutdown (unfinished jobs are recovered by lease
+    # expiry). The 60 s lease and 10 s heartbeat are fixed by the ADR.
+    worker_concurrency: int = Field(
+        default=1, validation_alias="AIEL_WORKER_CONCURRENCY"
+    )
+    worker_poll_interval_seconds: int = Field(
+        default=1, validation_alias="AIEL_WORKER_POLL_INTERVAL_SECONDS"
+    )
+    worker_recovery_interval_seconds: int = Field(
+        default=5, validation_alias="AIEL_WORKER_RECOVERY_INTERVAL_SECONDS"
+    )
+    worker_shutdown_timeout_seconds: int = Field(
+        default=30, validation_alias="AIEL_WORKER_SHUTDOWN_TIMEOUT_SECONDS"
     )
 
     # Access-token validation (ADR-0008). Public, non-secret values of the Auth0
@@ -456,7 +485,7 @@ class Settings(BaseSettings):
             raise _rule_error("app_version_format")
         return value
 
-    @field_validator("database_url", "migration_database_url")
+    @field_validator("database_url", "migration_database_url", "worker_database_url")
     @classmethod
     def _database_url_format(
         cls, value: SecretStr | None, info: ValidationInfo
@@ -491,6 +520,24 @@ class Settings(BaseSettings):
         database = parts.path.removeprefix("/")
         if not parts.hostname or not database or "/" in database or port == 0:
             raise _rule_error(error_type)
+        return value
+
+    @field_validator("worker_concurrency")
+    @classmethod
+    def _worker_concurrency_range(cls, value: int) -> int:
+        if not 1 <= value <= 16:
+            raise _rule_error("worker_setting_range")
+        return value
+
+    @field_validator(
+        "worker_poll_interval_seconds",
+        "worker_recovery_interval_seconds",
+        "worker_shutdown_timeout_seconds",
+    )
+    @classmethod
+    def _worker_interval_range(cls, value: int) -> int:
+        if not 1 <= value <= 3600:
+            raise _rule_error("worker_setting_range")
         return value
 
     @field_validator("auth_issuer")

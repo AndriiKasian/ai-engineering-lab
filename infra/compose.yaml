@@ -28,6 +28,9 @@ services:
       # existing volume (infra/README.md). Independent of POSTGRES_PASSWORD.
       AIEL_APP_DB_PASSWORD: ${AIEL_APP_DB_PASSWORD:?AIEL_APP_DB_PASSWORD must be set in infra/.env or the environment}
       AIEL_MIGRATOR_DB_PASSWORD: ${AIEL_MIGRATOR_DB_PASSWORD:?AIEL_MIGRATOR_DB_PASSWORD must be set in infra/.env or the environment}
+      # Password of the background-worker role aiel_worker (Block 4.3, ADR-0010 D3),
+      # read by the same provisioning script. Independent of the other passwords.
+      AIEL_WORKER_DB_PASSWORD: ${AIEL_WORKER_DB_PASSWORD:?AIEL_WORKER_DB_PASSWORD must be set in infra/.env or the environment}
     ports:
       # Loopback only: the database is never published on other interfaces.
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"

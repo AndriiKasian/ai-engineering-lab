@@ -569,7 +569,7 @@ def test_the_unmodified_tree_keeps_every_contract(tmp_path: Path) -> None:
     result = _lint_imports(tmp_path)
 
     assert result.returncode == 0, result.stdout
-    assert "Contracts: 13 kept, 0 broken." in result.stdout
+    assert "Contracts: 14 kept, 0 broken." in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -602,4 +602,59 @@ def test_sdk_imports_outside_the_adapters_stay_forbidden(
     assert "Provider SDKs and their HTTP stack are used only by provider" in (
         result.stdout
     )
+    assert "BROKEN" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("relative", "line", "contract"),
+    [
+        # The generic job queue stays free of domain modules (process layers).
+        (
+            "app/infrastructure/jobs/repository.py",
+            "from app.modules.knowledge import lifecycle",
+            "Composition roots on top",
+        ),
+        (
+            "app/infrastructure/jobs/worker.py",
+            "import app.modules.ingestion",
+            "Composition roots on top",
+        ),
+        # Ingestion uses the knowledge public interface, never its persistence.
+        (
+            "app/modules/ingestion/kinds.py",
+            "from app.modules.knowledge.infrastructure import versions",
+            "Knowledge persistence is private",
+        ),
+        # Knowledge never depends on ingestion or conversations.
+        (
+            "app/modules/knowledge/lifecycle.py",
+            "import app.modules.ingestion",
+            "Knowledge does not depend on the ingestion module",
+        ),
+        (
+            "app/modules/ingestion/retry.py",
+            "import app.modules.conversations",
+            "Knowledge depends on no other domain module",
+        ),
+        # The two process entry points stay independent of each other.
+        (
+            "app/main_worker.py",
+            "import app.main_api",
+            "Composition roots on top",
+        ),
+        # The API runtime and the worker import no migration tooling.
+        (
+            "app/main_worker.py",
+            "import alembic",
+            "The API runtime does not import migration tooling",
+        ),
+    ],
+)
+def test_the_job_and_ingestion_boundaries_stay_enforced(
+    tmp_path: Path, relative: str, line: str, contract: str
+) -> None:
+    result = _lint_imports(tmp_path, _append(relative, line))
+
+    assert result.returncode != 0, result.stdout
+    assert contract in result.stdout
     assert "BROKEN" in result.stdout

@@ -26,6 +26,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import Connection
 
+import app.infrastructure.jobs.models
+
 # Model packages of the modules: importing them registers their tables.
 import app.infrastructure.telemetry.audit
 import app.infrastructure.telemetry.usage

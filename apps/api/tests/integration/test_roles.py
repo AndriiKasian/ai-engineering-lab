@@ -64,7 +64,7 @@ MIGRATOR_ROLE = "aiel_migrator"
 TEST_ADMIN_ROLE = "aiel_test_admin"
 APPLICATION_SCHEMA = "aiel"
 VERSION_SCHEMA = "aiel_migrations"
-HEAD_REVISION = "e5b8d3a1c746"
+HEAD_REVISION = "f6c9e4b2d857"
 INSUFFICIENT_PRIVILEGE = "42501"
 MARKER = "Synthetic-Secret-7f3a9c"
 SYNTHETIC_ROLE = "aiel_it_synthetic_role"
@@ -75,7 +75,7 @@ CREATE_REVISION = '''"""Test only: create a table and a standalone sequence."""
 from alembic import op
 
 revision = "perm0001"
-down_revision = "e5b8d3a1c746"
+down_revision = "f6c9e4b2d857"
 branch_labels = None
 depends_on = None
 
@@ -122,7 +122,7 @@ OBJECTS_REVISION = '''"""Test only: tables and sequences with default privileges
 from alembic import op
 
 revision = "perm0004"
-down_revision = "e5b8d3a1c746"
+down_revision = "f6c9e4b2d857"
 branch_labels = None
 depends_on = None
 
@@ -187,7 +187,7 @@ ADMINISTRATIVE_REVISION = f'''"""Test only: attempts to create a role."""
 from alembic import op
 
 revision = "perm0003"
-down_revision = "e5b8d3a1c746"
+down_revision = "f6c9e4b2d857"
 branch_labels = None
 depends_on = None
 
@@ -611,6 +611,9 @@ def test_migrator_applies_the_migrations_without_drift(
         (APPLICATION_SCHEMA, "ix_collections_owner_created", "i"),
         (APPLICATION_SCHEMA, "ix_conversations_owner_created", "i"),
         (APPLICATION_SCHEMA, "ix_documents_collection_created", "i"),
+        (APPLICATION_SCHEMA, "ix_jobs_claimable", "i"),
+        (APPLICATION_SCHEMA, "ix_jobs_lease_expiry", "i"),
+        (APPLICATION_SCHEMA, "jobs", "r"),
         (APPLICATION_SCHEMA, "llm_usage_records", "r"),
         (APPLICATION_SCHEMA, "pk_budget_reservation_scopes", "i"),
         (APPLICATION_SCHEMA, "pk_budget_reservations", "i"),
@@ -624,6 +627,7 @@ def test_migrator_applies_the_migrations_without_drift(
         (APPLICATION_SCHEMA, "pk_demo_sessions", "i"),
         (APPLICATION_SCHEMA, "pk_document_versions", "i"),
         (APPLICATION_SCHEMA, "pk_documents", "i"),
+        (APPLICATION_SCHEMA, "pk_jobs", "i"),
         (APPLICATION_SCHEMA, "pk_llm_usage_records", "i"),
         (APPLICATION_SCHEMA, "pk_quota_counters", "i"),
         (APPLICATION_SCHEMA, "pk_security_audit_events", "i"),
@@ -643,6 +647,8 @@ def test_migrator_applies_the_migrations_without_drift(
         (APPLICATION_SCHEMA, "uq_document_versions_document_id_id", "i"),
         (APPLICATION_SCHEMA, "uq_document_versions_document_id_version_number", "i"),
         (APPLICATION_SCHEMA, "uq_document_versions_storage_key", "i"),
+        (APPLICATION_SCHEMA, "uq_jobs_kind_subject", "i"),
+        (APPLICATION_SCHEMA, "uq_jobs_one_active_without_subject", "i"),
         (APPLICATION_SCHEMA, "uq_llm_usage_records_attempt_id_source", "i"),
         (APPLICATION_SCHEMA, "uq_users_issuer_subject", "i"),
         (APPLICATION_SCHEMA, "users", "r"),
@@ -699,6 +705,9 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("ix_collections_owner_created", "i", MIGRATOR_ROLE),
         ("ix_conversations_owner_created", "i", MIGRATOR_ROLE),
         ("ix_documents_collection_created", "i", MIGRATOR_ROLE),
+        ("ix_jobs_claimable", "i", MIGRATOR_ROLE),
+        ("ix_jobs_lease_expiry", "i", MIGRATOR_ROLE),
+        ("jobs", "r", MIGRATOR_ROLE),
         ("llm_usage_records", "r", MIGRATOR_ROLE),
         ("pk_budget_reservation_scopes", "i", MIGRATOR_ROLE),
         ("pk_budget_reservations", "i", MIGRATOR_ROLE),
@@ -712,6 +721,7 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("pk_demo_sessions", "i", MIGRATOR_ROLE),
         ("pk_document_versions", "i", MIGRATOR_ROLE),
         ("pk_documents", "i", MIGRATOR_ROLE),
+        ("pk_jobs", "i", MIGRATOR_ROLE),
         ("pk_llm_usage_records", "i", MIGRATOR_ROLE),
         ("pk_quota_counters", "i", MIGRATOR_ROLE),
         ("pk_security_audit_events", "i", MIGRATOR_ROLE),
@@ -731,6 +741,8 @@ def test_migrator_creates_and_modifies_schema_objects(
         ("uq_document_versions_document_id_id", "i", MIGRATOR_ROLE),
         ("uq_document_versions_document_id_version_number", "i", MIGRATOR_ROLE),
         ("uq_document_versions_storage_key", "i", MIGRATOR_ROLE),
+        ("uq_jobs_kind_subject", "i", MIGRATOR_ROLE),
+        ("uq_jobs_one_active_without_subject", "i", MIGRATOR_ROLE),
         ("uq_llm_usage_records_attempt_id_source", "i", MIGRATOR_ROLE),
         ("uq_users_issuer_subject", "i", MIGRATOR_ROLE),
         ("users", "r", MIGRATOR_ROLE),

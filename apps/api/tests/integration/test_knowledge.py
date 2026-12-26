@@ -426,11 +426,16 @@ def test_the_runtime_role_holds_only_the_grants_of_the_implemented_operations(
         tables=list(_TABLES),
     )
     assert owners == [(table, "aiel_migrator") for table in sorted(_TABLES)]
-    # SELECT on collections only; nothing at all on the other three tables.
-    assert table_grants == [("collections", "SELECT")]
+    # SELECT on collections; from Block 4.3 also SELECT on document_versions (the
+    # manual retry of a failed ingestion); nothing on documents and chunks.
+    assert table_grants == [
+        ("collections", "SELECT"),
+        ("document_versions", "SELECT"),
+    ]
     assert column_grants == [
         ("collections", "INSERT", "id,name,owner_id,owner_kind"),
         ("collections", "UPDATE", "name,updated_at"),
+        ("document_versions", "UPDATE", "failure_code,status"),
     ]
     command.check(migrated)
 
@@ -452,13 +457,13 @@ def test_the_runtime_role_holds_only_the_grants_of_the_implemented_operations(
         "VALUES (gen_random_uuid(), 'demo', gen_random_uuid(), 'n', now())",
         # The other tables are closed to the runtime role until Blocks 4.3-4.5.
         "SELECT 1 FROM documents",
-        "SELECT 1 FROM document_versions",
         "SELECT 1 FROM chunks",
         "INSERT INTO documents (id, collection_id, title) "
         "VALUES (gen_random_uuid(), gen_random_uuid(), 't')",
         "UPDATE documents SET active_version_id = gen_random_uuid()",
         "UPDATE documents SET last_version_number = 1",
-        "UPDATE document_versions SET status = 'parsed'",
+        "UPDATE document_versions SET page_count = 1",
+        "UPDATE document_versions SET deleted_at = now()",
         "DELETE FROM documents",
         "DELETE FROM document_versions",
         "DELETE FROM chunks",

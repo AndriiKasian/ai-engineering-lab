@@ -58,7 +58,8 @@ RUNTIME_INSERT_REVISION = "8b2d5f0a3c71"
 CONVERSATIONS_REVISION = "9c3e6a1b4d82"
 USAGE_PROJECTION_REVISION = "f8de71c2b409"
 CONVERSATION_MANAGEMENT_REVISION = "d4a7c2e91b35"
-HEAD_REVISION = "e5b8d3a1c746"
+KNOWLEDGE_REVISION = "e5b8d3a1c746"
+HEAD_REVISION = "f6c9e4b2d857"
 USERS_TABLE = "aiel.users"
 DEMO_SESSIONS_TABLE = "aiel.demo_sessions"
 QUOTA_COUNTERS_TABLE = "aiel.quota_counters"
@@ -84,6 +85,8 @@ HEAD_TABLES = {
     "aiel.documents",
     "aiel.document_versions",
     "aiel.chunks",
+    # Block 4.3.
+    "aiel.jobs",
 }
 
 # A revision that creates a table and then fails on a missing table whose name
@@ -93,7 +96,7 @@ FAILING_REVISION = '''"""Creates a table, then fails."""
 from alembic import op
 
 revision = "failing0001"
-down_revision = "e5b8d3a1c746"
+down_revision = "f6c9e4b2d857"
 branch_labels = None
 depends_on = None
 
@@ -367,7 +370,7 @@ def test_the_knowledge_schema_is_reversible_and_keeps_existing_data(
     tables_before = _tables(migration_env)
     assert not KNOWLEDGE_TABLES & tables_before
 
-    command.upgrade(config, HEAD_REVISION)
+    command.upgrade(config, KNOWLEDGE_REVISION)
     assert _tables(migration_env) == tables_before | KNOWLEDGE_TABLES
     assert (
         _query(
@@ -413,7 +416,58 @@ def test_the_knowledge_schema_is_reversible_and_keeps_existing_data(
         == before
     )
     command.upgrade(config, "head")
-    assert _tables(migration_env) == tables_before | KNOWLEDGE_TABLES
+    assert _tables(migration_env) == tables_before | KNOWLEDGE_TABLES | {"aiel.jobs"}
+
+
+def _privileges(url: SecretStr) -> list[tuple[object, ...]]:
+    return _query(
+        url,
+        "SELECT r.rolname, t.relname, has_table_privilege(r.rolname, t.oid, 'SELECT'), "
+        "has_table_privilege(r.rolname, t.oid, 'INSERT'), "
+        "has_table_privilege(r.rolname, t.oid, 'DELETE') "
+        "FROM pg_roles r CROSS JOIN pg_class t WHERE r.rolname IN ('aiel_app', "
+        "'aiel_worker') AND t.relnamespace = 'aiel'::regnamespace AND t.relname IN "
+        "('document_versions', 'chunks', 'collections', 'documents') ORDER BY 1, 2",
+    )
+
+
+def test_the_jobs_table_and_worker_grants_are_reversible_and_keep_data(
+    migration_env: SecretStr,
+) -> None:
+    config, _ = _config()
+    command.upgrade(config, KNOWLEDGE_REVISION)
+    _execute(
+        migration_env,
+        "INSERT INTO aiel.collections (id, owner_kind, owner_id, name) VALUES "
+        "('00000000-0000-4000-8000-0000000000c1', 'demo', "
+        "'00000000-0000-4000-8000-0000000000aa', 'kept')",
+    )
+    tables_before = _tables(migration_env)
+    privileges_before = _privileges(migration_env)
+    assert "aiel.jobs" not in tables_before
+
+    command.upgrade(config, HEAD_REVISION)
+    assert _tables(migration_env) == tables_before | {"aiel.jobs"}
+    assert _query(migration_env, "SELECT name FROM aiel.collections") == [("kept",)]
+    # The worker reads and writes what the document says; the application role
+    # gains read access to versions for manual retry, and nothing on chunks.
+    privileges_at_head = {(r[0], r[1]): r[2:] for r in _privileges(migration_env)}
+    assert privileges_at_head[("aiel_worker", "chunks")] == (True, True, True)
+    assert privileges_at_head[("aiel_worker", "document_versions")] == (
+        True,
+        False,
+        False,
+    )
+    assert privileges_at_head[("aiel_app", "document_versions")] == (True, False, False)
+    assert privileges_at_head[("aiel_app", "chunks")] == (False, False, False)
+
+    command.downgrade(config, KNOWLEDGE_REVISION)
+    assert _versions(migration_env) == [KNOWLEDGE_REVISION]
+    assert _tables(migration_env) == tables_before
+    assert _query(migration_env, "SELECT name FROM aiel.collections") == [("kept",)]
+    assert _privileges(migration_env) == privileges_before
+    command.upgrade(config, "head")
+    assert _tables(migration_env) == tables_before | {"aiel.jobs"}
 
 
 def test_upgrade_at_head_is_a_no_op(migration_env: SecretStr) -> None:
@@ -663,13 +717,21 @@ def test_cli_upgrade_current_and_downgrade(
         "add conversation title and logical deletion"
     ) in upgrade.stdout
     assert (
-        f"Running upgrade {CONVERSATION_MANAGEMENT_REVISION} -> {HEAD_REVISION}, "
+        f"Running upgrade {CONVERSATION_MANAGEMENT_REVISION} -> "
+        f"{KNOWLEDGE_REVISION}, "
         "create the knowledge schema: collections, documents, versions and chunks"
+    ) in upgrade.stdout
+    assert (
+        f"Running upgrade {KNOWLEDGE_REVISION} -> {HEAD_REVISION}, "
+        "create the durable jobs table and the worker role's grants"
     ) in upgrade.stdout
     assert f"{HEAD_REVISION} (head)" in current.stdout
     assert downgrade.returncode == 0, downgrade.stdout
     assert (
-        f"Running downgrade {HEAD_REVISION} -> {CONVERSATION_MANAGEMENT_REVISION}"
+        f"Running downgrade {HEAD_REVISION} -> {KNOWLEDGE_REVISION}" in downgrade.stdout
+    )
+    assert (
+        f"Running downgrade {KNOWLEDGE_REVISION} -> {CONVERSATION_MANAGEMENT_REVISION}"
         in downgrade.stdout
     )
     assert (

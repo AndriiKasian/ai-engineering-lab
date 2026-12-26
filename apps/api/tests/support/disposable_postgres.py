@@ -50,11 +50,15 @@ CONTAINER_PORT: Final = "5432/tcp"
 ADMIN_ROLE: Final = "aiel_test_admin"
 APP_ROLE: Final = "aiel_app"
 MIGRATOR_ROLE: Final = "aiel_migrator"
+WORKER_ROLE: Final = "aiel_worker"
 DRIVER: Final = "postgresql+psycopg"
 
 ADMIN_URL_VARIABLE: Final = "AIEL_TEST_ADMIN_DATABASE_URL"
 APP_URL_VARIABLE: Final = "AIEL_TEST_APP_DATABASE_URL"
 MIGRATION_URL_VARIABLE: Final = "AIEL_TEST_MIGRATION_DATABASE_URL"
+# Block 4.3: the background-worker role. Optional for the guard (the suites that
+# need it say so); when it is set, it is checked like the other URLs.
+WORKER_URL_VARIABLE: Final = "AIEL_TEST_WORKER_DATABASE_URL"
 CONTAINER_VARIABLE: Final = "AIEL_TEST_POSTGRES_CONTAINER"
 PROJECT_VARIABLE: Final = "AIEL_TEST_COMPOSE_PROJECT"
 REQUIRED_VARIABLES: Final = (
@@ -185,14 +189,18 @@ class IntegrationTargets:
     migrator_url: SecretStr
     container: str
     project: str
+    worker_url: SecretStr | None = None
 
     def urls(self) -> dict[str, SecretStr]:
         """Each configured URL by its variable name."""
-        return {
+        urls = {
             ADMIN_URL_VARIABLE: self.admin_url,
             APP_URL_VARIABLE: self.app_url,
             MIGRATION_URL_VARIABLE: self.migrator_url,
         }
+        if self.worker_url is not None:
+            urls[WORKER_URL_VARIABLE] = self.worker_url
+        return urls
 
 
 def targets_from_environment(
@@ -212,6 +220,11 @@ def targets_from_environment(
         migrator_url=SecretStr(str(environment[MIGRATION_URL_VARIABLE])),
         container=str(environment[CONTAINER_VARIABLE]),
         project=str(environment[PROJECT_VARIABLE]),
+        worker_url=(
+            SecretStr(str(environment[WORKER_URL_VARIABLE]))
+            if environment.get(WORKER_URL_VARIABLE)
+            else None
+        ),
     )
 
 
@@ -219,6 +232,7 @@ _EXPECTED_ROLE: Final = {
     ADMIN_URL_VARIABLE: ADMIN_ROLE,
     APP_URL_VARIABLE: APP_ROLE,
     MIGRATION_URL_VARIABLE: MIGRATOR_ROLE,
+    WORKER_URL_VARIABLE: WORKER_ROLE,
 }
 
 
@@ -245,12 +259,10 @@ def configuration_problems(targets: IntegrationTargets) -> list[str]:
             found.append(f"{name} does not use a loopback host")
         if url.port is None or not url.database:
             found.append(f"{name} must name the port and the database")
-    if len(parsed) == len(_EXPECTED_ROLE):
+    if len(parsed) == len(targets.urls()):
         endpoints = {(url.host, url.port, url.database) for url in parsed.values()}
         if len(endpoints) != 1:
-            found.append(
-                "the three test URLs must name the same host, port and database"
-            )
+            found.append("the test URLs must name the same host, port and database")
     return found
 
 

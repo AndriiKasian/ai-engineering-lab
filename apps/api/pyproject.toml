@@ -96,7 +96,9 @@ name = "Composition roots on top; endpoints and modules, then infrastructure and
 type = "layers"
 layers = [
     "app.openapi_export",
-    "app.main_api",
+    # Independent: the two process entry points (API and worker) never import
+    # each other.
+    "app.main_api | app.main_worker",
     # Independent: process-level endpoints and domain modules never import each other.
     "app.api | app.modules",
     "app.infrastructure",
@@ -107,7 +109,13 @@ layers = [
 id = "api-runtime-without-migrations"
 name = "The API runtime does not import migration tooling"
 type = "forbidden"
-source_modules = ["app.main_api", "app.openapi_export", "app.api", "app.modules"]
+source_modules = [
+    "app.main_api",
+    "app.main_worker",
+    "app.openapi_export",
+    "app.api",
+    "app.modules",
+]
 forbidden_modules = ["alembic", "app.infrastructure.database.migrations"]
 
 [[tool.importlinter.contracts]]
@@ -122,6 +130,7 @@ source_modules = [
     "app.api",
     "app.modules.conversations",
     "app.modules.knowledge",
+    "app.modules.ingestion",
 ]
 forbidden_modules = [
     "app.modules.identity.infrastructure",
@@ -155,10 +164,12 @@ type = "forbidden"
 # Block 4.2 (ADR-0010 D1): consumers use app.modules.knowledge.
 source_modules = [
     "app.main_api",
+    "app.main_worker",
     "app.openapi_export",
     "app.api",
     "app.modules.identity",
     "app.modules.conversations",
+    "app.modules.ingestion",
 ]
 forbidden_modules = ["app.modules.knowledge.infrastructure"]
 allow_indirect_imports = true
@@ -169,7 +180,7 @@ name = "Knowledge depends on no other domain module except the identity public i
 type = "forbidden"
 # Conversations may consume knowledge later (Architecture §4.3); never the
 # reverse, and identity never depends on a domain module that uses it.
-source_modules = ["app.modules.knowledge"]
+source_modules = ["app.modules.knowledge", "app.modules.ingestion"]
 forbidden_modules = ["app.modules.conversations"]
 
 [[tool.importlinter.contracts]]
@@ -177,7 +188,17 @@ id = "identity-without-knowledge"
 name = "Identity does not depend on the knowledge module"
 type = "forbidden"
 source_modules = ["app.modules.identity"]
-forbidden_modules = ["app.modules.knowledge"]
+forbidden_modules = ["app.modules.knowledge", "app.modules.ingestion"]
+
+[[tool.importlinter.contracts]]
+id = "knowledge-without-ingestion"
+name = "Knowledge does not depend on the ingestion module"
+type = "forbidden"
+# Block 4.3 (ADR-0010 D1): ingestion uses the knowledge public interface, never
+# the reverse; the generic job queue (app.infrastructure.jobs) is kept free of
+# domain modules by the process-layers contract.
+source_modules = ["app.modules.knowledge"]
+forbidden_modules = ["app.modules.ingestion"]
 
 [[tool.importlinter.contracts]]
 id = "identity-without-conversations"

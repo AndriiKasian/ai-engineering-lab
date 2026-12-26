@@ -10,7 +10,7 @@ service, `postgres`: PostgreSQL 18 with the pgvector extension, using the image
 | Service | `postgres` |
 | Host address | `127.0.0.1` only, port `POSTGRES_PORT` (default `55432`) |
 | Data | named volume `<COMPOSE_PROJECT_NAME>_postgres-data`, mounted at `/var/lib/postgresql` |
-| First initialization | `postgres/initdb/01-create-vector-extension.sql` creates the `vector` extension in `POSTGRES_DB`; `postgres/initdb/02-provision-roles.sql` creates the roles `aiel_migrator` and `aiel_app` and the schemas `aiel` and `aiel_migrations` ([Roles and privileges](#roles-and-privileges)) |
+| First initialization | `postgres/initdb/01-create-vector-extension.sql` creates the `vector` extension in `POSTGRES_DB`; `postgres/initdb/02-provision-roles.sql` creates the roles `aiel_migrator`, `aiel_app` and `aiel_worker` and the schemas `aiel` and `aiel_migrations` ([Roles and privileges](#roles-and-privileges)) |
 | Health check | healthy only after first-time initialization has finished, the server accepts TCP connections and the `vector` extension exists in `POSTGRES_DB` |
 | Verification | `postgres/verify.sql` (read-only nearest-neighbor check on synthetic vectors) |
 
@@ -93,8 +93,8 @@ Then edit `infra/.env` (the file is created readable by your user only) and set:
 
 - `COMPOSE_PROJECT_NAME` to a name unique to this checkout (see
   [Project isolation](#project-isolation));
-- `POSTGRES_PASSWORD`, `AIEL_APP_DB_PASSWORD` and `AIEL_MIGRATOR_DB_PASSWORD` to three
-  different local passwords of your own (for example three separate outputs of
+- `POSTGRES_PASSWORD`, `AIEL_APP_DB_PASSWORD`, `AIEL_MIGRATOR_DB_PASSWORD` and
+  `AIEL_WORKER_DB_PASSWORD` to four different local passwords of your own (for example four separate outputs of
   `openssl rand -hex 24`). Hexadecimal values need no percent-encoding in the connection
   URLs below.
 
@@ -111,14 +111,16 @@ docker compose -f infra/compose.yaml config --quiet
 | `POSTGRES_PASSWORD` | yes | none | Password of the bootstrap superuser |
 | `AIEL_APP_DB_PASSWORD` | yes | none | Password of the runtime role `aiel_app` |
 | `AIEL_MIGRATOR_DB_PASSWORD` | yes | none | Password of the migration role `aiel_migrator` |
+| `AIEL_WORKER_DB_PASSWORD` | yes | none | Password of the background-worker role `aiel_worker` (Block 4.3) |
 | `POSTGRES_USER` | no | `aiel` | Name of the bootstrap superuser |
 | `POSTGRES_DB` | no | `aiel` | Database created on first initialization, with the `vector` extension |
 | `POSTGRES_PORT` | no | `55432` | Host port, bound to `127.0.0.1` |
 
 Compose reads `infra/.env` automatically because it sits next to `compose.yaml`; variables
-set in the shell take precedence. Without any of the three passwords, every Compose command
+set in the shell take precedence. Without any of the four passwords, every Compose command
 fails with an error instead of starting with a default password. An `infra/.env` created
-before Task 1.3.5 lacks the two role passwords: add them, then follow
+before Task 1.3.5 lacks the role passwords, and one created before Block 4.3 lacks
+`AIEL_WORKER_DB_PASSWORD` (every Compose command then fails until it is added): add them, then follow
 [Provision roles on an existing volume](#provision-roles-on-an-existing-volume).
 
 `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` take effect only when the data volume
@@ -210,6 +212,7 @@ It is idempotent and transactional, and it never drops data or objects.
 | Bootstrap (`POSTGRES_USER`) | Provisioning, local administration and inspection only. Never the application's runtime or migration credential | Superuser (created by the image) | The database, the `vector` extension (in `public`) |
 | `aiel_migrator` | Alembic migrations (`AIEL_MIGRATION_DATABASE_URL`) | `LOGIN`; not superuser; no `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS` | Schemas `aiel` and `aiel_migrations` and every object the migrations create |
 | `aiel_app` | API runtime (`AIEL_DATABASE_URL`) | Same restrictions as `aiel_migrator` | Nothing |
+| `aiel_worker` | Background worker (`AIEL_WORKER_DATABASE_URL`; Block 4.3, [ADR-0010](../docs/adr/0010-document-ingestion-and-durable-jobs.md) D3) | Same restrictions as `aiel_migrator` | Nothing. `USAGE` on `aiel` only: **no default privileges**; the migration that creates the jobs table grants it exactly the tables and columns it needs (the queue's lease and fencing columns, the document-version processing columns, chunks), and nothing on identity, conversation, usage, budget, quota or audit tables |
 
 Neither application role is a member of any role (predefined `pg_*` roles included), and no
 role is a member of them, so neither inherits privileges.
@@ -258,7 +261,7 @@ A volume initialized before Task 1.3.5 has no application roles; initialization 
 run again on an existing volume. Provision it explicitly. These steps change roles, schemas and
 grants but no data, and they do not reset the volume:
 
-1. Add `AIEL_APP_DB_PASSWORD` and `AIEL_MIGRATOR_DB_PASSWORD` to `infra/.env`.
+1. Add `AIEL_APP_DB_PASSWORD`, `AIEL_MIGRATOR_DB_PASSWORD` and `AIEL_WORKER_DB_PASSWORD` to `infra/.env`.
 2. Recreate the container so that it receives the passwords. The data volume is kept:
 
    ```sh
@@ -275,7 +278,7 @@ grants but no data, and they do not reset the volume:
    ```
 
 It prints `provision: OK (...)` and exits `0`. It exits non-zero, and changes nothing, if a role
-password is missing or equals another of the three passwords, or if a check fails. Run the
+password is missing or equals another of the four passwords, or if a check fails. Run the
 same command after changing a role password in `infra/.env`; repeat step 2 first. The
 independence check compares the role passwords with the container's `POSTGRES_PASSWORD`,
 which no longer matches the bootstrap password if that was changed after initialization.
@@ -283,6 +286,21 @@ which no longer matches the bootstrap password if that was changed after initial
 If the script fails during **first** initialization, the container stops with an error. The
 volume is then already initialized and the initialization scripts are not retried. Correct
 `infra/.env`, then either reset the volume or provision it with the steps above.
+
+**Block 4.3 (the worker role).** A volume provisioned before Block 4.3 has no `aiel_worker`
+role. The migration `f6c9e4b2d857` refuses to run until the role exists, so provision it
+**before** running `alembic upgrade head`:
+
+1. Generate a password (for example `openssl rand -hex 24`) different from the other three
+   and add it to `infra/.env` as `AIEL_WORKER_DB_PASSWORD`. Every Compose command fails
+   until it is set.
+2. Recreate the container (step 2 above; the volume is kept) and run the provisioning script
+   (step 3 above). It creates and configures only the missing role; existing roles, data and
+   migration-made privileges are untouched.
+3. Add the worker's URL to `apps/api/.env` (see below), then migrate.
+
+The development database is **not** provisioned or migrated by the repository's tests or
+tasks; the Owner runs this procedure explicitly.
 
 ### Connection URLs
 
@@ -292,7 +310,17 @@ Format and rules: [`apps/api/.env.example`](../apps/api/.env.example). With the 
 ```text
 AIEL_DATABASE_URL=postgresql+psycopg://aiel_app:<AIEL_APP_DB_PASSWORD>@localhost:55432/aiel
 AIEL_MIGRATION_DATABASE_URL=postgresql+psycopg://aiel_migrator:<AIEL_MIGRATOR_DB_PASSWORD>@localhost:55432/aiel
+AIEL_WORKER_DATABASE_URL=postgresql+psycopg://aiel_worker:<AIEL_WORKER_DB_PASSWORD>@localhost:55432/aiel
 ```
+
+`AIEL_WORKER_DATABASE_URL` is read only by the worker (`python -m app.main_worker`, run from
+`apps/api`); the API starts without it, and the worker never falls back to the API's URL. The
+worker's other settings (all positive integers; the initial values are shown):
+`AIEL_WORKER_CONCURRENCY=1`, `AIEL_WORKER_POLL_INTERVAL_SECONDS=1`,
+`AIEL_WORKER_RECOVERY_INTERVAL_SECONDS=5` and `AIEL_WORKER_SHUTDOWN_TIMEOUT_SECONDS=30`.
+The example files `infra/.env.example` and `apps/api/.env.example` are not changed by this
+block (the repository's scope tool treats `.env*` files as protected): add the lines above
+by hand.
 
 ### Migrations
 

@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+import app.infrastructure.jobs.models
 import app.infrastructure.telemetry.usage
 import app.modules.conversations.infrastructure.models
 import app.modules.knowledge.infrastructure.models  # noqa: F401 - same
@@ -86,7 +87,8 @@ CONVERSATIONS_REVISION = "9c3e6a1b4d82"
 USAGE_PROJECTION_REVISION = "f8de71c2b409"
 CONVERSATION_MANAGEMENT_REVISION = "d4a7c2e91b35"
 KNOWLEDGE_REVISION = "e5b8d3a1c746"
-HEAD_REVISION = KNOWLEDGE_REVISION
+JOBS_REVISION = "f6c9e4b2d857"
+HEAD_REVISION = JOBS_REVISION
 
 
 def _assert_safe(error: BaseException) -> None:
@@ -304,6 +306,7 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
     assert script.get_bases() == [BASELINE_REVISION]
     revisions = list(script.walk_revisions())  # newest first
     assert [revision.revision for revision in revisions] == [
+        JOBS_REVISION,
         KNOWLEDGE_REVISION,
         CONVERSATION_MANAGEMENT_REVISION,
         USAGE_PROJECTION_REVISION,
@@ -316,17 +319,18 @@ def test_migration_history_is_linear_from_the_baseline() -> None:
         USERS_REVISION,
         BASELINE_REVISION,
     ]
-    assert revisions[0].down_revision == CONVERSATION_MANAGEMENT_REVISION
-    assert revisions[1].down_revision == USAGE_PROJECTION_REVISION
-    assert revisions[2].down_revision == CONVERSATIONS_REVISION
-    assert revisions[3].down_revision == RUNTIME_INSERT_REVISION
-    assert revisions[4].down_revision == ROUTING_METADATA_REVISION
-    assert revisions[5].down_revision == BUDGET_LEDGER_REVISION
-    assert revisions[6].down_revision == QUOTAS_AUDIT_REVISION
-    assert revisions[7].down_revision == DEMO_SESSIONS_REVISION
-    assert revisions[8].down_revision == USERS_REVISION
-    assert revisions[9].down_revision == BASELINE_REVISION
-    assert revisions[10].down_revision is None
+    assert revisions[0].down_revision == KNOWLEDGE_REVISION
+    assert revisions[1].down_revision == CONVERSATION_MANAGEMENT_REVISION
+    assert revisions[2].down_revision == USAGE_PROJECTION_REVISION
+    assert revisions[3].down_revision == CONVERSATIONS_REVISION
+    assert revisions[4].down_revision == RUNTIME_INSERT_REVISION
+    assert revisions[5].down_revision == ROUTING_METADATA_REVISION
+    assert revisions[6].down_revision == BUDGET_LEDGER_REVISION
+    assert revisions[7].down_revision == QUOTAS_AUDIT_REVISION
+    assert revisions[8].down_revision == DEMO_SESSIONS_REVISION
+    assert revisions[9].down_revision == USERS_REVISION
+    assert revisions[10].down_revision == BASELINE_REVISION
+    assert revisions[11].down_revision is None
 
 
 # --- metadata --------------------------------------------------------------------
@@ -353,6 +357,7 @@ def test_declarative_base_uses_the_shared_metadata() -> None:
         "documents",
         "document_versions",
         "chunks",
+        "jobs",
     }
     assert metadata.tables["users"] is User.__table__
 
@@ -611,8 +616,12 @@ def test_cli_history_and_heads_need_no_database(project: Path) -> None:
         "add conversation title and logical deletion"
     ) in history.stdout
     assert (
-        f"{CONVERSATION_MANAGEMENT_REVISION} -> {KNOWLEDGE_REVISION} (head), "
+        f"{CONVERSATION_MANAGEMENT_REVISION} -> {KNOWLEDGE_REVISION}, "
         "create the knowledge schema: collections, documents, versions and chunks"
+    ) in history.stdout
+    assert (
+        f"{KNOWLEDGE_REVISION} -> {JOBS_REVISION} (head), "
+        "create the durable jobs table and the worker role's grants"
     ) in history.stdout
     assert heads.returncode == 0, heads.stdout
     assert heads.stdout.strip() == f"{HEAD_REVISION} (head)"

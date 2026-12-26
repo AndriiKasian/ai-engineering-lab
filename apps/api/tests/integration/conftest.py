@@ -59,6 +59,8 @@ from tests.support.disposable_postgres import (
     APP_ROLE,
     MIGRATOR_ROLE,
     REQUIRED_VARIABLES,
+    WORKER_ROLE,
+    WORKER_URL_VARIABLE,
     IntegrationTargets,
     UnsafeTestTargetError,
     require_disposable,
@@ -66,7 +68,9 @@ from tests.support.disposable_postgres import (
     targets_from_environment,
 )
 
-_ENVIRONMENT = {name: os.environ.get(name) for name in REQUIRED_VARIABLES}
+_ENVIRONMENT = {
+    name: os.environ.get(name) for name in (*REQUIRED_VARIABLES, WORKER_URL_VARIABLE)
+}
 
 # Runs the provisioning script mounted from infra/postgres/initdb, exactly as
 # documented for existing volumes. ``sh -c`` expands the variables inside the
@@ -82,6 +86,7 @@ _EXPECTED_ATTRIBUTES = {
     ADMIN_ROLE: (False, False, True, False, False),
     APP_ROLE: (False, False, False, False, False),
     MIGRATOR_ROLE: (False, False, False, False, False),
+    WORKER_ROLE: (False, False, False, False, False),
 }
 
 
@@ -155,6 +160,18 @@ def app_url(disposable_target: IntegrationTargets) -> SecretStr:
 def migrator_url(disposable_target: IntegrationTargets) -> SecretStr:
     """Migration role ``aiel_migrator``."""
     return disposable_target.migrator_url
+
+
+@pytest.fixture
+def worker_url(disposable_target: IntegrationTargets) -> SecretStr:
+    """Background-worker role ``aiel_worker`` (Block 4.3)."""
+    if disposable_target.worker_url is None:
+        pytest.fail(
+            "this suite needs AIEL_TEST_WORKER_DATABASE_URL "
+            "(use scripts/api-integration-tests.sh)",
+            pytrace=False,
+        )
+    return disposable_target.worker_url
 
 
 @pytest.fixture

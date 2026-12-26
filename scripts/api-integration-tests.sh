@@ -55,6 +55,7 @@ db_name=aiel
 db_password=$(random_hex 24)
 app_password=$(random_hex 24)
 migrator_password=$(random_hex 24)
+worker_password=$(random_hex 24)
 test_admin_password=$(random_hex 24)
 (
   umask 077
@@ -65,6 +66,7 @@ POSTGRES_DB=$db_name
 POSTGRES_PASSWORD=$db_password
 AIEL_APP_DB_PASSWORD=$app_password
 AIEL_MIGRATOR_DB_PASSWORD=$migrator_password
+AIEL_WORKER_DB_PASSWORD=$worker_password
 AIEL_TEST_ADMIN_DB_PASSWORD=$test_admin_password
 POSTGRES_PORT=0
 EOF
@@ -123,10 +125,12 @@ set +e
 (
   cd "$repo/apps/api"
   export AIEL_TEST_ADMIN_DATABASE_URL AIEL_TEST_APP_DATABASE_URL AIEL_TEST_MIGRATION_DATABASE_URL
+  export AIEL_TEST_WORKER_DATABASE_URL
   export AIEL_TEST_POSTGRES_CONTAINER AIEL_TEST_COMPOSE_PROJECT
   AIEL_TEST_ADMIN_DATABASE_URL=$(url aiel_test_admin "$test_admin_password")
   AIEL_TEST_APP_DATABASE_URL=$(url aiel_app "$app_password")
   AIEL_TEST_MIGRATION_DATABASE_URL=$(url aiel_migrator "$migrator_password")
+  AIEL_TEST_WORKER_DATABASE_URL=$(url aiel_worker "$worker_password")
   AIEL_TEST_POSTGRES_CONTAINER="$project-postgres-1"
   AIEL_TEST_COMPOSE_PROJECT=$project
   uv run --locked pytest tests/integration "$@"
